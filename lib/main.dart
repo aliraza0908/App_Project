@@ -1,25 +1,32 @@
 import 'package:flutter/material.dart';
+import 'core/router.dart';
+import 'core/theme.dart';
+import 'data/store.dart';
 
-import 'core/app_routes.dart';
-import 'core/app_theme.dart';
-
-void main() {
-  runApp(const TalaashApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final store = TalaashStore();
+  await store.loadSnapshot();
+  runApp(TalaashApp(store: store));
 }
 
-/// Poori app ka starting point.
-/// Yahan sirf theme aur routes set hote hain.
-class TalaashApp extends StatelessWidget {
-  const TalaashApp({super.key});
+class TalaashApp extends StatefulWidget {
+  const TalaashApp({super.key, this.store});
+  final TalaashStore? store;
+  @override State<TalaashApp> createState()=>_TalaashAppState();
+}
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Talaash',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      initialRoute: AppRoutes.splash,
-      routes: AppRoutes.routes,
-    );
-  }
+class _TalaashAppState extends State<TalaashApp> {
+  late final TalaashStore store=widget.store??TalaashStore();
+  @override void dispose(){store.dispose();super.dispose();}
+  @override Widget build(BuildContext context)=>TalaashScope(
+    store:store,
+    child:MaterialApp(
+      title:'Talaash | Your next opportunity',
+      debugShowCheckedModeBanner:false,
+      theme:Pal.theme,
+      initialRoute:'/splash',
+      routes:Nav.routes,
+    ),
+  );
 }

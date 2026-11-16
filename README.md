@@ -1,7 +1,7 @@
 # Talaash - First 8 Screens (Flutter)
 
 AI-powered trust-based freelance and job marketplace for university students.
-Ye project ke pehle 8 screens ka UI hai (abhi dummy data ke saath, backend nahi).
+Ye Project ke pehle 8 screens ka UI hai (abhi dummy data ke saath, backend nahi).
 
 ## Run kaise karein
 

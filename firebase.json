@@ -5,7 +5,7 @@
         "lib/firebase_options.dart": {
           "projectId": "talaash-79c42",
           "configurations": {
-            "android": "1:3742102932:android:57e08d9bfd71729349cb81",
+            "android": "1:3742102932:android:658c7bed8f077d9a49cb81",
             "web": "1:3742102932:web:2d5c90ef2788a0d249cb81"
           }
         }
@@ -13,7 +13,7 @@
       "android": {
         "default": {
           "projectId": "talaash-79c42",
-          "appId": "1:3742102932:android:57e08d9bfd71729349cb81",
+          "appId": "1:3742102932:android:658c7bed8f077d9a49cb81",
           "fileOutput": "android/app/google-services.json"
         }
       }

@@ -18,13 +18,13 @@ Category suggestion: Education (or Business) · Contains ads: No · In-app purch
 - [x] SDK levels follow current Flutter stable (Play target API compliant)
 
 ## Ali ke kaam (blockers) ⚠️
-1. **Firebase Android app re-register** — package id changed from
-   `com.example.talaash_app` to `com.microx.talaash`. In Firebase Console →
-   Project settings → Add app → Android → package `com.microx.talaash`,
-   download the new `google-services.json`, replace
-   `android/app/google-services.json`. Until then Android auth/Firestore
-   may fail. Also update `lib/firebase_options.dart` if you use FlutterFire CLI.
-2. **Deploy Firestore rules**: `firebase deploy --only firestore:rules`
+1. ~~Firebase Android app re-register~~ — DONE 14 Dec 2026: new Android app
+   `com.microx.talaash` registered in Firebase project `talaash-79c42`;
+   `android/app/google-services.json`, `lib/firebase_options.dart` and
+   `firebase.json` all point at the new app ID.
+2. ~~Deploy Firestore rules~~ — DONE 14 Dec 2026: rules published in the
+   Firebase Console. (Storage rules still pending: Cloud Storage needs the
+   Blaze plan, decision pending.)
 3. **Google Play developer account** — $25 one-time, play.google.com/console.
    Note: new personal accounts must run a closed test with 12+ testers for
    14 days before production access.

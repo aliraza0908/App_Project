@@ -7,9 +7,9 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:3742102932:android:57e08d9bfd71729349cb81",
+        "mobilesdk_app_id": "1:3742102932:android:658c7bed8f077d9a49cb81",
         "android_client_info": {
-          "package_name": "com.example.talaash_app"
+          "package_name": "com.microx.talaash"
         }
       },
       "oauth_client": [],

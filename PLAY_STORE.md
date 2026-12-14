@@ -81,5 +81,27 @@ encrypted in transit (Firebase HTTPS):
 ## Honest limitations (before public launch)
 - Media upload (Firebase Storage) not enabled — photo/video posts save
   the file name only; the UI says so.
-- No payment gateway — Payments screen is a budget-planning overview.
-- Push notifications not wired (in-app notifications only).
+- Payments run in labelled test mode; real charges need a Stripe
+  account + backend (secret key never in the app).
+- Push client is wired (FCM token, foreground, tap routing);
+  sending needs Cloud Functions (Blaze) or a backend sender.
+
+## Firebase deploy commands (Ali's Firebase login needed)
+
+```bash
+firebase login
+firebase deploy --only firestore:rules,storage
+```
+
+- Storage bucket already in firebase_options
+  (`talaash-79c42.firebasestorage.app`); if Storage is not enabled yet,
+  enable it once in Firebase Console -> Storage -> Get started, then
+  deploy `storage.rules`.
+- Push sending: enable Cloud Functions (Blaze plan) and add a function
+  triggered on `users/{uid}/notifications/{id}` create that sends FCM
+  to `users/{uid}.fcmTokens` with `data.route`. Web push also needs a
+  VAPID key (Console -> Cloud Messaging -> Web Push certificates),
+  passed as `--dart-define=FCM_VAPID_KEY=...`.
+- Real payments: Stripe account (test mode first) + a small backend
+  holding the secret key, then build with
+  `--dart-define=STRIPE_BACKEND_URL=https://... --dart-define=STRIPE_PUBLISHABLE_KEY=pk_test_...`.

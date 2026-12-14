@@ -20,6 +20,7 @@ import '../features/messages/data/repositories/message_repository_impl.dart';
 import '../features/messages/domain/repositories/message_repository.dart';
 import '../features/messages/domain/usecases/message_usecases.dart';
 import '../features/media/data/firebase_media_repository.dart';
+import '../features/notifications/data/push_notification_service.dart';
 import '../features/media/domain/media_repository.dart';
 import '../features/payments/data/payment_gateways.dart';
 import '../features/payments/domain/payment_gateway.dart';
@@ -196,6 +197,7 @@ class TalaashStore extends ChangeNotifier {
   final List<TChatThread> chatThreads = [];
   final List<TReport> reports = [];
   String? activeChatId;
+  String? activeChatOtherUid;
   String activeChatTitle = 'Conversation';
   String? _uid;
   String? get uid => _uid;
@@ -297,6 +299,7 @@ class TalaashStore extends ChangeNotifier {
   /// replaces its list wholesale, so the UI always shows Firestore truth.
   void _hydrate(String uid) {
     _cancelSubs();
+    unawaited(PushNotificationService.instance.saveTokenForUser(uid));
     unawaited(_loadProfile(uid));
     _listen(_posts.watchPosts(), (docs) {
       final savedIds = posts.where((p) => p.saved).map((p) => p.docId).toSet();
@@ -617,7 +620,7 @@ class TalaashStore extends ChangeNotifier {
       )).then((id) { local.docId = id; }));
       _notify(uid, 'Application submitted for ${p.title}');
       if (p.ownerId != null && p.ownerId != uid) {
-        _notify(p.ownerId!, '$name applied to ${p.title}');
+        _notify(p.ownerId!, '$name applied to ${p.title}', route: '/applications_received');
       }
     }
     refresh();
@@ -634,7 +637,7 @@ class TalaashStore extends ChangeNotifier {
       )));
       _notify(uid, 'Applied to gig: ${gig.title}');
       if (gig.ownerId != null && gig.ownerId != uid) {
-        _notify(gig.ownerId!, '$name applied to your gig ${gig.title}');
+        _notify(gig.ownerId!, '$name applied to your gig ${gig.title}', route: '/applications_received');
       }
     }
     refresh();
@@ -644,7 +647,7 @@ class TalaashStore extends ChangeNotifier {
     if (a.docId != null) {
       _write(UpdateApplicationStatus(applicationRepository)(a.docId!, status));
       if (a.applicantId != null && a.applicantId != _uid) {
-        _notify(a.applicantId!, 'Your application for ${a.targetTitle} is $status');
+        _notify(a.applicantId!, 'Your application for ${a.targetTitle} is $status', route: '/my_applications');
       }
     }
     refresh();
@@ -674,6 +677,7 @@ class TalaashStore extends ChangeNotifier {
 
   void openChat(TChatThread thread) {
     activeChatId = thread.docId;
+    activeChatOtherUid = thread.otherUid;
     activeChatTitle = thread.otherName;
     chats.clear();
     unawaited(_chatSub?.cancel() ?? Future.value());
@@ -703,6 +707,10 @@ class TalaashStore extends ChangeNotifier {
     final chatId = activeChatId;
     if (chatId != null && _uid != null) {
       _write(SendMessage(messageRepository)(chatId: chatId, senderId: _uid!, text: value));
+      final other = activeChatOtherUid;
+      if (other != null && other != _uid) {
+        _notify(other, '$name sent you a message', route: '/messages');
+      }
     }
     refresh();
   }
@@ -743,9 +751,9 @@ class TalaashStore extends ChangeNotifier {
     refresh();
   }
 
-  void _notify(String uid, String title) {
-    alerts.insert(0, title);
-    _write(_notifications.add(uid, title));
+  void _notify(String uid, String title, {String route = '/notifications'}) {
+    if (uid == _uid) alerts.insert(0, title);
+    _write(_notifications.add(uid, title, route: route));
   }
   void markAlertsRead() {
     alerts.clear();

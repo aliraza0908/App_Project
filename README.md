@@ -89,8 +89,8 @@ Poori explanation, data-flow diagram aur presentation talking points:
   se hui. Pehli dafa apni machine par `flutter analyze`, `flutter test`
   aur device run lazmi karein — koi error aaye to wohi asal report hai.
 - Photo/video selection real hai lekin sirf **file name** save hota hai;
-  media upload (Firebase Storage) abhi connect nahi.
-- Payments gateway nahi hai; payments screen budget planning overview hai.
+  video upload abhi nahi; images Firebase Storage par upload hoti hain (storage.rules deploy karna hai).
+- Payments escrow test mode mein hai; real charges ke liye Stripe account + backend chahiye.
 - Talent matching **rule-based aur explainable** hai, AI model nahi.
 - Admin role abhi sign-up par choose ho sakta hai; public launch se pehle
   admin assignment sirf Firebase Console se hona chahiye.

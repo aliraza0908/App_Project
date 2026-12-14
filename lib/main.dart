@@ -10,7 +10,10 @@ import 'features/auth/domain/usecases/sign_up.dart';
 import 'features/auth/presentation/auth_view_model.dart';
 import 'features/gigs/presentation/gigs_view_model.dart';
 import 'features/messages/presentation/messages_view_model.dart';
+import 'features/notifications/data/push_notification_service.dart';
 import 'firebase_options.dart';
+
+final talaashNavigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,6 +29,7 @@ Future<void> main() async {
 
   final store = TalaashStore();
   await store.loadSnapshot();
+  await PushNotificationService.instance.initialize(talaashNavigatorKey);
   runApp(TalaashApp(store: store));
 }
 
@@ -80,6 +84,7 @@ class _TalaashAppState extends State<TalaashApp> {
             theme: Pal.theme,
             darkTheme: Pal.darkTheme,
             themeMode: store.themeMode,
+            navigatorKey: talaashNavigatorKey,
             initialRoute: '/splash',
             routes: Nav.routes,
           ),

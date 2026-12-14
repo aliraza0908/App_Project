@@ -85,7 +85,10 @@ service cloud.firestore {
         allow create: if signedIn()
           && request.resource.data.title is string
           && request.resource.data.title.size() <= 300
-          && request.resource.data.read == false;
+          && request.resource.data.read == false
+          && (!('route' in request.resource.data)
+              || (request.resource.data.route is string
+                  && request.resource.data.route.size() <= 100));
       }
 
       // Portfolio is a showcase: signed-in read, owner write.

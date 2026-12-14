@@ -285,8 +285,37 @@ warna nayi collections permission-denied dengi.
 - Chaar core features full layered hain; secondary features shared
   store + `lib/data/` repositories use kartay hain (waqt ki wajah se
   pragmatic choice, structure waisa hi rakha hai ke baad mein layer ho sakein).
-- Media (photo/video) ka sirf file name save hota hai; upload ke liye
-  Firebase Storage abhi connect nahi.
-- Payments gateway nahi hai; payments screen sirf budget planning hai.
-- Admin role abhi sign-up par choose ho sakta hai — public launch se
-  pehle admin sirf console se assign hona chahiye.
+- Video upload abhi nahi; images Firebase Storage par upload hoti hain.
+- Payments escrow flow test mode mein hai; real charges ke liye Stripe
+  account + backend chahiye (secret key app mein kabhi nahi).
+- Push notifications ka client tayyar hai; bhejne ke liye Cloud
+  Functions (Blaze) ya backend chahiye.
+
+## Improvements (Dec 2026)
+
+- **Media upload** — `lib/features/media/`: domain `MediaRepository`
+  interface, data `FirebaseMediaRepository` (Storage, progress stream,
+  5 MB + image-type limits, `storage.rules` owner-write). Profile,
+  post, gig aur portfolio images; pick-time resize (1200px, q75).
+- **Push notifications** — `lib/features/notifications/`: FCM +
+  flutter_local_notifications, token `users/{uid}.fcmToken(s)`,
+  foreground local notification, tap routing via `data.route`,
+  web service worker. Notification documents (application/message
+  events) pehle se likhe jatay hain — sender Cloud Function unhi par
+  trigger hoga.
+- **Search/filters** — `lib/features/gigs/domain/gig_filter.dart`
+  pure, unit-tested logic: keyword (title/description/category/owner),
+  category, budget cap, price sort.
+- **Ratings/reviews** — `lib/features/reviews/`: completed application
+  par dono sides 1–5 stars + text; deterministic doc id
+  `{applicationId}_{reviewerId}` + rules (sirf participants, sirf
+  Completed) duplicate/fake reviews roktay hain. Profile/member cards
+  par average + count.
+- **Payments escrow** — `lib/features/payments/`: domain
+  `PaymentGateway` abstraction, `pending -> funded -> released/refunded`
+  state machine (unit-tested), test-mode gateway (labelled, no real
+  charge) aur Stripe-ready gateway jo backend ko call karta hai.
+  Secret key kabhi app mein nahi.
+- **UX** — 3-screen onboarding (once, persisted), dark mode
+  (system/light/dark, persisted), shimmer loading skeletons,
+  illustrated empty states with CTAs, profile completeness bar.

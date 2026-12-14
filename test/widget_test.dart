@@ -1,30 +1,57 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:talaash_app/main.dart';
+import 'package:talaash_app/core/validators.dart';
+import 'package:talaash_app/models/gig.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('Gig model', () {
+    test('toMap / fromMap round trip keeps every field', () {
+      const gig = Gig(
+        id: 'abc',
+        title: 'Flutter UI from Figma',
+        category: 'Development',
+        price: 12000,
+        deliveryDays: 7,
+        description: 'Pixel-perfect Flutter screens from your Figma file.',
+        contactEmail: 'ali@example.com',
+        isActive: false,
+      );
+      final map = gig.toMap();
+      expect(map['titleLower'], 'flutter ui from figma');
+      final back = Gig.fromMap('abc', map);
+      expect(back.hasSameContent(gig), true);
+      expect(back.id, 'abc');
+    });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    test('unknown category falls back safely', () {
+      final gig = Gig.fromMap('x', {'title': 'Something', 'category': 'Cooking'});
+      expect(gig.category, gigCategories.first);
+    });
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  group('Gig validation', () {
+    test('required and length rules', () {
+      expect(GigValidators.title(''), isNotNull);
+      expect(GigValidators.title('abc'), isNotNull);
+      expect(GigValidators.title('A' * 61), isNotNull);
+      expect(GigValidators.title('Logo design'), isNull);
+      expect(GigValidators.description('too short'), isNotNull);
+      expect(GigValidators.category(null), isNotNull);
+    });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    test('numeric ranges', () {
+      expect(GigValidators.price('abc'), isNotNull);
+      expect(GigValidators.price('100'), isNotNull);
+      expect(GigValidators.price('600000'), isNotNull);
+      expect(GigValidators.price('5000'), isNull);
+      expect(GigValidators.deliveryDays('0'), isNotNull);
+      expect(GigValidators.deliveryDays('61'), isNotNull);
+      expect(GigValidators.deliveryDays('5'), isNull);
+    });
+
+    test('email format', () {
+      expect(GigValidators.email('ali@'), isNotNull);
+      expect(GigValidators.email('ali.example.com'), isNotNull);
+      expect(GigValidators.email('ali@example.com'), isNull);
+    });
   });
 }

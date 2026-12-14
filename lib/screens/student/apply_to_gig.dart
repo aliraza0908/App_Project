@@ -32,3 +32,4 @@ class _ApplyToGigPageState extends State<ApplyToGigPage> {
     ]);
   }
 }
+

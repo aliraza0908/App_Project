@@ -12,3 +12,4 @@ class ApplicationsReceivedPage extends StatelessWidget {
  ]);
   }
 }
+

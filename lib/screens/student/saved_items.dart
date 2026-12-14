@@ -12,3 +12,4 @@ class SavedItemsPage extends StatelessWidget {
  ]);
   }
 }
+

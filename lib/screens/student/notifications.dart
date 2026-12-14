@@ -14,3 +14,4 @@ class NotificationsPage extends StatelessWidget {
  ]);
   }
 }
+

@@ -15,3 +15,4 @@ class HiringWorkspacePage extends StatelessWidget {
  ]);
   }
 }
+

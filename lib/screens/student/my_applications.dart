@@ -15,3 +15,4 @@ class MyApplicationsPage extends StatelessWidget {
  ]);
   }
 }
+

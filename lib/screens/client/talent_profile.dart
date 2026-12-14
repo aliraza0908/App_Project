@@ -15,3 +15,4 @@ class TalentProfilePage extends StatelessWidget {
  ]);
   }
 }
+

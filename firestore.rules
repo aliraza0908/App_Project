@@ -1,0 +1,47 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Signed in AND reading/writing your own uid path.
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    // Server-side copy of the app's validation.
+    function validGig(d) {
+      return d.keys().hasOnly(['title', 'titleLower', 'category', 'price', 'deliveryDays',
+                               'description', 'contactEmail', 'isActive', 'createdAt', 'updatedAt'])
+        && d.title is string && d.title.size() >= 5 && d.title.size() <= 60
+        && d.titleLower is string
+        && d.category in ['Development', 'Design', 'AI & Data', 'Writing', 'Marketing']
+        && d.price is int && d.price >= 500 && d.price <= 500000
+        && d.deliveryDays is int && d.deliveryDays >= 1 && d.deliveryDays <= 60
+        && d.description is string && d.description.size() >= 20 && d.description.size() <= 500
+        && d.contactEmail is string && d.contactEmail.size() <= 100
+        && d.isActive is bool;
+    }
+
+    // Profile document written at sign-up (Lab 3).
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+
+      // Lab 4: users/{uid}/gigs/{gigId}
+      match /gigs/{gigId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && validGig(request.resource.data)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && validGig(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time;
+      }
+    }
+
+    // Everything else is denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

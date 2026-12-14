@@ -112,5 +112,7 @@ class Nav {
  ];
  static Map<String,WidgetBuilder> get routes => {for(final s in entries) '/${s.path}':s.builder};
  static void go(BuildContext ctx,String name) {Navigator.of(ctx).pushNamed('/$name');}
+ /// Opens a route and passes data to it (e.g. the Gig to edit).
+ static void open(BuildContext ctx,String name,Object? args) {Navigator.of(ctx).pushNamed('/$name',arguments:args);}
  static void replace(BuildContext ctx,String name) {Navigator.of(ctx).pushNamedAndRemoveUntil('/$name',(route)=>false);}
 }

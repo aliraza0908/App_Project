@@ -47,3 +47,4 @@ class _AiRecommendationsPageState extends State<AiRecommendationsPage> {
     );
   }
 }
+

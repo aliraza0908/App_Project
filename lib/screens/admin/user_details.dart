@@ -14,3 +14,4 @@ class UserDetailsPage extends StatelessWidget {
  ]);
   }
 }
+

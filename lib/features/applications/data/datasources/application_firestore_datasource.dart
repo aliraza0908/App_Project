@@ -41,4 +41,59 @@ class ApplicationFirestoreDatasource {
         'paymentStatus': paymentStatus,
         'updatedAt': FieldValue.serverTimestamp(),
       });
+
+  Future<void> submitManualPayment(
+    String id, {
+    required String paymentMethod,
+    required String paymentNumber,
+    required String tid,
+    required String screenshotUrl,
+    required String submittedBy,
+  }) =>
+      _col.doc(id).update({
+        'paymentStatus': 'pending_verification',
+        'paymentMethod': paymentMethod,
+        'paymentNumber': paymentNumber,
+        'tid': tid,
+        'screenshotUrl': screenshotUrl,
+        'submittedBy': submittedBy,
+        'submittedAt': FieldValue.serverTimestamp(),
+        'rejectionNote': '',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+  Future<void> verifyManualPayment(String id, {required String verifiedBy}) =>
+      _col.doc(id).update({
+        'paymentStatus': 'funded',
+        'verifiedBy': verifiedBy,
+        'verifiedAt': FieldValue.serverTimestamp(),
+        'rejectionNote': '',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+  Future<void> rejectManualPayment(
+    String id, {
+    required String verifiedBy,
+    required String rejectionNote,
+  }) =>
+      _col.doc(id).update({
+        'paymentStatus': 'pending',
+        'verifiedBy': verifiedBy,
+        'verifiedAt': FieldValue.serverTimestamp(),
+        'rejectionNote': rejectionNote,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+  /// Admin only (firestore.rules): applications whose manual payment
+  /// is waiting for verification. No orderBy — sort in memory.
+  Stream<List<Application>> watchPendingVerification() => _col
+      .where('paymentStatus', isEqualTo: 'pending_verification')
+      .snapshots()
+      .map((snap) {
+        final list =
+            snap.docs.map((d) => ApplicationModel.fromMap(d.id, d.data())).toList();
+        list.sort((a, b) =>
+            (a.submittedAt ?? DateTime(0)).compareTo(b.submittedAt ?? DateTime(0)));
+        return list;
+      });
 }

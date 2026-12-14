@@ -23,6 +23,7 @@ import '../features/media/data/firebase_media_repository.dart';
 import '../features/notifications/data/push_notification_service.dart';
 import '../features/media/domain/media_repository.dart';
 import '../features/payments/data/payment_gateways.dart';
+import '../features/payments/domain/manual_payment.dart';
 import '../features/payments/domain/payment_gateway.dart';
 import '../features/reviews/data/review_repository.dart';
 import '../features/reviews/domain/review.dart';
@@ -109,11 +110,133 @@ class TalaashStore extends ChangeNotifier {
     _notify(reviewee, '$name left you a $rating-star review');
   }
 
+  /// Applications whose manual payment awaits admin verification.
+  /// Populated only for admin accounts (see [_watchAdminPayments]).
+  final List<TApplication> pendingVerificationPayments = [];
+  bool _adminPaymentsWatching = false;
+
+  /// Payer submits a manual JazzCash/Easypaisa payment: uploads the
+  /// optional screenshot, writes the TID/proof fields and moves the
+  /// escrow to pending_verification for admin verification.
+  Future<void> submitManualPayment(
+    TApplication a, {
+    required String paymentMethod,
+    required String tid,
+    Uint8List? screenshotBytes,
+    String? screenshotName,
+    void Function(double progress)? onProgress,
+  }) async {
+    final uid = _uid;
+    if (uid == null) throw const PaymentException('Please sign in again.');
+    if (a.docId == null) {
+      throw const PaymentException('This application is not saved yet. Please try again in a moment.');
+    }
+    if (!manualPaymentMethods.containsKey(paymentMethod)) {
+      throw const PaymentException('Please choose JazzCash or Easypaisa.');
+    }
+    if (!isValidTid(tid)) {
+      throw const PaymentException(
+          'Please enter a valid Transaction ID (TID) from your JazzCash/Easypaisa receipt.');
+    }
+    if (!canTransitionPayment(a.paymentStatus, 'pending_verification')) {
+      throw PaymentException(
+          'Payment cannot be submitted while it is ${paymentStatusLabel(a.paymentStatus).toLowerCase()}.');
+    }
+    var screenshotUrl = '';
+    if (screenshotBytes != null) {
+      screenshotUrl = await mediaRepository.uploadPaymentScreenshot(
+        applicationId: a.docId!,
+        uid: uid,
+        bytes: screenshotBytes,
+        filename: screenshotName ?? 'payment_screenshot.jpg',
+        onProgress: onProgress,
+      );
+    }
+    await applicationRepository.submitManualPayment(
+      a.docId!,
+      paymentMethod: paymentMethod,
+      paymentNumber: manualPaymentNumber,
+      tid: tid.trim(),
+      screenshotUrl: screenshotUrl,
+      submittedBy: uid,
+    );
+    a.paymentStatus = 'pending_verification';
+    a.paymentMethod = paymentMethod;
+    a.paymentNumber = manualPaymentNumber;
+    a.tid = tid.trim();
+    a.screenshotUrl = screenshotUrl;
+    a.submittedBy = uid;
+    a.submittedAt = DateTime.now();
+    a.rejectionNote = '';
+    if (a.applicantId != null && a.applicantId != uid) {
+      _notify(a.applicantId!,
+          'Payment for ${a.targetTitle} was submitted and is pending verification',
+          route: '/my_applications');
+    }
+    refresh();
+  }
+
+  /// Admin verifies a manual payment: pending_verification -> funded.
+  Future<void> verifyManualPayment(TApplication a) async {
+    final uid = _uid;
+    if (uid == null || a.docId == null) return;
+    if (!canTransitionPayment(a.paymentStatus, 'funded')) {
+      throw PaymentException(
+          'Only a payment pending verification can be verified.');
+    }
+    await applicationRepository.verifyManualPayment(a.docId!, verifiedBy: uid);
+    a.paymentStatus = 'funded';
+    a.verifiedBy = uid;
+    a.verifiedAt = DateTime.now();
+    a.rejectionNote = '';
+    pendingVerificationPayments.removeWhere((p) => p.docId == a.docId);
+    for (final other in [a.ownerId, a.applicantId]) {
+      if (other != null && other != uid) {
+        _notify(other, 'Payment for ${a.targetTitle} is verified and funded in escrow',
+            route: '/payments_overview');
+      }
+    }
+    refresh();
+  }
+
+  /// Admin rejects a manual payment: back to pending, with a note the
+  /// payer sees so they can pay again and resubmit.
+  Future<void> rejectManualPayment(TApplication a, String note) async {
+    final uid = _uid;
+    if (uid == null || a.docId == null) return;
+    if (!canTransitionPayment(a.paymentStatus, 'pending')) {
+      throw PaymentException(
+          'Only a payment pending verification can be rejected.');
+    }
+    final cleanNote = note.trim().isEmpty
+        ? 'We could not verify this payment. Please check the amount and TID, then submit again.'
+        : note.trim();
+    await applicationRepository.rejectManualPayment(a.docId!,
+        verifiedBy: uid, rejectionNote: cleanNote);
+    a.paymentStatus = 'pending';
+    a.verifiedBy = uid;
+    a.verifiedAt = DateTime.now();
+    a.rejectionNote = cleanNote;
+    pendingVerificationPayments.removeWhere((p) => p.docId == a.docId);
+    final payer = a.submittedBy ?? a.ownerId;
+    if (payer != null && payer != uid) {
+      _notify(payer, 'Payment for ${a.targetTitle} could not be verified. Please review and resubmit.',
+          route: '/payments_overview');
+    }
+    refresh();
+  }
+
   /// Escrow step via the payment gateway, then persist the new state.
+  /// Manual payments can never be self-funded: 'funded' is reached
+  /// only through admin verification (or the future Stripe gateway).
   Future<void> changePaymentStatus(TApplication a, String next) async {
     if (a.docId == null) return;
     if (!canTransitionPayment(a.paymentStatus, next)) {
       throw PaymentException('Cannot move payment from ${a.paymentStatus} to $next.');
+    }
+    if (next == 'funded' && paymentGateway is! StripePaymentGateway) {
+      throw const PaymentException(
+          'Please pay via JazzCash or Easypaisa and submit your Transaction ID (TID) for verification.');
     }
     switch (next) {
       case 'funded':
@@ -279,6 +402,7 @@ class TalaashStore extends ChangeNotifier {
   void _clearContent() {
     posts.clear(); gigs.clear(); projects.clear(); members.clear();
     applications.clear(); chats.clear(); chatThreads.clear(); reports.clear(); reviews.clear();
+    pendingVerificationPayments.clear(); _adminPaymentsWatching = false;
     alerts.clear(); portfolio.clear(); portfolioDetails.clear(); portfolioImages.clear();
     _portfolioDocIds.clear(); gigApplications.clear(); savedProjects.clear();
     activeChatId = null;
@@ -444,24 +568,35 @@ class TalaashStore extends ChangeNotifier {
     }
   }
 
+  TApplication _toTApplication(Application a) => TApplication(
+        stableIntId(a.targetId),
+        a.applicantId == _uid ? 0 : stableIntId(a.applicantId),
+        a.message,
+        status: a.status,
+        docId: a.id,
+        targetType: a.targetType,
+        targetTitle: a.targetTitle,
+        applicantId: a.applicantId,
+        ownerId: a.ownerId,
+        applicantName: a.applicantName,
+        paymentStatus: a.paymentStatus,
+        amount: a.amount,
+        paymentMethod: a.paymentMethod,
+        paymentNumber: a.paymentNumber,
+        tid: a.tid,
+        screenshotUrl: a.screenshotUrl,
+        submittedBy: a.submittedBy,
+        submittedAt: a.submittedAt,
+        verifiedBy: a.verifiedBy,
+        verifiedAt: a.verifiedAt,
+        rejectionNote: a.rejectionNote,
+      );
+
   final Map<String, TApplication> _myApps = {};
   final Map<String, TApplication> _receivedApps = {};
   void _mergeApplications(List<Application> list, {required bool mine}) {
     final target = mine ? _myApps : _receivedApps;
-    target..clear()..addEntries(list.map((a) => MapEntry(a.id, TApplication(
-          stableIntId(a.targetId),
-          a.applicantId == _uid ? 0 : stableIntId(a.applicantId),
-          a.message,
-          status: a.status,
-          docId: a.id,
-          targetType: a.targetType,
-          targetTitle: a.targetTitle,
-          applicantId: a.applicantId,
-          ownerId: a.ownerId,
-          applicantName: a.applicantName,
-          paymentStatus: a.paymentStatus,
-          amount: a.amount,
-        ))));
+    target..clear()..addEntries(list.map((a) => MapEntry(a.id, _toTApplication(a))));
     applications..clear()..addAll({..._receivedApps, ..._myApps}.values);
     gigApplications..clear()..addEntries(_myApps.values
         .where((a) => a.targetType == 'gig')
@@ -481,8 +616,24 @@ class TalaashStore extends ChangeNotifier {
       semester = (profile['semester'] as num?)?.toInt() ?? semester;
       discoverable = profile['discoverable'] as bool? ?? discoverable;
       photoUrl = profile['photoUrl'] as String? ?? photoUrl;
+      if (role == 'admin') _watchAdminPayments();
       notifyListeners();
     } catch (_) {}
+  }
+
+  /// Admin-only stream of payments awaiting verification. Started
+  /// after the profile confirms role == 'admin' (assigned manually in
+  /// Firebase Console: users/{uid}.role = 'admin'); firestore.rules
+  /// rejects this query for everyone else.
+  void _watchAdminPayments() {
+    if (_adminPaymentsWatching) return;
+    _adminPaymentsWatching = true;
+    _listen(applicationRepository.watchPendingVerification(), (list) {
+      pendingVerificationPayments
+        ..clear()
+        ..addAll(list.map(_toTApplication));
+      notifyListeners();
+    });
   }
 
   /// Fire-and-forget remote write; Firestore queues it offline and the

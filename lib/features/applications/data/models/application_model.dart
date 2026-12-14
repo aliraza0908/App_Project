@@ -15,6 +15,15 @@ class ApplicationModel extends Application {
     super.status,
     super.paymentStatus,
     super.amount,
+    super.paymentMethod,
+    super.paymentNumber,
+    super.tid,
+    super.screenshotUrl,
+    super.submittedBy,
+    super.submittedAt,
+    super.verifiedBy,
+    super.verifiedAt,
+    super.rejectionNote,
     super.createdAt,
   });
 
@@ -30,6 +39,15 @@ class ApplicationModel extends Application {
         status: a.status,
         paymentStatus: a.paymentStatus,
         amount: a.amount,
+        paymentMethod: a.paymentMethod,
+        paymentNumber: a.paymentNumber,
+        tid: a.tid,
+        screenshotUrl: a.screenshotUrl,
+        submittedBy: a.submittedBy,
+        submittedAt: a.submittedAt,
+        verifiedBy: a.verifiedBy,
+        verifiedAt: a.verifiedAt,
+        rejectionNote: a.rejectionNote,
         createdAt: a.createdAt,
       );
 
@@ -58,6 +76,15 @@ class ApplicationModel extends Application {
         status: map['status'] as String? ?? 'Pending',
         paymentStatus: map['paymentStatus'] as String? ?? 'pending',
         amount: (map['amount'] as num?)?.toInt() ?? 0,
+        paymentMethod: map['paymentMethod'] as String?,
+        paymentNumber: map['paymentNumber'] as String?,
+        tid: map['tid'] as String?,
+        screenshotUrl: map['screenshotUrl'] as String?,
+        submittedBy: map['submittedBy'] as String?,
+        submittedAt: (map['submittedAt'] as Timestamp?)?.toDate(),
+        verifiedBy: map['verifiedBy'] as String?,
+        verifiedAt: (map['verifiedAt'] as Timestamp?)?.toDate(),
+        rejectionNote: map['rejectionNote'] as String?,
         createdAt: (map['createdAt'] as Timestamp?)?.toDate(),
       );
 }

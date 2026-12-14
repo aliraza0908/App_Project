@@ -13,6 +13,22 @@ service firebase.storage {
         && request.resource.contentType.matches('image/.*');
       allow delete: if request.auth != null && request.auth.uid == userId;
     }
+    // Manual-payment screenshots: payments/{applicationId}/{uid}/{file}
+    // Only the payer uploads; only the payer and an admin read.
+    // Admin = users/{uid}.role == 'admin' in Firestore (assigned
+    // manually in Firebase Console).
+    match /payments/{applicationId}/{userId}/{fileName} {
+      allow read: if request.auth != null
+        && (request.auth.uid == userId
+            || firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin');
+      allow create, update: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if request.auth != null
+        && (request.auth.uid == userId
+            || firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin');
+    }
     match /{allPaths=**} {
       allow read, write: if false;
     }

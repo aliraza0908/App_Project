@@ -17,4 +17,35 @@ class ApplicationRepositoryImpl implements ApplicationRepository {
   @override
   Future<void> updatePaymentStatus(String id, String paymentStatus) =>
       _datasource.updatePaymentStatus(id, paymentStatus);
+  @override
+  Future<void> submitManualPayment(
+    String id, {
+    required String paymentMethod,
+    required String paymentNumber,
+    required String tid,
+    required String screenshotUrl,
+    required String submittedBy,
+  }) =>
+      _datasource.submitManualPayment(
+        id,
+        paymentMethod: paymentMethod,
+        paymentNumber: paymentNumber,
+        tid: tid,
+        screenshotUrl: screenshotUrl,
+        submittedBy: submittedBy,
+      );
+  @override
+  Future<void> verifyManualPayment(String id, {required String verifiedBy}) =>
+      _datasource.verifyManualPayment(id, verifiedBy: verifiedBy);
+  @override
+  Future<void> rejectManualPayment(
+    String id, {
+    required String verifiedBy,
+    required String rejectionNote,
+  }) =>
+      _datasource.rejectManualPayment(id,
+          verifiedBy: verifiedBy, rejectionNote: rejectionNote);
+  @override
+  Stream<List<Application>> watchPendingVerification() =>
+      _datasource.watchPendingVerification();
 }

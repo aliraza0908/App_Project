@@ -81,7 +81,11 @@ encrypted in transit (Firebase HTTPS):
 ## Honest limitations (before public launch)
 - Media upload (Firebase Storage) not enabled — photo/video posts save
   the file name only; the UI says so.
-- Payments run in labelled test mode; real charges need a Stripe
+- Escrow funding is manual via JazzCash/Easypaisa (0333-6868936,
+  account title: Muhammad Ali Raza): the payer submits the Transaction
+  ID (TID) and an optional screenshot, then an admin verifies the
+  payment before the escrow is funded. Card payments (Stripe) are a
+  future, disabled option; real card charges will need a Stripe
   account + backend (secret key never in the app).
 - Push client is wired (FCM token, foreground, tap routing);
   sending needs Cloud Functions (Blaze) or a backend sender.
@@ -102,6 +106,9 @@ firebase deploy --only firestore:rules,storage
   to `users/{uid}.fcmTokens` with `data.route`. Web push also needs a
   VAPID key (Console -> Cloud Messaging -> Web Push certificates),
   passed as `--dart-define=FCM_VAPID_KEY=...`.
-- Real payments: Stripe account (test mode first) + a small backend
+- Admin verification: assign `users/{uid}.role = 'admin'` manually in
+  Firebase Console, deploy `firestore.rules` + `storage.rules`, then
+  verify submitted payments in Admin -> Payment verification.
+- Card payments (future): Stripe account (test mode first) + a small backend
   holding the secret key, then build with
   `--dart-define=STRIPE_BACKEND_URL=https://... --dart-define=STRIPE_PUBLISHABLE_KEY=pk_test_...`.

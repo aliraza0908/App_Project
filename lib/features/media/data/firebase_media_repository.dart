@@ -31,12 +31,42 @@ class FirebaseMediaRepository implements MediaRepository {
     required Uint8List bytes,
     required String filename,
     void Function(double progress)? onProgress,
+  }) {
+    final safeName = filename.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    return _upload(
+      'users/$uid/$folder/${DateTime.now().millisecondsSinceEpoch}_$safeName',
+      bytes: bytes,
+      filename: filename,
+      onProgress: onProgress,
+    );
+  }
+
+  @override
+  Future<String> uploadPaymentScreenshot({
+    required String applicationId,
+    required String uid,
+    required Uint8List bytes,
+    required String filename,
+    void Function(double progress)? onProgress,
+  }) {
+    final safeName = filename.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    return _upload(
+      'payments/$applicationId/$uid/${DateTime.now().millisecondsSinceEpoch}_$safeName',
+      bytes: bytes,
+      filename: filename,
+      onProgress: onProgress,
+    );
+  }
+
+  Future<String> _upload(
+    String path, {
+    required Uint8List bytes,
+    required String filename,
+    void Function(double progress)? onProgress,
   }) async {
     if (bytes.length > maxBytes) {
       throw const MediaException('Image is larger than 5 MB. Choose a smaller image.');
     }
-    final safeName = filename.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-    final path = 'users/$uid/$folder/${DateTime.now().millisecondsSinceEpoch}_$safeName';
     try {
       final ref = _storage.ref(path);
       final task = ref.putData(

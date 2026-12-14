@@ -5,9 +5,10 @@ import '../../../shared/widgets/pieces.dart';
 import '../../../shared/widgets/states.dart';
 import '../../applications/presentation/application_card.dart';
 
-/// Escrow payment overview: pending -> funded -> released.
-/// In test mode no real money moves (labelled clearly); production
-/// needs a Stripe account + backend — see PLAY_STORE.md.
+/// Escrow payment overview:
+/// pending -> pending_verification -> funded -> released.
+/// Funding is manual via JazzCash/Easypaisa with admin verification;
+/// card payments (Stripe) are a future option — see PLAY_STORE.md.
 class PaymentsOverviewPage extends StatelessWidget {
   const PaymentsOverviewPage({super.key});
   @override
@@ -21,30 +22,31 @@ class PaymentsOverviewPage extends StatelessWidget {
         .fold<int>(0, (sum, a) => sum + a.amount);
     return TPage(
       title: 'Payments',
-      subtitle: 'Escrow protects both sides: fund first, release when work is done.',
+      subtitle: 'Escrow protects both sides: fund first, release when the work is done.',
       tag: 'CLIENT / PAYMENTS',
       children: [
-        if (s.paymentGateway.isTestMode)
-          TCard(
-            color: Pal.lilac,
-            child: Row(children: [
-              const Icon(Icons.science_outlined, color: Pal.purple),
-              const SizedBox(width: 12),
-              Expanded(child: secondary(
-                  'Test mode: escrow steps are simulated, no real charge. '
-                  'Connect Stripe (account + backend) to take real payments.')),
-            ]),
-          ),
+        TCard(
+          color: Pal.lilac,
+          child: Row(children: [
+            const Icon(Icons.payments_outlined, color: Pal.purple),
+            const SizedBox(width: 12),
+            Expanded(child: secondary(
+                'Fund escrow with JazzCash or Easypaisa, then submit your '
+                'Transaction ID (TID). Our team verifies the payment before '
+                'the escrow is funded. Card payments (Stripe) are coming soon.')),
+          ]),
+        ),
         Row(children: [
           StatTile('PKR ${total('funded')}', 'In escrow', icon: Icons.lock_outline),
           const SizedBox(width: 8),
           StatTile('PKR ${total('released')}', 'Released', icon: Icons.payments_outlined),
         ]),
         Row(children: [
-          StatTile('PKR ${total('pending')}', 'Pending', icon: Icons.hourglass_empty_rounded),
+          StatTile('PKR ${total('pending_verification')}', 'Pending verification',
+              icon: Icons.hourglass_top_rounded),
           const SizedBox(width: 8),
-          StatTile('PKR ${s.projects.fold<int>(0, (sum, p) => sum + p.budget)}',
-              'Planned budget', icon: Icons.account_balance_wallet_outlined),
+          StatTile('PKR ${total('pending')}', 'Pending',
+              icon: Icons.hourglass_empty_rounded),
         ]),
         sectionHeader('Application payments'),
         if (s.loading && mine.isEmpty) const SkeletonList(count: 2),

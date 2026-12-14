@@ -164,13 +164,57 @@ service cloud.firestore {
         && request.resource.data.message.size() <= 2000
         && (!('paymentStatus' in request.resource.data)
             || request.resource.data.paymentStatus == 'pending');
-      // Only the owner decides status and escrow payment state.
+      // The owner (payer) decides application status, submits a
+      // manual JazzCash/Easypaisa payment for verification, and
+      // releases/refunds a funded escrow. The payer can NEVER set
+      // 'funded' directly — only an admin verifying the TID can.
       allow update: if signedIn()
         && resource.data.ownerId == request.auth.uid
-        && changedOnly(['status', 'paymentStatus', 'updatedAt'])
-        && request.resource.data.status in ['Pending', 'Shortlisted', 'Accepted', 'Rejected', 'Completed']
-        && (!('paymentStatus' in request.resource.data)
-            || request.resource.data.paymentStatus in ['pending', 'funded', 'released', 'refunded']);
+        && (
+          // Status changes + release/refund of a funded escrow.
+          (changedOnly(['status', 'paymentStatus', 'updatedAt'])
+            && request.resource.data.status in ['Pending', 'Shortlisted', 'Accepted', 'Rejected', 'Completed']
+            && request.resource.data.get('paymentStatus', 'pending')
+                 in ['pending', 'pending_verification', 'funded', 'released', 'refunded']
+            && (request.resource.data.get('paymentStatus', 'pending')
+                  == resource.data.get('paymentStatus', 'pending')
+                || (resource.data.get('paymentStatus', 'pending') == 'funded'
+                    && request.resource.data.get('paymentStatus', 'pending')
+                         in ['released', 'refunded'])))
+          ||
+          // Manual payment submission: pending -> pending_verification
+          // with proof fields. Number/method/TID are validated here;
+          // the admin still checks the TID against the real account.
+          (resource.data.get('paymentStatus', 'pending') == 'pending'
+            && request.resource.data.paymentStatus == 'pending_verification'
+            && changedOnly(['paymentStatus', 'paymentMethod', 'paymentNumber',
+                            'tid', 'screenshotUrl', 'submittedBy',
+                            'submittedAt', 'rejectionNote', 'updatedAt'])
+            && request.resource.data.paymentMethod in ['jazzcash', 'easypaisa']
+            && request.resource.data.paymentNumber == '03336868936'
+            && request.resource.data.tid is string
+            && request.resource.data.tid.size() >= 6
+            && request.resource.data.tid.size() <= 30
+            && request.resource.data.submittedBy == request.auth.uid
+            && request.resource.data.submittedAt == request.time
+            && (!('screenshotUrl' in request.resource.data)
+                || (request.resource.data.screenshotUrl is string
+                    && request.resource.data.screenshotUrl.size() <= 1000)))
+        );
+      // Admin verification of a manual payment (role assigned manually
+      // in Firebase Console: users/{uid}.role == 'admin').
+      // Verify: pending_verification -> funded.
+      // Reject: pending_verification -> pending, with a payer note.
+      allow update: if isAdmin()
+        && resource.data.get('paymentStatus', 'pending') == 'pending_verification'
+        && changedOnly(['paymentStatus', 'verifiedBy', 'verifiedAt',
+                        'rejectionNote', 'updatedAt'])
+        && request.resource.data.verifiedBy == request.auth.uid
+        && request.resource.data.verifiedAt == request.time
+        && (request.resource.data.paymentStatus == 'funded'
+            || (request.resource.data.paymentStatus == 'pending'
+                && request.resource.data.rejectionNote is string
+                && request.resource.data.rejectionNote.size() <= 500));
       allow delete: if signedIn() && (
         resource.data.applicantId == request.auth.uid || isAdmin()
       );

@@ -44,6 +44,7 @@ import '../features/messages/presentation/client_messages.dart';
 import '../features/client/presentation/client_profile.dart';
 import '../features/applications/presentation/hiring_workspace.dart';
 import '../features/client/presentation/payments_overview.dart';
+import '../features/payments/presentation/manual_payment_page.dart';
 import '../features/admin/presentation/admin_dashboard.dart';
 import '../features/admin/presentation/users_management.dart';
 import '../features/admin/presentation/user_details.dart';
@@ -51,6 +52,7 @@ import '../features/admin/presentation/posts_moderation.dart';
 import '../features/admin/presentation/projects_moderation.dart';
 import '../features/admin/presentation/reports_center.dart';
 import '../features/admin/presentation/platform_settings.dart';
+import '../features/admin/presentation/payment_verification.dart';
 class ScreenEntry {
  final String path,title,role;final IconData icon;final WidgetBuilder builder;
  const ScreenEntry(this.path,this.title,this.role,this.icon,this.builder);
@@ -102,6 +104,7 @@ class Nav {
   ScreenEntry('client_profile', 'Client Profile', 'client', Icons.work_outline, (ctx) => const ClientProfilePage()),
   ScreenEntry('hiring_workspace', 'Hiring Workspace', 'client', Icons.work_outline, (ctx) => const HiringWorkspacePage()),
   ScreenEntry('payments_overview', 'Payments Overview', 'client', Icons.work_outline, (ctx) => const PaymentsOverviewPage()),
+  ScreenEntry('manual_payment', 'Fund Escrow', 'client', Icons.payments_outlined, (ctx) => const ManualPaymentPage()),
   ScreenEntry('admin_dashboard', 'Admin Dashboard', 'admin', Icons.shield_outlined, (ctx) => const AdminDashboardPage()),
   ScreenEntry('users_management', 'Users Management', 'admin', Icons.shield_outlined, (ctx) => const UsersManagementPage()),
   ScreenEntry('user_details', 'User Details', 'admin', Icons.shield_outlined, (ctx) => const UserDetailsPage()),
@@ -109,6 +112,7 @@ class Nav {
   ScreenEntry('projects_moderation', 'Projects Moderation', 'admin', Icons.shield_outlined, (ctx) => const ProjectsModerationPage()),
   ScreenEntry('reports_center', 'Reports Center', 'admin', Icons.shield_outlined, (ctx) => const ReportsCenterPage()),
   ScreenEntry('platform_settings', 'Platform Settings', 'admin', Icons.shield_outlined, (ctx) => const PlatformSettingsPage()),
+  ScreenEntry('payment_verification', 'Payment Verification', 'admin', Icons.verified_outlined, (ctx) => const PaymentVerificationPage()),
  ];
  static Map<String,WidgetBuilder> get routes => {for(final s in entries) '/${s.path}':s.builder};
  static void go(BuildContext ctx,String name) {Navigator.of(ctx).pushNamed('/$name');}

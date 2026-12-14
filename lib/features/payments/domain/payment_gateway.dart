@@ -1,7 +1,11 @@
 /// Payment gateway abstraction (domain layer).
 ///
 /// Escrow lifecycle on an application:
-///   pending -> funded -> released   (or refunded)
+///   pending -> pending_verification -> funded -> released (or refunded)
+///                     (manual JazzCash/Easypaisa TID submitted;
+///                      admin verifies -> funded, or rejects -> pending)
+///   pending -> funded is the future Stripe path only; the payer can
+///   never self-fund a manual payment (enforced in firestore.rules).
 ///
 /// A real charge must NEVER use a secret key inside the app. The
 /// production path is: app -> your backend (creates a Stripe
@@ -25,6 +29,9 @@ class PaymentException implements Exception {
 
 /// Valid escrow transitions; anything else is rejected.
 bool canTransitionPayment(String from, String to) => switch ((from, to)) {
+      ('pending', 'pending_verification') => true,
+      ('pending_verification', 'funded') => true,
+      ('pending_verification', 'pending') => true,
       ('pending', 'funded') => true,
       ('funded', 'released') => true,
       ('funded', 'refunded') => true,

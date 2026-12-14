@@ -286,8 +286,9 @@ warna nayi collections permission-denied dengi.
   store + `lib/data/` repositories use kartay hain (waqt ki wajah se
   pragmatic choice, structure waisa hi rakha hai ke baad mein layer ho sakein).
 - Video upload abhi nahi; images Firebase Storage par upload hoti hain.
-- Payments escrow flow test mode mein hai; real charges ke liye Stripe
-  account + backend chahiye (secret key app mein kabhi nahi).
+- Escrow funding is manual via JazzCash/Easypaisa with admin
+  verification (details below); card payments (Stripe) are a future,
+  disabled option until a backend exists (secret key never in the app).
 - Push notifications ka client tayyar hai; bhejne ke liye Cloud
   Functions (Blaze) ya backend chahiye.
 
@@ -316,6 +317,20 @@ warna nayi collections permission-denied dengi.
   state machine (unit-tested), test-mode gateway (labelled, no real
   charge) aur Stripe-ready gateway jo backend ko call karta hai.
   Secret key kabhi app mein nahi.
+- **Manual JazzCash/Easypaisa payments** — `lib/features/payments/`:
+  the payer sends the escrow amount to 0333-6868936 (account title:
+  Muhammad Ali Raza) and submits the Transaction ID (TID) plus an
+  optional screenshot (`payments/{applicationId}/{uid}/...` in
+  Storage). State machine: `pending -> pending_verification ->
+  funded -> released/refunded`; an admin can reject back to `pending`
+  with a note. Proof fields on `applications/{id}`: `paymentMethod`,
+  `paymentNumber`, `tid`, `screenshotUrl`, `submittedBy`,
+  `submittedAt`, `verifiedBy`, `verifiedAt`, `rejectionNote`.
+  `firestore.rules`: only the payer (application owner) can submit a
+  TID and can never self-fund; only `users/{uid}.role == 'admin'`
+  (assigned manually in Firebase Console) can verify/reject.
+  Admin UI: Admin -> Payment verification. Stripe is shown as a
+  disabled future option.
 - **UX** — 3-screen onboarding (once, persisted), dark mode
   (system/light/dark, persisted), shimmer loading skeletons,
   illustrated empty states with CTAs, profile completeness bar.

@@ -12,6 +12,15 @@ class Application {
     this.status = 'Pending',
     this.paymentStatus = 'pending',
     this.amount = 0,
+    this.paymentMethod,
+    this.paymentNumber,
+    this.tid,
+    this.screenshotUrl,
+    this.submittedBy,
+    this.submittedAt,
+    this.verifiedBy,
+    this.verifiedAt,
+    this.rejectionNote,
     this.createdAt,
   });
   final String id;
@@ -23,8 +32,20 @@ class Application {
   final String ownerId;
   final String message;
   final String status;
-  /// Escrow: pending -> funded -> released / refunded.
+  /// Escrow: pending -> pending_verification -> funded ->
+  /// released / refunded (reject: pending_verification -> pending).
   final String paymentStatus;
   final int amount;
+
+  /// Manual JazzCash/Easypaisa proof (null until a TID is submitted).
+  final String? paymentMethod; // jazzcash | easypaisa
+  final String? paymentNumber; // number shown to the payer
+  final String? tid; // transaction id submitted by the payer
+  final String? screenshotUrl; // optional payment screenshot
+  final String? submittedBy; // payer uid
+  final DateTime? submittedAt;
+  final String? verifiedBy; // admin uid (verify or reject)
+  final DateTime? verifiedAt;
+  final String? rejectionNote; // set when admin rejects
   final DateTime? createdAt;
 }

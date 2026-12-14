@@ -90,7 +90,13 @@ Poori explanation, data-flow diagram aur presentation talking points:
   aur device run lazmi karein — koi error aaye to wohi asal report hai.
 - Photo/video selection real hai lekin sirf **file name** save hota hai;
   video upload abhi nahi; images Firebase Storage par upload hoti hain (storage.rules deploy karna hai).
-- Payments escrow test mode mein hai; real charges ke liye Stripe account + backend chahiye.
+- Escrow funding is manual via JazzCash/Easypaisa (0333-6868936,
+  account title: Muhammad Ali Raza): the payer submits the Transaction
+  ID (TID) and an optional screenshot, the payment goes to
+  `pending_verification`, and an admin verifies it to `funded` (or
+  rejects it back to `pending` with a note). Card payments (Stripe)
+  are a future, disabled option until a backend exists. Admin role is
+  assigned manually in Firebase Console (`users/{uid}.role = 'admin'`).
 - Talent matching **rule-based aur explainable** hai, AI model nahi.
 - Admin role abhi sign-up par choose ho sakta hai; public launch se pehle
   admin assignment sirf Firebase Console se hona chahiye.

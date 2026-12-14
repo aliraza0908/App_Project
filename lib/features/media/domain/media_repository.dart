@@ -12,6 +12,17 @@ abstract class MediaRepository {
     required String filename,
     void Function(double progress)? onProgress,
   });
+
+  /// Uploads a manual-payment screenshot under
+  /// payments/{applicationId}/{uid}/ and returns the download URL.
+  /// Only the payer writes; payer + admin read (storage.rules).
+  Future<String> uploadPaymentScreenshot({
+    required String applicationId,
+    required String uid,
+    required Uint8List bytes,
+    required String filename,
+    void Function(double progress)? onProgress,
+  });
 }
 
 class MediaException implements Exception {

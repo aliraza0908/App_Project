@@ -47,7 +47,7 @@ class TMember {
   int ratingCount;
 }
 class TApplication {
-  TApplication(this.projectId, this.memberId, this.message, {this.status = 'Pending', this.docId, this.targetType = 'project', this.targetTitle = '', this.applicantId, this.ownerId, this.applicantName = '', this.paymentStatus = 'pending', this.amount = 0});
+  TApplication(this.projectId, this.memberId, this.message, {this.status = 'Pending', this.docId, this.targetType = 'project', this.targetTitle = '', this.applicantId, this.ownerId, this.applicantName = '', this.paymentStatus = 'pending', this.amount = 0, this.paymentMethod, this.paymentNumber, this.tid, this.screenshotUrl, this.submittedBy, this.submittedAt, this.verifiedBy, this.verifiedAt, this.rejectionNote});
   final int projectId, memberId;
   final String message;
   String status;
@@ -57,9 +57,14 @@ class TApplication {
   String? applicantId;
   String? ownerId;
   String applicantName;
-  /// Escrow state: pending -> funded -> released (or refunded).
+  /// Escrow state: pending -> pending_verification -> funded ->
+  /// released (or refunded); admin reject goes back to pending.
   String paymentStatus;
   int amount;
+  /// Manual JazzCash/Easypaisa proof fields (null until submitted).
+  String? paymentMethod, paymentNumber, tid, screenshotUrl;
+  String? submittedBy, verifiedBy, rejectionNote;
+  DateTime? submittedAt, verifiedAt;
 }
 class TChat {
   TChat(this.text, this.mine, this.time, {this.docId, this.senderId});

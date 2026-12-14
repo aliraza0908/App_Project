@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../core/router.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
+import '../../payments/domain/manual_payment.dart';
 import '../../payments/domain/payment_gateway.dart';
 
 /// One application with status, escrow payment state and actions.
@@ -30,10 +32,29 @@ class ApplicationCard extends StatelessWidget {
         const SizedBox(height: 12),
         Wrap(spacing: 6, runSpacing: 6, children: [
           tag(a.status),
-          tag('Payment: ${a.paymentStatus}'),
+          tag('Payment: ${paymentStatusLabel(a.paymentStatus)}'),
           if (a.amount > 0) tag('PKR ${a.amount}'),
-          if (s.paymentGateway.isTestMode) tag('Test mode'),
+          if (a.paymentMethod != null)
+            tag(manualPaymentMethodLabel(a.paymentMethod)),
         ]),
+        if (a.paymentStatus == 'pending_verification') ...[
+          const SizedBox(height: 8),
+          secondary(
+              'Payment submitted${a.tid != null ? ' (TID: ${a.tid})' : ''}. '
+              'It is pending verification by our team. Once verified, the escrow will be funded.'),
+        ],
+        if (a.paymentStatus == 'pending' &&
+            a.rejectionNote != null &&
+            a.rejectionNote!.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          secondary(
+              'Your last payment could not be verified: ${a.rejectionNote} '
+              'Please pay again and submit the new Transaction ID (TID).'),
+        ],
+        if (a.paymentStatus == 'funded') ...[
+          const SizedBox(height: 8),
+          secondary('Escrow is funded. Release the payment when the work is complete.'),
+        ],
         if (isOwner) ...[
           const SizedBox(height: 8),
           Wrap(spacing: 4, children: [
@@ -44,11 +65,11 @@ class ApplicationCard extends StatelessWidget {
               ),
           ]),
           Wrap(spacing: 4, children: [
-            if (canTransitionPayment(a.paymentStatus, 'funded'))
+            if (canTransitionPayment(a.paymentStatus, 'pending_verification'))
               TextButton.icon(
-                onPressed: () => _pay(context, 'funded'),
+                onPressed: () => Nav.open(context, 'manual_payment', a),
                 icon: const Icon(Icons.lock_outline, size: 17),
-                label: const Text('Fund escrow'),
+                label: const Text('Fund escrow (JazzCash / Easypaisa)'),
               ),
             if (canTransitionPayment(a.paymentStatus, 'released'))
               TextButton.icon(

@@ -1,14 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'firebase_options.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
 import 'data/store.dart';
+import 'features/applications/presentation/applications_view_model.dart';
+import 'features/auth/domain/usecases/account_actions.dart';
+import 'features/auth/domain/usecases/sign_in.dart';
+import 'features/auth/domain/usecases/sign_up.dart';
+import 'features/auth/presentation/auth_view_model.dart';
+import 'features/gigs/presentation/gigs_view_model.dart';
+import 'features/messages/presentation/messages_view_model.dart';
+import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Firebase initialize
   try {
     final app = await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
@@ -23,6 +29,9 @@ Future<void> main() async {
   runApp(TalaashApp(store: store));
 }
 
+/// Composition root: builds the object graph by hand (dependency
+/// injection without a framework). Repositories -> use cases ->
+/// ViewModels -> views, exposed through [TalaashScope].
 class TalaashApp extends StatefulWidget {
   const TalaashApp({super.key, this.store});
   final TalaashStore? store;
@@ -32,22 +41,42 @@ class TalaashApp extends StatefulWidget {
 
 class _TalaashAppState extends State<TalaashApp> {
   late final TalaashStore store = widget.store ?? TalaashStore();
+  late final AuthViewModel authViewModel = AuthViewModel(
+    signIn: SignIn(store.authRepository),
+    signUp: SignUp(store.authRepository),
+    sendReset: SendPasswordReset(store.authRepository),
+    checkVerified: CheckEmailVerified(store.authRepository),
+    signOut: SignOut(store.authRepository),
+    resendVerification: ResendVerification(store.authRepository),
+  );
+  late final GigsViewModel gigsViewModel = GigsViewModel(store.gigRepository);
+  late final ApplicationsViewModel applicationsViewModel =
+      ApplicationsViewModel(store);
+  late final MessagesViewModel messagesViewModel = MessagesViewModel(store);
 
   @override
   void dispose() {
+    authViewModel.dispose();
+    gigsViewModel.dispose();
+    applicationsViewModel.dispose();
+    messagesViewModel.dispose();
     store.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => TalaashScope(
-    store: store,
-    child: MaterialApp(
-      title: 'Talaash | Your next opportunity',
-      debugShowCheckedModeBanner: false,
-      theme: Pal.theme,
-      initialRoute: '/splash',
-      routes: Nav.routes,
-    ),
-  );
+        store: store,
+        authViewModel: authViewModel,
+        gigsViewModel: gigsViewModel,
+        applicationsViewModel: applicationsViewModel,
+        messagesViewModel: messagesViewModel,
+        child: MaterialApp(
+          title: 'Talaash | Your next opportunity',
+          debugShowCheckedModeBanner: false,
+          theme: Pal.theme,
+          initialRoute: '/splash',
+          routes: Nav.routes,
+        ),
+      );
 }

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/theme.dart';
 import '../../core/validators.dart';
-import '../../data/gig_repository.dart';
-import '../../models/gig.dart';
+import '../../data/store.dart';
+import '../../features/gigs/domain/entities/gig.dart';
 import '../../widgets/pieces.dart';
 
 /// Shared form for Create Gig and Edit Gig (same fields, same validation).
@@ -19,7 +19,6 @@ class GigFormScreen extends StatefulWidget {
 
 class _GigFormScreenState extends State<GigFormScreen> {
   final _form = GlobalKey<FormState>();
-  final _repo = GigRepository();
   late final _title = TextEditingController(text: widget.initial?.title ?? '');
   late final _price = TextEditingController(text: widget.initial == null ? '' : '${widget.initial!.price}');
   late final _days = TextEditingController(text: widget.initial == null ? '' : '${widget.initial!.deliveryDays}');
@@ -65,9 +64,9 @@ class _GigFormScreenState extends State<GigFormScreen> {
     setState(() => _saving = true);
     try {
       if (_isEdit) {
-        await _repo.updateGig(gig);
+        await TalaashScope.gigs(context).updateGig(gig);
       } else {
-        await _repo.addGig(gig);
+        await TalaashScope.gigs(context).createGig(gig);
       }
       if (!mounted) return;
       toast(context, _isEdit ? 'Gig updated successfully' : 'Gig created successfully');

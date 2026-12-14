@@ -16,9 +16,11 @@ class MyProjectsPage extends StatelessWidget {
         if(matches.isEmpty)TCard(child:secondary('No matching open projects. Try another category.')),
       ]);
     }
+    final mine=s.projects.where((p)=>p.ownerId==s.uid).toList();
     return TPage(title:'My projects',subtitle:'Track and refine your published briefs.',tag:'CLIENT / PROJECTS',children:[
       TButton('Post another project',icon:Icons.add,onTap:()=>Nav.go(context,'post_project')),space,
-      for(final p in s.projects)
+      if(mine.isEmpty)TCard(child:secondary('You have not posted a project yet.')),
+      for(final p in mine)
         TCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           tTitle(p.title),secondary('PKR ${p.budget} · ${p.status}'),space,
           Row(children:[TButton('Edit',icon:Icons.edit,onTap:(){s.activeProjectId=p.id;Nav.go(context,'edit_project');}),

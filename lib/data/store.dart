@@ -1,11 +1,40 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../core/utils.dart';
+import '../features/applications/data/datasources/application_firestore_datasource.dart';
+import '../features/applications/data/repositories/application_repository_impl.dart';
+import '../features/applications/domain/entities/application.dart';
+import '../features/applications/domain/repositories/application_repository.dart';
+import '../features/applications/domain/usecases/application_usecases.dart';
+import '../features/auth/data/datasources/firebase_auth_datasource.dart';
+import '../features/auth/data/repositories/auth_repository_impl.dart';
+import '../features/auth/domain/repositories/auth_repository.dart';
+import '../features/gigs/data/datasources/gig_firestore_datasource.dart';
+import '../features/gigs/data/repositories/gig_repository_impl.dart';
+import '../features/gigs/domain/repositories/gig_repository.dart';
+import '../features/messages/data/datasources/message_firestore_datasource.dart';
+import '../features/messages/data/repositories/message_repository_impl.dart';
+import '../features/messages/domain/repositories/message_repository.dart';
+import '../features/messages/domain/usecases/message_usecases.dart';
+import 'notification_repository.dart';
+import 'portfolio_repository.dart';
+import 'post_repository.dart';
+import 'project_repository.dart';
+import 'report_repository.dart';
+import 'saved_repository.dart';
+import 'user_repository.dart';
 
+export 'app_scope.dart';
+
+/// Presentation entities for the secondary features. Each carries the
+/// Firestore document id ([docId]) and owner id next to the int [id]
+/// the existing views key on. Lists start EMPTY — real data is hydrated
+/// from Firestore after sign-in; there is no seeded/demo content.
 class TPost {
-  TPost(this.id, this.author, this.text, {this.kind = 'Update', this.likes = 0, this.liked = false, this.saved = false, List<String>? comments, this.mediaBytes, this.mediaName}) : comments = comments ?? [];
+  TPost(this.id, this.author, this.text, {this.kind = 'Update', this.likes = 0, this.liked = false, this.saved = false, List<String>? comments, this.mediaBytes, this.mediaName, this.docId, this.ownerId}) : comments = comments ?? [];
   final int id;
   String author, text, kind;
   int likes;
@@ -13,52 +42,103 @@ class TPost {
   final List<String> comments;
   Uint8List? mediaBytes;
   String? mediaName;
+  String? docId;
+  String? ownerId;
 }
 class TGig {
-  TGig(this.id, this.title, this.category, this.price, this.description, this.owner, {this.saved = false});
+  TGig(this.id, this.title, this.category, this.price, this.description, this.owner, {this.saved = false, this.docId, this.ownerId});
   final int id;
   String title, category, description, owner;
   int price;
   bool saved;
+  String? docId;
+  String? ownerId;
 }
 class TProject {
-  TProject(this.id, this.title, this.category, this.budget, this.description, this.client, {this.status = 'Open'});
+  TProject(this.id, this.title, this.category, this.budget, this.description, this.client, {this.status = 'Open', this.docId, this.ownerId});
   final int id;
   String title, category, description, client, status;
   int budget;
+  String? docId;
+  String? ownerId;
 }
 class TMember {
-  TMember(this.id, this.name, this.skill, this.semester, this.rate, {this.connected = false, this.shortlisted = false, this.blocked = false});
+  TMember(this.id, this.name, this.skill, this.semester, this.rate, {this.connected = false, this.shortlisted = false, this.blocked = false, this.uid});
   final int id;
   String name, skill;
   int semester, rate;
   bool connected, shortlisted, blocked;
+  String? uid;
 }
 class TApplication {
-  TApplication(this.projectId, this.memberId, this.message, {this.status = 'Pending'});
+  TApplication(this.projectId, this.memberId, this.message, {this.status = 'Pending', this.docId, this.targetType = 'project', this.targetTitle = '', this.applicantId, this.ownerId});
   final int projectId, memberId;
   final String message;
   String status;
+  String? docId;
+  String targetType;
+  String targetTitle;
+  String? applicantId;
+  String? ownerId;
 }
 class TChat {
-  TChat(this.text, this.mine, this.time);
+  TChat(this.text, this.mine, this.time, {this.docId, this.senderId});
   final String text, time;
   final bool mine;
+  String? docId;
+  String? senderId;
+}
+class TChatThread {
+  TChatThread(this.docId, this.otherName, this.lastMessage, {this.otherUid});
+  final String docId;
+  String otherName, lastMessage;
+  String? otherUid;
 }
 class TReport {
-  TReport(this.id, this.topic, {this.resolved = false});
+  TReport(this.id, this.topic, {this.resolved = false, this.docId, this.reporterId});
   final int id;
   final String topic;
   bool resolved;
+  String? docId;
+  String? reporterId;
 }
 
+/// App-level state holder (shared ViewModel for secondary features).
+///
+/// Data flow: View -> TalaashStore -> Repository -> Firestore, and back
+/// through stream subscriptions started on sign-in ([_hydrate]).
+/// Mutations update local state optimistically and write through the
+/// repositories; Firestore streams then confirm the real state.
+/// Only UI preferences are kept in SharedPreferences — never content.
 class TalaashStore extends ChangeNotifier {
+  TalaashStore({
+    AuthRepository? authRepository,
+    GigRepository? gigRepository,
+    ApplicationRepository? applicationRepository,
+    MessageRepository? messageRepository,
+  })  : authRepository = authRepository ?? AuthRepositoryImpl(FirebaseAuthDatasource()),
+        gigRepository = gigRepository ?? GigRepositoryImpl(GigFirestoreDatasource()),
+        applicationRepository = applicationRepository ?? ApplicationRepositoryImpl(ApplicationFirestoreDatasource()),
+        messageRepository = messageRepository ?? MessageRepositoryImpl(MessageFirestoreDatasource());
+
+  final AuthRepository authRepository;
+  final GigRepository gigRepository;
+  final ApplicationRepository applicationRepository;
+  final MessageRepository messageRepository;
+  final _posts = PostRepository();
+  final _projects = ProjectRepository();
+  final _notifications = NotificationRepository();
+  final _portfolioRepo = PortfolioRepository();
+  final _saved = SavedRepository();
+  final _users = UserRepository();
+  final _reports = ReportRepository();
+
   String role = 'student';
-  String name = 'Ali';
-  String email = 'ali.student@example.com';
-  String about = 'Flutter developer • Open to student-first projects';
-  String skills = 'Flutter, UI Design, Dart';
-  int semester = 5;
+  String name = '';
+  String email = '';
+  String about = '';
+  String skills = '';
+  int semester = 1;
   bool signedIn = false;
   bool notificationsEnabled = true;
   bool onlySavedFeed = false;
@@ -67,154 +147,549 @@ class TalaashStore extends ChangeNotifier {
   bool hiringEnabled = true;
   String search = '';
   String category = 'All';
-  int? activePostId = 1, activeGigId = 1, activeProjectId = 1, activeMemberId = 1;
+  int? activePostId, activeGigId, activeProjectId, activeMemberId;
   bool applyProjectMode = false;
   int maxRate = 40000, minSemester = 1;
-  final Map<int,String> gigApplications = {};
+  final Map<int, String> gigApplications = {};
   final Set<int> savedProjects = {};
-  final List<String> alerts = ['Welcome to Talaash', 'Your portfolio is ready to complete', 'New Flutter projects are available'];
-  final List<String> portfolio = ['Campus Event App', 'Portfolio Landing Page'];
-  final Map<String,String> portfolioDetails = {'Campus Event App':'Flutter mobile application with event cards and ticket booking UI.','Portfolio Landing Page':'Responsive personal website showcasing student skills.'};
-  final List<TPost> posts = [
-    TPost(1,'Ayesha Khan','My latest mobile dashboard concept is live. Feedback from designers is welcome!',kind:'Photo',likes:24),
-    TPost(2,'Hamza Tariq','Built an event booking prototype in Flutter. Sharing the UI flow this week.',kind:'Project',likes:18),
-    TPost(3,'Ali','Started building Talaash to connect students with meaningful work.',likes:9),
-  ];
-  final List<TGig> gigs = [
-    TGig(1,'Flutter mobile UI from Figma','Development',12000,'Responsive Dart widgets, clean components, polished animations.','Ayesha Khan'),
-    TGig(2,'Brand identity starter kit','Design',8000,'Logo direction, color palette, social templates and handoff.','Hamza Tariq'),
-    TGig(3,'Landing page & SEO setup','Development',15000,'Performance-first marketing page with accessibility review.','Ali'),
-  ];
-  final List<TProject> projects = [
-    TProject(1,'Booking app interface refresh','Development',35000,'Redesign booking screens with a clear user journey and reusable widgets.','Northstar Studio'),
-    TProject(2,'Student portfolio branding','Design',18000,'Create a consistent brand kit and portfolio templates.','Horizon Labs'),
-    TProject(3,'AI study assistant UX','AI & Data',42000,'Design an approachable study assistant with responsible AI guidance.','Bright Future'),
-  ];
-  final List<TMember> members = [
-    TMember(1,'Ayesha Khan','UI/UX Design',6,10000),
-    TMember(2,'Hamza Tariq','Flutter Development',5,15000),
-    TMember(3,'Sara Ahmed','AI & Data',7,22000),
-    TMember(4,'Bilal Aslam','Copywriting',4,6000),
-    TMember(5,'Zoya Malik','Brand Design',3,9000),
-  ];
-  final List<TApplication> applications = [TApplication(1,2,'I can deliver a reusable Flutter component kit.')];
-  final List<TChat> chats = [
-    TChat('Hi, can we discuss your booking app project?',false,'10:24'),
-    TChat('Sure! I can share the wireframes today.',true,'10:26'),
-  ];
-  final List<TReport> reports = [TReport(1,'Report: suspicious post'), TReport(2,'Report: inaccurate gig price')];
-  int _next = 30;
+  final List<String> alerts = [];
+  final List<String> portfolio = [];
+  final Map<String, String> portfolioDetails = {};
+  final Map<String, String> _portfolioDocIds = {};
+  final List<TPost> posts = [];
+  final List<TGig> gigs = [];
+  final List<TProject> projects = [];
+  final List<TMember> members = [];
+  final List<TApplication> applications = [];
+  final List<TChat> chats = [];
+  final List<TChatThread> chatThreads = [];
+  final List<TReport> reports = [];
+  String? activeChatId;
+  String activeChatTitle = 'Conversation';
+  String? _uid;
+  String? get uid => _uid;
+  int _next = 1;
   Timer? _saveTimer;
+  StreamSubscription<String?>? _authSub;
+  final List<StreamSubscription<dynamic>> _subs = [];
+  StreamSubscription<dynamic>? _chatSub;
   final SharedPreferencesAsync _prefs = SharedPreferencesAsync();
-  static const _storageKey = 'talaash_frontend_v2';
+  static const _storageKey = 'talaash_settings_v3';
+
   void refresh() {
     notifyListeners();
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 180), () { unawaited(saveSnapshot()); });
   }
 
-  /// Read-only local demo state: NO server, real accounts, or live AI.
+  /// Loads local UI preferences and starts listening to auth state.
+  /// When a user is signed in, [_hydrate] subscribes to Firestore.
   Future<void> loadSnapshot() async {
     try {
       final raw = await _prefs.getString(_storageKey);
-      if (raw == null) return;
-      final data = jsonDecode(raw) as Map<String, dynamic>;
-      name = data['name'] as String? ?? name;
-      email = data['email'] as String? ?? email;
-      about = data['about'] as String? ?? about;
-      skills = data['skills'] as String? ?? skills;
-      semester = (data['semester'] as num?)?.toInt() ?? semester;
-      role = data['role'] as String? ?? role;
-      notificationsEnabled = data['notificationsEnabled'] as bool? ?? notificationsEnabled;
-      onlySavedFeed = data['onlySavedFeed'] as bool? ?? onlySavedFeed;
-      discoverable = data['discoverable'] as bool? ?? discoverable;
-      moderationEnabled = data['moderationEnabled'] as bool? ?? moderationEnabled;
-      hiringEnabled = data['hiringEnabled'] as bool? ?? hiringEnabled;
-      _next = (data['next'] as num?)?.toInt() ?? _next;
-      void restore<T>(String key, List<T> list, T Function(Map<String,dynamic>) fromMap) {
-        final rawList = data[key];
-        if (rawList is List) {
-          list..clear()..addAll(rawList.whereType<Map>().map((x) => fromMap(Map<String,dynamic>.from(x))));
-        }
+      if (raw != null) {
+        final data = jsonDecode(raw) as Map<String, dynamic>;
+        notificationsEnabled = data['notificationsEnabled'] as bool? ?? notificationsEnabled;
+        onlySavedFeed = data['onlySavedFeed'] as bool? ?? onlySavedFeed;
+        discoverable = data['discoverable'] as bool? ?? discoverable;
+        moderationEnabled = data['moderationEnabled'] as bool? ?? moderationEnabled;
+        hiringEnabled = data['hiringEnabled'] as bool? ?? hiringEnabled;
+        role = data['role'] as String? ?? role;
       }
-      restore<TPost>('posts',posts,(x)=>TPost((x['id'] as num).toInt(),x['author'] as String,x['text'] as String,kind:x['kind'] as String? ?? 'Update',likes:(x['likes'] as num?)?.toInt()??0,liked:x['liked']==true,saved:x['saved']==true,comments:List<String>.from(x['comments']??[]),mediaName:x['mediaName'] as String?));
-      restore<TGig>('gigs',gigs,(x)=>TGig((x['id'] as num).toInt(),x['title'] as String,x['category'] as String,(x['price'] as num).toInt(),x['description'] as String,x['owner'] as String,saved:x['saved']==true));
-      restore<TProject>('projects',projects,(x)=>TProject((x['id'] as num).toInt(),x['title'] as String,x['category'] as String,(x['budget'] as num).toInt(),x['description'] as String,x['client'] as String,status:x['status'] as String? ?? 'Open'));
-      restore<TMember>('members',members,(x)=>TMember((x['id'] as num).toInt(),x['name'] as String,x['skill'] as String,(x['semester'] as num).toInt(),(x['rate'] as num).toInt(),connected:x['connected']==true,shortlisted:x['shortlisted']==true,blocked:x['blocked']==true));
-      restore<TApplication>('applications',applications,(x)=>TApplication((x['projectId'] as num).toInt(),(x['memberId'] as num).toInt(),x['message'] as String,status:x['status'] as String? ?? 'Pending'));
-      restore<TChat>('chats',chats,(x)=>TChat(x['text'] as String,x['mine']==true,x['time'] as String));
-      restore<TReport>('reports',reports,(x)=>TReport((x['id'] as num).toInt(),x['topic'] as String,resolved:x['resolved']==true));
-      if (data['portfolio'] is List) {portfolio..clear()..addAll(List<String>.from(data['portfolio']));}
-      if(data['portfolioDetails'] is Map){portfolioDetails..clear()..addAll((data['portfolioDetails'] as Map).map((k,v)=>MapEntry(k.toString(),v.toString())));}
-      if (data['alerts'] is List) {alerts..clear()..addAll(List<String>.from(data['alerts']));}
-      if (data['savedProjects'] is List) {savedProjects..clear()..addAll((data['savedProjects'] as List).map((x)=>(x as num).toInt()));}
-      if (data['gigApplications'] is Map) {gigApplications..clear()..addAll((data['gigApplications'] as Map).map((k,v)=>MapEntry(int.parse(k.toString()),v.toString())));}
-      notifyListeners();
     } catch (_) {
-      // The app remains usable if local preferences are unavailable/corrupt.
+      // Preferences are optional; the app remains usable without them.
+    }
+    try {
+      _authSub ??= authRepository.authStateChanges().listen(_onAuthChanged, onError: (_) {});
+    } catch (_) {
+      // Firebase not initialized (e.g. widget tests): stay signed out.
+    }
+    notifyListeners();
+  }
+
+  Map<String, dynamic> snapshot() => {
+        'role': role,
+        'notificationsEnabled': notificationsEnabled,
+        'onlySavedFeed': onlySavedFeed,
+        'discoverable': discoverable,
+        'moderationEnabled': moderationEnabled,
+        'hiringEnabled': hiringEnabled,
+      };
+
+  Future<void> saveSnapshot() async {
+    try { await _prefs.setString(_storageKey, jsonEncode(snapshot())); } catch (_) {}
+  }
+
+  void _onAuthChanged(String? uid) {
+    if (uid == null) {
+      _uid = null;
+      signedIn = false;
+      _cancelSubs();
+      _clearContent();
+      notifyListeners();
+      return;
+    }
+    if (_uid == uid && signedIn) return;
+    _uid = uid;
+    signedIn = true;
+    _hydrate(uid);
+  }
+
+  void _clearContent() {
+    posts.clear(); gigs.clear(); projects.clear(); members.clear();
+    applications.clear(); chats.clear(); chatThreads.clear(); reports.clear();
+    alerts.clear(); portfolio.clear(); portfolioDetails.clear();
+    _portfolioDocIds.clear(); gigApplications.clear(); savedProjects.clear();
+    activeChatId = null;
+  }
+
+  void _cancelSubs() {
+    for (final sub in _subs) { unawaited(sub.cancel()); }
+    _subs.clear();
+    unawaited(_chatSub?.cancel() ?? Future.value());
+    _chatSub = null;
+  }
+
+  void _listen<T>(Stream<T> stream, void Function(T) onData) {
+    _subs.add(stream.listen(onData, onError: (_) {}));
+  }
+
+  /// Subscribes to every real collection the views read. Each stream
+  /// replaces its list wholesale, so the UI always shows Firestore truth.
+  void _hydrate(String uid) {
+    _cancelSubs();
+    unawaited(_loadProfile(uid));
+    _listen(_posts.watchPosts(), (docs) {
+      final savedIds = posts.where((p) => p.saved).map((p) => p.docId).toSet();
+      posts..clear()..addAll(docs.map((d) => TPost(
+            stableIntId(d['_id'] as String),
+            d['authorName'] as String? ?? 'Talaash user',
+            d['text'] as String? ?? '',
+            kind: d['kind'] as String? ?? 'Update',
+            likes: (d['likes'] as num?)?.toInt() ?? 0,
+            liked: (d['likedBy'] as List? ?? const []).contains(uid),
+            saved: savedIds.contains(d['_id']),
+            comments: (d['comments'] as List? ?? const []).map((c) {
+              if (c is Map) return '${c['author'] ?? ''}: ${c['text'] ?? ''}';
+              return c.toString();
+            }).toList(),
+            mediaName: d['mediaName'] as String?,
+            docId: d['_id'] as String,
+            ownerId: d['authorId'] as String?,
+          )));
+      _applySaved();
+      notifyListeners();
+    });
+    _listen(gigRepository.watchPublicGigs(), (list) {
+      final savedIds = gigs.where((g) => g.saved).map((g) => g.docId).toSet();
+      gigs..clear()..addAll(list.map((g) => TGig(
+            stableIntId(g.id), g.title, g.category, g.price, g.description,
+            g.ownerName.isEmpty ? 'Talaash user' : g.ownerName,
+            saved: savedIds.contains(g.id), docId: g.id, ownerId: g.ownerId,
+          )));
+      _applySaved();
+      notifyListeners();
+    });
+    _listen(_projects.watchProjects(), (docs) {
+      projects..clear()..addAll(docs.map((d) => TProject(
+            stableIntId(d['_id'] as String),
+            d['title'] as String? ?? '',
+            d['category'] as String? ?? 'Development',
+            (d['budget'] as num?)?.toInt() ?? 0,
+            d['description'] as String? ?? '',
+            d['ownerName'] as String? ?? 'Talaash user',
+            status: d['status'] as String? ?? 'Open',
+            docId: d['_id'] as String,
+            ownerId: d['ownerId'] as String?,
+          )));
+      _applySaved();
+      notifyListeners();
+    });
+    _listen(_users.watchUsers(), (docs) {
+      final flags = {for (final m in members) m.uid: m};
+      members..clear()..addAll(docs.where((d) => d['_id'] != uid).map((d) {
+        final old = flags[d['_id']];
+        return TMember(
+          stableIntId(d['_id'] as String),
+          d['name'] as String? ?? 'Talaash user',
+          (d['skills'] as String?)?.trim().isNotEmpty == true ? d['skills'] as String : (d['role'] as String? ?? 'student'),
+          (d['semester'] as num?)?.toInt() ?? 1,
+          (d['rate'] as num?)?.toInt() ?? 0,
+          connected: old?.connected ?? false,
+          shortlisted: old?.shortlisted ?? false,
+          blocked: old?.blocked ?? false,
+          uid: d['_id'] as String,
+        );
+      }));
+      _applyRelations();
+      notifyListeners();
+    });
+    _listen(WatchMyApplications(applicationRepository)(uid), (list) => _mergeApplications(list, mine: true));
+    _listen(WatchReceivedApplications(applicationRepository)(uid), (list) => _mergeApplications(list, mine: false));
+    _listen(_notifications.watchNotifications(uid), (docs) {
+      alerts..clear()..addAll(docs.map((d) => d['title'] as String? ?? ''));
+      notifyListeners();
+    });
+    _listen(_portfolioRepo.watchPortfolio(uid), (docs) {
+      portfolio.clear(); portfolioDetails.clear(); _portfolioDocIds.clear();
+      for (final d in docs) {
+        final title = d['title'] as String? ?? '';
+        if (title.isEmpty) continue;
+        portfolio.add(title);
+        portfolioDetails[title] = d['description'] as String? ?? '';
+        _portfolioDocIds[title] = d['_id'] as String;
+      }
+      notifyListeners();
+    });
+    _listen(_saved.watchSaved(uid), (docs) {
+      _savedDocKeys..clear()..addAll(docs.map((d) => '${d['type']}_${d['targetId']}'));
+      _applySaved();
+      notifyListeners();
+    });
+    _listen(_saved.watchRelations(uid), (docs) {
+      _relations..clear()..addEntries(docs.map((d) => MapEntry(d['_id'] as String, d)));
+      _applyRelations();
+      notifyListeners();
+    });
+    _listen(WatchThreads(messageRepository)(uid), (threads) {
+      chatThreads..clear()..addAll(threads.map((t) => TChatThread(
+            t.id, t.otherName(uid), t.lastMessage,
+            otherUid: t.participantIds.where((p) => p != uid).fold<String?>(null, (prev, e) => prev ?? e),
+          )));
+      notifyListeners();
+    });
+    _listen(_reports.watchReports(), (docs) {
+      reports..clear()..addAll(docs.map((d) => TReport(
+            stableIntId(d['_id'] as String),
+            d['topic'] as String? ?? 'Report',
+            resolved: d['resolved'] == true,
+            docId: d['_id'] as String,
+            reporterId: d['reporterId'] as String?,
+          )));
+      notifyListeners();
+    });
+  }
+
+  final Set<String> _savedDocKeys = {};
+  final Map<String, Map<String, dynamic>> _relations = {};
+
+  void _applySaved() {
+    for (final p in posts) { p.saved = _savedDocKeys.contains('post_${p.docId}'); }
+    for (final g in gigs) { g.saved = _savedDocKeys.contains('gig_${g.docId}'); }
+    savedProjects..clear()..addAll(projects
+        .where((p) => _savedDocKeys.contains('project_${p.docId}'))
+        .map((p) => p.id));
+  }
+
+  void _applyRelations() {
+    for (final m in members) {
+      final rel = _relations[m.uid];
+      if (rel == null) continue;
+      m.connected = rel['connected'] == true;
+      m.shortlisted = rel['shortlisted'] == true;
+      m.blocked = rel['blocked'] == true;
     }
   }
 
-  Map<String,dynamic> snapshot() => {
-    'name':name,'email':email,'about':about,'skills':skills,'semester':semester,
-    'role':role,'notificationsEnabled':notificationsEnabled,'onlySavedFeed':onlySavedFeed,
-    'discoverable':discoverable,'moderationEnabled':moderationEnabled,'hiringEnabled':hiringEnabled,'next':_next,
-    'portfolio':portfolio,'portfolioDetails':portfolioDetails,'alerts':alerts,'savedProjects':savedProjects.toList(),
-    'gigApplications':gigApplications.map((k,v)=>MapEntry(k.toString(),v)),
-    'posts':[for(final x in posts){'id':x.id,'author':x.author,'text':x.text,'kind':x.kind,'likes':x.likes,'liked':x.liked,'saved':x.saved,'comments':x.comments,'mediaName':x.mediaName}],
-    'gigs':[for(final x in gigs){'id':x.id,'title':x.title,'category':x.category,'price':x.price,'description':x.description,'owner':x.owner,'saved':x.saved}],
-    'projects':[for(final x in projects){'id':x.id,'title':x.title,'category':x.category,'budget':x.budget,'description':x.description,'client':x.client,'status':x.status}],
-    'members':[for(final x in members){'id':x.id,'name':x.name,'skill':x.skill,'semester':x.semester,'rate':x.rate,'connected':x.connected,'shortlisted':x.shortlisted,'blocked':x.blocked}],
-    'applications':[for(final x in applications){'projectId':x.projectId,'memberId':x.memberId,'message':x.message,'status':x.status}],
-    'chats':[for(final x in chats){'text':x.text,'mine':x.mine,'time':x.time}],
-    'reports':[for(final x in reports){'id':x.id,'topic':x.topic,'resolved':x.resolved}],
-  };
-  Future<void> saveSnapshot() async {
-    try { await _prefs.setString(_storageKey,jsonEncode(snapshot())); } catch (_) { /* Demo still usable. */ }
+  final Map<String, TApplication> _myApps = {};
+  final Map<String, TApplication> _receivedApps = {};
+  void _mergeApplications(List<Application> list, {required bool mine}) {
+    final target = mine ? _myApps : _receivedApps;
+    target..clear()..addEntries(list.map((a) => MapEntry(a.id, TApplication(
+          stableIntId(a.targetId),
+          a.applicantId == _uid ? 0 : stableIntId(a.applicantId),
+          a.message,
+          status: a.status,
+          docId: a.id,
+          targetType: a.targetType,
+          targetTitle: a.targetTitle,
+          applicantId: a.applicantId,
+          ownerId: a.ownerId,
+        ))));
+    applications..clear()..addAll({..._receivedApps, ..._myApps}.values);
+    gigApplications..clear()..addEntries(_myApps.values
+        .where((a) => a.targetType == 'gig')
+        .map((a) => MapEntry(a.projectId, a.message)));
+    notifyListeners();
   }
-  Future<void> resetDemo() async {
-    await _prefs.remove(_storageKey);
-    role='student';name='Ali';signedIn=false;notifyListeners();
+
+  Future<void> _loadProfile(String uid) async {
+    try {
+      final profile = await _users.fetchProfile(uid);
+      if (profile == null || _uid != uid) return;
+      name = profile['name'] as String? ?? name;
+      email = profile['email'] as String? ?? email;
+      role = profile['role'] as String? ?? role;
+      about = profile['about'] as String? ?? about;
+      skills = profile['skills'] as String? ?? skills;
+      semester = (profile['semester'] as num?)?.toInt() ?? semester;
+      discoverable = profile['discoverable'] as bool? ?? discoverable;
+      notifyListeners();
+    } catch (_) {}
   }
-  @override void dispose() {_saveTimer?.cancel();super.dispose();}
+
+  /// Fire-and-forget remote write; Firestore queues it offline and the
+  /// hydration streams reconcile local state with the server result.
+  void _write(Future<void> future) {
+    unawaited(future.catchError((_) {}));
+  }
+
+  @override
+  void dispose() {
+    _saveTimer?.cancel();
+    unawaited(_authSub?.cancel() ?? Future.value());
+    _cancelSubs();
+    super.dispose();
+  }
 
   int nextId() => _next++;
-  void setRole(String next) {role = next; refresh();}
-  void login(String value, String nextRole) {email = value; role = nextRole; signedIn = true; refresh();}
-  void editProfile(String nextName,String nextAbout,String nextSkills,int nextSemester) {name=nextName; about=nextAbout;skills=nextSkills;semester=nextSemester;refresh();}
-  TPost? post(int? id) {for (final p in posts) {if (p.id==id) return p;} return posts.isEmpty?null:posts.first;}
-  TGig? gig(int? id) {for (final g in gigs) {if (g.id==id) return g;} return gigs.isEmpty?null:gigs.first;}
-  TProject? project(int? id) {for (final p in projects) {if (p.id==id) return p;} return projects.isEmpty?null:projects.first;}
-  TMember? member(int? id) {for (final m in members) {if (m.id==id) return m;} return members.isEmpty?null:members.first;}
-  void createPost(String text,String kind,{Uint8List? mediaBytes,String? mediaName}) {posts.insert(0,TPost(nextId(),name,text,kind:kind,mediaBytes:mediaBytes,mediaName:mediaName)); alerts.insert(0,'Your $kind was published');refresh();}
-  void toggleLike(TPost p) {p.liked=!p.liked;p.likes+=p.liked?1:-1;refresh();}
-  void togglePostSave(TPost p) {p.saved=!p.saved; refresh();}
-  void deletePost(TPost p) {posts.remove(p);refresh();}
-  void comment(TPost p,String comment) {p.comments.add(comment);refresh();}
-  void createGig(String title,String category,int price,String description) {gigs.insert(0,TGig(nextId(),title,category,price,description,name));refresh();}
-  void editGig(TGig g,String title,String category,int price,String description) {g.title=title;g.category=category;g.price=price;g.description=description;refresh();}
-  void deleteGig(TGig g) {gigs.remove(g);refresh();}
-  void createProject(String title,String category,int budget,String description) {projects.insert(0,TProject(nextId(),title,category,budget,description,name));refresh();}
-  void editProject(TProject p,String title,String category,int budget,String description) {p.title=title;p.category=category;p.budget=budget;p.description=description;refresh();}
-  void deleteProject(TProject p) {projects.remove(p);refresh();}
-  void apply(TProject p,String message) {if(applications.any((a)=>a.projectId==p.id&&a.memberId==0)) return; applications.add(TApplication(p.id,0,message));alerts.insert(0,'Application submitted for ${p.title}'); refresh();}
-  void applyToGig(TGig gig,String proposal) {gigApplications[gig.id]=proposal;alerts.insert(0,'Applied to gig: ${gig.title}');refresh();}
-  void updateApplication(TApplication a,String status) {a.status=status;refresh();}
-  void toggleConnection(TMember m) {m.connected=!m.connected;refresh();}
-  void toggleShortlist(TMember m) {m.shortlisted=!m.shortlisted;refresh();}
-  void toggleBlocked(TMember m) {m.blocked=!m.blocked;refresh();}
-  void toggleProjectSave(TProject p) {savedProjects.contains(p.id)?savedProjects.remove(p.id):savedProjects.add(p.id);refresh();}
-  void sendMessage(String value) {chats.add(TChat(value,true,'Now'));refresh();}
-  void addPortfolio(String title,{String description=''}) {portfolio.add(title);portfolioDetails[title]=description;refresh();}
-  void removePortfolio(String title) {portfolio.remove(title);portfolioDetails.remove(title);refresh();}
-  void toggleReport(TReport report) {report.resolved=!report.resolved;refresh();}
-  void markAlertsRead() {alerts.clear();refresh();}
-}
-class TalaashScope extends InheritedNotifier<TalaashStore> {
-  const TalaashScope({super.key,required TalaashStore store,required super.child}):super(notifier:store);
-  static TalaashStore of(BuildContext context) {
-    final scope = context.dependOnInheritedWidgetOfExactType<TalaashScope>();
-    assert(scope!=null,'TalaashScope missing');
-    return scope!.notifier!;
+  void setRole(String next) { role = next; refresh(); }
+  void login(String value, String nextRole) {
+    email = value; role = nextRole; signedIn = true;
+    final uid = authRepository.currentUid;
+    if (uid != null && _uid != uid) { _uid = uid; _hydrate(uid); }
+    refresh();
+  }
+  void editProfile(String nextName, String nextAbout, String nextSkills, int nextSemester) {
+    name = nextName; about = nextAbout; skills = nextSkills; semester = nextSemester;
+    final uid = _uid;
+    if (uid != null) {
+      _write(_users.updateProfile(uid, {
+        'name': nextName, 'about': nextAbout, 'skills': nextSkills, 'semester': nextSemester,
+      }));
+    }
+    refresh();
+  }
+  TPost? post(int? id) { for (final p in posts) { if (p.id == id) return p; } return posts.isEmpty ? null : posts.first; }
+  TGig? gig(int? id) { for (final g in gigs) { if (g.id == id) return g; } return gigs.isEmpty ? null : gigs.first; }
+  TProject? project(int? id) { for (final p in projects) { if (p.id == id) return p; } return projects.isEmpty ? null : projects.first; }
+  TMember? member(int? id) { for (final m in members) { if (m.id == id) return m; } return members.isEmpty ? null : members.first; }
+
+  void createPost(String text, String kind, {Uint8List? mediaBytes, String? mediaName}) {
+    final local = TPost(nextId(), name, text, kind: kind, mediaBytes: mediaBytes, mediaName: mediaName, ownerId: _uid);
+    posts.insert(0, local);
+    final uid = _uid;
+    if (uid != null) {
+      _write(_posts.createPost(authorId: uid, authorName: name, text: text, kind: kind, mediaName: mediaName)
+          .then((id) { local.docId = id; }));
+      _notify(uid, 'Your $kind was published');
+    }
+    refresh();
+  }
+  void toggleLike(TPost p) {
+    p.liked = !p.liked; p.likes += p.liked ? 1 : -1;
+    if (p.docId != null && _uid != null) _write(_posts.setLiked(p.docId!, _uid!, p.liked));
+    refresh();
+  }
+  void togglePostSave(TPost p) {
+    p.saved = !p.saved;
+    if (p.docId != null && _uid != null) _write(_saved.setSaved(_uid!, 'post', p.docId!, p.saved));
+    refresh();
+  }
+  void deletePost(TPost p) {
+    posts.remove(p);
+    if (p.docId != null) _write(_posts.deletePost(p.docId!));
+    refresh();
+  }
+  void comment(TPost p, String comment) {
+    p.comments.add('$name: $comment');
+    if (p.docId != null) _write(_posts.addComment(p.docId!, name, comment));
+    refresh();
+  }
+
+  /// Store-level gig actions operate on the public listing. The full
+  /// create/edit form (My Gigs) goes through GigsViewModel instead,
+  /// which also writes users/{uid}/gigs.
+  void createGig(String title, String category, int price, String description) {
+    gigs.insert(0, TGig(nextId(), title, category, price, description, name, ownerId: _uid));
+    refresh();
+  }
+  void editGig(TGig g, String title, String category, int price, String description) {
+    g.title = title; g.category = category; g.price = price; g.description = description;
+    refresh();
+  }
+  void deleteGig(TGig g) {
+    gigs.remove(g);
+    if (g.docId != null && g.ownerId == _uid) _write(gigRepository.deleteGig(g.docId!));
+    refresh();
+  }
+  void toggleGigSave(TGig g) {
+    g.saved = !g.saved;
+    if (g.docId != null && _uid != null) _write(_saved.setSaved(_uid!, 'gig', g.docId!, g.saved));
+    refresh();
+  }
+
+  void createProject(String title, String category, int budget, String description) {
+    final local = TProject(nextId(), title, category, budget, description, name, ownerId: _uid);
+    projects.insert(0, local);
+    final uid = _uid;
+    if (uid != null) {
+      _write(_projects.createProject(ownerId: uid, ownerName: name, title: title, category: category, budget: budget, description: description)
+          .then((id) { local.docId = id; }));
+    }
+    refresh();
+  }
+  void editProject(TProject p, String title, String category, int budget, String description) {
+    p.title = title; p.category = category; p.budget = budget; p.description = description;
+    if (p.docId != null) {
+      _write(_projects.updateProject(p.docId!, title: title, category: category, budget: budget, description: description));
+    }
+    refresh();
+  }
+  void setProjectStatus(TProject p, String status) {
+    p.status = status;
+    if (p.docId != null) _write(_projects.setStatus(p.docId!, status));
+    refresh();
+  }
+  void deleteProject(TProject p) {
+    projects.remove(p);
+    if (p.docId != null) _write(_projects.deleteProject(p.docId!));
+    refresh();
+  }
+
+  void apply(TProject p, String message) {
+    if (applications.any((a) => a.projectId == p.id && a.memberId == 0)) return;
+    final local = TApplication(p.id, 0, message, targetType: 'project', targetTitle: p.title, applicantId: _uid, ownerId: p.ownerId);
+    applications.add(local);
+    final uid = _uid;
+    if (uid != null && p.docId != null) {
+      _write(ApplyToTarget(applicationRepository)(Application(
+        targetType: 'project', targetId: p.docId!, targetTitle: p.title,
+        applicantId: uid, applicantName: name, ownerId: p.ownerId ?? '',
+        message: message,
+      )).then((id) { local.docId = id; }));
+      _notify(uid, 'Application submitted for ${p.title}');
+      if (p.ownerId != null && p.ownerId != uid) {
+        _notify(p.ownerId!, '$name applied to ${p.title}');
+      }
+    }
+    refresh();
+  }
+  void applyToGig(TGig gig, String proposal) {
+    gigApplications[gig.id] = proposal;
+    final uid = _uid;
+    if (uid != null && gig.docId != null) {
+      _write(ApplyToTarget(applicationRepository)(Application(
+        targetType: 'gig', targetId: gig.docId!, targetTitle: gig.title,
+        applicantId: uid, applicantName: name, ownerId: gig.ownerId ?? '',
+        message: proposal,
+      )));
+      _notify(uid, 'Applied to gig: ${gig.title}');
+      if (gig.ownerId != null && gig.ownerId != uid) {
+        _notify(gig.ownerId!, '$name applied to your gig ${gig.title}');
+      }
+    }
+    refresh();
+  }
+  void updateApplication(TApplication a, String status) {
+    a.status = status;
+    if (a.docId != null) {
+      _write(UpdateApplicationStatus(applicationRepository)(a.docId!, status));
+      if (a.applicantId != null && a.applicantId != _uid) {
+        _notify(a.applicantId!, 'Your application for ${a.targetTitle} is $status');
+      }
+    }
+    refresh();
+  }
+
+  void toggleConnection(TMember m) {
+    m.connected = !m.connected;
+    if (m.uid != null && _uid != null) _write(_saved.setRelation(_uid!, m.uid!, 'connected', m.connected));
+    refresh();
+  }
+  void toggleShortlist(TMember m) {
+    m.shortlisted = !m.shortlisted;
+    if (m.uid != null && _uid != null) _write(_saved.setRelation(_uid!, m.uid!, 'shortlisted', m.shortlisted));
+    refresh();
+  }
+  void toggleBlocked(TMember m) {
+    m.blocked = !m.blocked;
+    if (m.uid != null && _uid != null) _write(_saved.setRelation(_uid!, m.uid!, 'blocked', m.blocked));
+    refresh();
+  }
+  void toggleProjectSave(TProject p) {
+    final saved = !savedProjects.contains(p.id);
+    saved ? savedProjects.add(p.id) : savedProjects.remove(p.id);
+    if (p.docId != null && _uid != null) _write(_saved.setSaved(_uid!, 'project', p.docId!, saved));
+    refresh();
+  }
+
+  void openChat(TChatThread thread) {
+    activeChatId = thread.docId;
+    activeChatTitle = thread.otherName;
+    chats.clear();
+    unawaited(_chatSub?.cancel() ?? Future.value());
+    _chatSub = WatchMessages(messageRepository)(thread.docId).listen((list) {
+      chats..clear()..addAll(list.map((m) => TChat(
+            m.text, m.senderId == _uid, timeLabel(m.createdAt),
+            docId: m.id, senderId: m.senderId,
+          )));
+      notifyListeners();
+    }, onError: (_) {});
+    notifyListeners();
+  }
+
+  Future<void> startChatWith(TMember member) async {
+    final uid = _uid;
+    if (uid == null || member.uid == null) return;
+    try {
+      final chatId = await StartChat(messageRepository)(
+        myUid: uid, myName: name, otherUid: member.uid!, otherName: member.name,
+      );
+      openChat(TChatThread(chatId, member.name, '', otherUid: member.uid));
+    } catch (_) {}
+  }
+
+  void sendMessage(String value) {
+    chats.add(TChat(value, true, 'Now', senderId: _uid));
+    final chatId = activeChatId;
+    if (chatId != null && _uid != null) {
+      _write(SendMessage(messageRepository)(chatId: chatId, senderId: _uid!, text: value));
+    }
+    refresh();
+  }
+
+  void addPortfolio(String title, {String description = ''}) {
+    if (!portfolio.contains(title)) portfolio.add(title);
+    portfolioDetails[title] = description;
+    final uid = _uid;
+    if (uid != null) {
+      _write(_portfolioRepo.add(uid, title, description)
+          .then((id) { _portfolioDocIds[title] = id; }));
+    }
+    refresh();
+  }
+  void removePortfolio(String title) {
+    portfolio.remove(title);
+    portfolioDetails.remove(title);
+    final docId = _portfolioDocIds.remove(title);
+    if (docId != null && _uid != null) _write(_portfolioRepo.remove(_uid!, docId));
+    refresh();
+  }
+
+  void fileReport(String topic, {String targetType = '', String targetId = ''}) {
+    final local = TReport(nextId(), topic, reporterId: _uid);
+    reports.insert(0, local);
+    final uid = _uid;
+    if (uid != null) {
+      _write(_reports.createReport(reporterId: uid, topic: topic, targetType: targetType, targetId: targetId)
+          .then((id) { local.docId = id; }));
+    }
+    refresh();
+  }
+  void toggleReport(TReport report) {
+    report.resolved = !report.resolved;
+    if (report.docId != null) _write(_reports.setResolved(report.docId!, report.resolved));
+    refresh();
+  }
+
+  void _notify(String uid, String title) {
+    alerts.insert(0, title);
+    _write(_notifications.add(uid, title));
+  }
+  void markAlertsRead() {
+    alerts.clear();
+    if (_uid != null) _write(_notifications.markAllRead(_uid!));
+    refresh();
   }
 }

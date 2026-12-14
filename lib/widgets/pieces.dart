@@ -70,7 +70,7 @@ class TPage extends StatelessWidget {
               child: Text('TALAASH · SCREEN DIRECTORY',
                 style: TextStyle(color: Pal.purple, fontWeight: FontWeight.bold, letterSpacing: 1)),
             ),
-            ListTile(leading:const Icon(Icons.swap_horiz_rounded),title:const Text('Change demo role'),subtitle:Text(store.role.toUpperCase()),onTap:(){Navigator.pop(context);Nav.replace(context,'role_selection');}),
+            ListTile(leading:const Icon(Icons.swap_horiz_rounded),title:const Text('Switch role'),subtitle:Text(store.role.toUpperCase()),onTap:(){Navigator.pop(context);Nav.replace(context,'role_selection');}),
             const Divider(),
             for (final entry in Nav.entries)
               ListTile(

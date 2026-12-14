@@ -1,7 +1,7 @@
 import 'store.dart';
 
-/// Explainable local ranking for the frontend assessment.
-/// This is NOT a remote AI model and does not process private user data.
+/// Explainable rule-based ranking over real member profiles.
+/// This is NOT a remote AI model; it runs on-device over hydrated data.
 class TalentMatch {
   const TalentMatch(this.member,this.score,this.explanations);
   final TMember member;

@@ -1,11 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:talaash_app/core/validators.dart';
-import 'package:talaash_app/models/gig.dart';
+import 'package:talaash_app/features/gigs/data/models/gig_model.dart';
+import 'package:talaash_app/features/gigs/domain/entities/gig.dart';
 
 void main() {
   group('Gig model', () {
     test('toMap / fromMap round trip keeps every field', () {
-      const gig = Gig(
+      const gig = GigModel(
         id: 'abc',
         title: 'Flutter UI from Figma',
         category: 'Development',
@@ -17,13 +18,13 @@ void main() {
       );
       final map = gig.toMap();
       expect(map['titleLower'], 'flutter ui from figma');
-      final back = Gig.fromMap('abc', map);
+      final back = GigModel.fromMap('abc', map);
       expect(back.hasSameContent(gig), true);
       expect(back.id, 'abc');
     });
 
     test('unknown category falls back safely', () {
-      final gig = Gig.fromMap('x', {'title': 'Something', 'category': 'Cooking'});
+      final gig = GigModel.fromMap('x', {'title': 'Something', 'category': 'Cooking'});
       expect(gig.category, gigCategories.first);
     });
   });

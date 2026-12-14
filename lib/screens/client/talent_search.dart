@@ -11,7 +11,7 @@ class TalentSearchPage extends StatelessWidget {
  TCard(child:TextField(decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Search talent or skills'),onChanged:(v){s.search=v;s.refresh();})),
  TButton('Advanced filters',outline:true,icon:Icons.tune,onTap:()=>Nav.go(context,'talent_filters')),space,sectionHeader('${result.length} matching people'),
  for(final m in result)memberTile(context,m),if(result.isEmpty)TCard(child:secondary('No profiles match these filters. Try a wider budget or semester range.')),
- TButton('See demo AI recommendations',onTap:()=>Nav.go(context,'ai_recommendations'),icon:Icons.auto_awesome)
+ TButton('See talent recommendations',onTap:()=>Nav.go(context,'ai_recommendations'),icon:Icons.auto_awesome)
  ]);
   }
 }

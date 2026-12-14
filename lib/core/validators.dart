@@ -1,4 +1,4 @@
-import '../models/gig.dart';
+import '../features/gigs/domain/entities/gig.dart';
 
 /// Validation rules for the gig form (used by both Create and Edit).
 class GigValidators {

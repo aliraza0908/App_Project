@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../core/router.dart';
 import '../../core/theme.dart';
-import '../../data/gig_repository.dart';
-import '../../models/gig.dart';
+import '../../data/store.dart';
+import '../../features/gigs/domain/entities/gig.dart';
+import '../../features/gigs/presentation/gigs_view_model.dart';
 import '../../widgets/pieces.dart';
 
 /// READ + DELETE: real-time list of the signed-in user's gigs.
@@ -13,9 +14,9 @@ class MyGigsPage extends StatefulWidget {
 }
 
 class _MyGigsPageState extends State<MyGigsPage> {
-  final _repo = GigRepository();
+  GigsViewModel get _vm => TalaashScope.gigs(context);
   final _search = TextEditingController();
-  late Stream<List<Gig>> _stream = _repo.watchMyGigs();
+  Stream<List<Gig>>? _stream;
   String _query = '';
   String _category = 'All';
   String _status = 'All';
@@ -56,7 +57,7 @@ class _MyGigsPageState extends State<MyGigsPage> {
     );
     if (confirmed != true || !mounted) return false;
     try {
-      await _repo.deleteGig(g.id);
+      await _vm.deleteGig(g.id);
       if (mounted) toast(context, 'Gig deleted');
       return true;
     } on GigException catch (e) {
@@ -118,17 +119,17 @@ class _MyGigsPageState extends State<MyGigsPage> {
         ]),
         space,
         StreamBuilder<List<Gig>>(
-          stream: _stream,
+          stream: _stream ??= _vm.watchMyGigs(),
           builder: (context, snap) {
             if (snap.hasError) {
-              final signedIn = _repo.isSignedIn;
+              final signedIn = _vm.isSignedIn;
               return _InfoBox(
                 icon: Icons.cloud_off_outlined,
-                message: GigRepository.friendlyMessage(snap.error!),
+                message: GigsViewModel.friendlyMessage(snap.error!),
                 actionLabel: signedIn ? 'Try again' : 'Sign in',
                 onAction: () {
                   if (signedIn) {
-                    setState(() => _stream = _repo.watchMyGigs());
+                    setState(() => _stream = _vm.watchMyGigs());
                   } else {
                     Nav.replace(context, 'sign_in');
                   }

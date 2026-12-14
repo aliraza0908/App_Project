@@ -2,8 +2,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../core/theme.dart';
 
-/// Stable royalty-free photo URLs with bundled offline artwork as fallback.
-/// Photos are decorative demo content, not images of real Talaash users.
+/// Category cover photos (stock) with bundled offline artwork as
+/// fallback. User avatars are initials — never stock photos of people.
 class TalaashMedia {
   static const Map<String,String> covers = {
     'Development':'https://images.unsplash.com/photo-1498050108023-c5249f4df085?w=960&q=80',
@@ -11,13 +11,6 @@ class TalaashMedia {
     'AI & Data':'https://images.unsplash.com/photo-1677442136019-21780ecad995?w=960&q=80',
     'Writing':'https://images.unsplash.com/photo-1455390582262-044cdead277a?w=960&q=80',
     'Marketing':'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=960&q=80',
-  };
-  static const Map<String,String> faces = {
-    'Ayesha Khan':'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&q=70',
-    'Hamza Tariq':'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&q=70',
-    'Sara Ahmed':'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&q=70',
-    'Bilal Aslam':'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&q=70',
-    'Zoya Malik':'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=200&q=70',
   };
   static String fallback(String category) {
     switch(category) {
@@ -60,12 +53,7 @@ class Portrait extends StatelessWidget {
       radius:radius,backgroundColor:Pal.lilac,
       child:Text(name.isEmpty?'?':name[0].toUpperCase(),style:TextStyle(color:Pal.purple,fontWeight:FontWeight.w800,fontSize:radius*.76)),
     );
-    final link=TalaashMedia.faces[name];
-    if (link==null) return fallback;
-    return ClipOval(child:SizedBox(width:radius*2,height:radius*2,
-      child:Image.network(link,fit:BoxFit.cover,errorBuilder:(ctx,err,stack)=>fallback,
-        loadingBuilder:(ctx,child,progress)=>progress==null?child:fallback),
-    ));
+    return fallback;
   }
 }
 

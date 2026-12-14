@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/router.dart';
-import '../../models/gig.dart';
+import '../../features/gigs/domain/entities/gig.dart';
 import '../../widgets/pieces.dart';
 import 'gig_form.dart';
 

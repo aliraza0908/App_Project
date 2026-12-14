@@ -26,9 +26,9 @@ class _ApplyToGigPageState extends State<ApplyToGigPage> {
         SizedBox(width:double.infinity,child:TButton('Submit application',onTap:(){
           if(!form.currentState!.validate())return;
           if(forProject){s.apply(p!,controller.text.trim());}else{s.applyToGig(g!,controller.text.trim());}
-          toast(context,'Application saved locally');Nav.replace(context,'my_applications');
+          toast(context,'Application submitted');Nav.replace(context,'my_applications');
         }))
-      ]))),TCard(color:Pal.lilac,child:secondary('Application is stored in this demo session; no notification is sent to a real client.'))
+      ]))),TCard(color:Pal.lilac,child:secondary('Your application is sent to the owner and saved in My Applications.'))
     ]);
   }
 }

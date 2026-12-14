@@ -1,0 +1,41 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'firestore_base.dart';
+
+/// posts/{id} — signed-in users read; only the author writes.
+class PostRepository extends FirestoreRepository {
+  CollectionReference<Map<String, dynamic>> get _col => db.collection('posts');
+
+  Stream<List<Map<String, dynamic>>> watchPosts() => _col.snapshots().map(
+      (snap) => sortedByCreatedDesc(snap.docs.map(withId).toList()));
+
+  Future<String> createPost({required String authorId, required String authorName, required String text, required String kind, String? mediaName}) async {
+    final ref = await _col.add({
+      'authorId': authorId,
+      'authorName': authorName,
+      'text': text,
+      'kind': kind,
+      'likes': 0,
+      'likedBy': <String>[],
+      'comments': <Map<String, dynamic>>[],
+      'mediaName': mediaName,
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    return ref.id;
+  }
+
+  Future<void> deletePost(String id) => _col.doc(id).delete();
+
+  Future<void> setLiked(String id, String uid, bool liked) => _col.doc(id).update({
+        'likedBy': liked ? FieldValue.arrayUnion([uid]) : FieldValue.arrayRemove([uid]),
+        'likes': FieldValue.increment(liked ? 1 : -1),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+  Future<void> addComment(String id, String authorName, String text) => _col.doc(id).update({
+        'comments': FieldValue.arrayUnion([
+          {'author': authorName, 'text': text}
+        ]),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+}

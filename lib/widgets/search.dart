@@ -13,7 +13,7 @@ class TalaashSearch extends SearchDelegate<void> {
   @override Widget buildSuggestions(BuildContext context)=>_results(context);
   Widget _results(BuildContext context) {
     final q=query.trim().toLowerCase();
-    if(q.isEmpty)return const Center(child:Padding(padding:EdgeInsets.all(30),child:Text('Try “Flutter”, “Design”, “Ayesha”, or “portfolio”.')));
+    if(q.isEmpty)return const Center(child:Padding(padding:EdgeInsets.all(30),child:Text('Try “Flutter”, “Design”, or “portfolio”.')));
     final people=store.members.where((x)=>!x.blocked&&'${x.name} ${x.skill}'.toLowerCase().contains(q)).toList();
     final gigs=store.gigs.where((x)=>'${x.title} ${x.category} ${x.description}'.toLowerCase().contains(q)).toList();
     final projects=store.projects.where((x)=>'${x.title} ${x.category} ${x.description}'.toLowerCase().contains(q)).toList();

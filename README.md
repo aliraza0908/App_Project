@@ -1,88 +1,98 @@
-# Talaash · Flutter Frontend (Mid Lab Assessment Edition)
+# Talaash · Student Talent Marketplace (Flutter + Firebase)
 
-**Project scope: Option 1, 100% Frontend implementation target.** No backend, database server, real account service or paid API is required to launch the UI. This is a **functional local frontend demo**, not a deployed social platform.
+Talaash students ko clients se connect karta hai: students gigs aur
+portfolio showcase kartay hain, clients projects post kartay hain,
+applications, chat aur notifications — sab **real data** par.
+Koi demo/seed content nahi: naya account khali lists aur empty states
+se start hota hai, data Firestore se aata hai.
 
-## What's inside
+- **52 screens**, teen journeys: Student, Client, Admin.
+- **Firebase Auth** (email/password + verification + password reset)
+  aur **Cloud Firestore** (real-time streams).
+- Architecture: **MVVM + Clean Architecture**, feature-first.
+  Detail: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-- 52 distinct screen classes under `lib/screens/{auth,student,client,admin}`.
-- Dedicated Student, Client and Admin journeys; working local forms, edit/prefill, chat, feed reactions, moderation and role selection.
-- 5-tab student navigation (Feed / Projects / Gigs / Network / Messages); screen directory and global search.
-- Real Android photo and video gallery selection through `image_picker` (no remote upload). Photo preview and video file metadata are shown in the composer. **Selected media bytes are not permanently stored**; other local demo data is persisted using `shared_preferences`.
-- Bundled original graphic assets in `assets/images/` (offline-ready) and network photo URLs with automatic fallbacks.
-- Rule-based, explainable student matching UI. **This is a simulated frontend preview, not an AI API**.
-- Global search for people, posts, projects and gigs. Input validation for email, password, project/gig forms, budgets and semester.
-- Android-first launch helper that generates platform files safely without touching your Dart source.
-- Tests for route count, startup branding, local state and explainable matching.
+## Setup
 
-## Important truth about validation
-
-**Flutter SDK and Android emulator are NOT available in the environment used to package this ZIP.** Local static checks confirmed 52 screen files, 52 unique routes, local import paths and bundled image assets. This is NOT a substitute for a successful `flutter analyze`, `flutter test` and Pixel 4 build. Until you run those commands and the complete manual checklist, do not claim the application is fully validated or guaranteed to satisfy your examiner.
-
-## Folder you must open
-
-Extract the ZIP once, then open **`Talaash_Frontend_Assessment_Ready`** in Android Studio. It directly contains `pubspec.yaml`, `lib/`, `assets/` and `RUN_PIXEL4.bat`. There is **NO second nested Flutter project**. Do not run commands in the outer ZIP-download directory. Do **not** run `flutter create .` in this folder yourself.
-
-## One-click Pixel 4 Android launch (Windows)
-
-1. Install Flutter SDK 3.47.2+ and Android Studio, including SDK/command-line tools.
-2. Run `flutter doctor --android-licenses`, approve licenses if prompted.
-3. Android Studio > **Tools > Device Manager** > Start your **Pixel 4** emulator and let it reach its Home screen.
-4. Double-click **`RUN_PIXEL4.bat`** (or from Android Studio terminal run):
+Requirements: Flutter SDK (Dart `>=3.11.0 <4.0.0`, dekho `pubspec.yaml`)
+aur Android Studio / emulator ya physical device.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\run_pixel4.ps1
-```
-
-The script creates Android platform support **in a temporary directory**, then copies only the Android project into the current Flutter folder. It does **not** overwrite `lib/main.dart`. It sets Android minimum SDK to 24 for `image_picker` and adds Internet permission for network pictures. Then it runs `flutter pub get`, detects the Android emulator, and calls `flutter run -d <device_id>`.
-
-If the emulator is not found, check `flutter devices` and start it from Device Manager. Do **not** choose Chrome for your teacher's demonstration.
-
-## Checks before submission
-
-Run from the **same exact project root**:
-
-```powershell
+flutter pub get
 flutter analyze
 flutter test
-flutter devices
 flutter run
 ```
 
-Or run `powershell -NoProfile -ExecutionPolicy Bypass -File .\check_project.ps1` for analysis + tests. Fix **all** errors before the assessment. See `MANUAL_TEST.md` for all core workflows and `SCREEN_INVENTORY.md` for the 52-route list.
+Firebase config pehle se repo mein hai:
 
-## Architecture
+- `lib/firebase_options.dart` — client config (project `talaash-79c42`)
+- `android/app/google-services.json`
+- `firebase.json` — Firestore rules file ki taraf point karta hai
 
-```text
-lib/
-  main.dart                # only app startup, no 52-way mega switch
-  core/router.dart         # 52 registered named routes
-  core/theme.dart          # premium editorial light palette
-  core/editors.dart        # validated forms, media picker
-  data/store.dart          # typed demo state + persistence
-  data/matching.dart       # explainable local ranking
-  widgets/pieces.dart      # reusable cards, navbar, content tiles
-  widgets/media.dart       # network images + offline assets
-  widgets/search.dart      # real global search UI
-  screens/auth/            # 8 screens
-  screens/student/         # 22 screens
-  screens/client/          # 15 screens
-  screens/admin/           # 7 screens
-assets/images/             # 6 locally bundled illustration photos
+### Firestore rules deploy karna (zaroori)
+
+`firestore.rules` repo root mein hai. Jab bhi rules badlein, deploy karein,
+warna nayi collections `permission-denied` dengi:
+
+```powershell
+firebase deploy --only firestore:rules
 ```
 
-## Local demo account flow
+ya Firebase Console → Firestore Database → Rules mein file ka content
+paste karke Publish karein.
 
-Splash > Welcome > Role Selection > Sign In. Sign in using a plausible **demo** email such as `student@example.com` and any password of at least 8 characters. Sign Up checks password confirmation and proceeds to a **demo verification code `123456`**. The app does not create remote accounts or send emails.
+### Pehla run
 
-Demo data is kept using local device preferences, for educational UI verification only. **Do not enter your real password or sensitive personal information.**
+1. App kholein → role choose karein (Student/Client) → Sign up.
+2. Verification email aayegi; link click karke wapas aayein, "I have
+   verified my email" dabayein.
+3. Feed/gigs/projects khali nazar aayenge — ye sahi hai. Pehla post,
+   gig (My Gigs → Create new gig) ya project bana kar dekhein; doosra
+   account bana kar wohi data doosri taraf nazar aayega.
 
-## Teacher requirements
+## Architecture (short)
 
-The supplied four-page *Mid Lab Assessment Instructions* defines Option 1 as a fully working planned frontend: all approved screens, navigation flows, interactions, input validation and visible states. The same instructions mandate ONE shared GitHub repository with genuine contributions from each student, and demonstration on an actual Android device or emulator; browser demos receive zero marks. All teammates must understand all code and be ready to change/rewrite components without AI tools during examination. See `ASSESSMENT_READINESS.md`.
+```
+lib/
+  main.dart            # composition root (manual DI)
+  core/                # theme, router (52 routes), validators, utils
+  features/
+    auth/ gigs/ applications/ messages/
+                       # full Clean Architecture:
+                       #   domain/ (entities, use cases, repo interfaces)
+                       #   data/   (DTOs, Firestore datasources, repo impls)
+                       #   presentation/ (ViewModels + screens)
+    student/ client/ admin/   # presentation screens
+  data/                # TalaashStore (shared state) + secondary repositories
+  shared/              # reusable widgets + presentation models
+```
 
-## Known limitations of this build
+Poori explanation, data-flow diagram aur presentation talking points:
+[ARCHITECTURE.md](ARCHITECTURE.md).
 
-- Remote server login, email delivery, real AI calls, realtime multi-user messaging and payment processing are deliberately **not** implemented for the frontend-only option.
-- Photo selection has real device gallery integration; photo preview remains visible **during the app session**. Selected videos show a media-file card rather than in-app playback, and neither type uploads to a server.
-- Shared preferences are a demo persistence layer, not a secure or scalable backend.
-- A manual Android usability/compilation pass remains mandatory on your machine. No zero-error run guarantee is made without that test.
+## Data aur security
+
+- Collections: `users`, `gigs`, `projects`, `posts`, `applications`,
+  `chats` (+ `messages`), `reports`, aur per-user subcollections
+  (`gigs`, `notifications`, `portfolio`, `saved`, `relations`).
+  Schema table ARCHITECTURE.md Section 5 mein hai.
+- `firestore.rules`: signed-in read for public listings, owner-only
+  writes, participant-only chats, server-side gig/project/post validation.
+- Sirf UI preferences (theme/settings toggles) device par
+  `shared_preferences` mein rehti hain — content kabhi local seed nahi hota.
+
+## Honest status / limitations
+
+- Ye build jis environment mein tayyar hua wahan **Flutter SDK available
+  nahi tha**; verification code review + import-resolution/brace checks
+  se hui. Pehli dafa apni machine par `flutter analyze`, `flutter test`
+  aur device run lazmi karein — koi error aaye to wohi asal report hai.
+- Photo/video selection real hai lekin sirf **file name** save hota hai;
+  media upload (Firebase Storage) abhi connect nahi.
+- Payments gateway nahi hai; payments screen budget planning overview hai.
+- Talent matching **rule-based aur explainable** hai, AI model nahi.
+- Admin role abhi sign-up par choose ho sakta hai; public launch se pehle
+  admin assignment sirf Firebase Console se hona chahiye.
+- Play Store release ke liye Google Play developer account aur release
+  keystore chahiye (repo mein nahi hai, hona bhi nahi chahiye).

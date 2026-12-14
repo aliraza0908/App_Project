@@ -1,5 +1,5 @@
 name: talaash_app
-description: Talaash - a 52-screen Flutter frontend practical assessment build.
+description: Talaash - student talent marketplace. MVVM + Clean Architecture, Firebase Auth and Firestore real data.
 publish_to: none
 version: 2.0.0+2
 environment:

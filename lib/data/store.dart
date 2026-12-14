@@ -68,6 +68,30 @@ class TalaashStore extends ChangeNotifier {
   String skills = '';
   int semester = 1;
   bool signedIn = false;
+  /// True while the first Firestore streams are still arriving.
+  bool loading = false;
+  /// 'system' | 'light' | 'dark' — persisted UI preference.
+  String themeModeName = 'system';
+  ThemeMode get themeMode => switch (themeModeName) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      };
+  void setThemeMode(String name) { themeModeName = name; refresh(); }
+  /// First-launch onboarding shown once.
+  bool onboardingSeen = false;
+  void markOnboardingSeen() { onboardingSeen = true; refresh(); }
+  String photoUrl = '';
+  /// 0-100 based on filled profile fields.
+  int get profileCompleteness {
+    var score = 0;
+    if (name.trim().isNotEmpty) score += 20;
+    if (photoUrl.isNotEmpty) score += 20;
+    if (about.trim().length >= 20) score += 20;
+    if (skills.trim().isNotEmpty) score += 20;
+    if (portfolio.isNotEmpty) score += 20;
+    return score;
+  }
   bool notificationsEnabled = true;
   bool onlySavedFeed = false;
   bool discoverable = true;
@@ -126,6 +150,8 @@ class TalaashStore extends ChangeNotifier {
         moderationEnabled = data['moderationEnabled'] as bool? ?? moderationEnabled;
         hiringEnabled = data['hiringEnabled'] as bool? ?? hiringEnabled;
         role = data['role'] as String? ?? role;
+        themeModeName = data['themeModeName'] as String? ?? themeModeName;
+        onboardingSeen = data['onboardingSeen'] as bool? ?? onboardingSeen;
       }
     } catch (_) {
       // Preferences are optional; the app remains usable without them.
@@ -140,6 +166,8 @@ class TalaashStore extends ChangeNotifier {
 
   Map<String, dynamic> snapshot() => {
         'role': role,
+        'themeModeName': themeModeName,
+        'onboardingSeen': onboardingSeen,
         'notificationsEnabled': notificationsEnabled,
         'onlySavedFeed': onlySavedFeed,
         'discoverable': discoverable,
@@ -163,6 +191,7 @@ class TalaashStore extends ChangeNotifier {
     if (_uid == uid && signedIn) return;
     _uid = uid;
     signedIn = true;
+    loading = true;
     _hydrate(uid);
   }
 
@@ -219,6 +248,7 @@ class TalaashStore extends ChangeNotifier {
             saved: savedIds.contains(g.id), docId: g.id, ownerId: g.ownerId,
           )));
       _applySaved();
+      loading = false;
       notifyListeners();
     });
     _listen(_projects.watchProjects(), (docs) {
@@ -355,6 +385,7 @@ class TalaashStore extends ChangeNotifier {
       skills = profile['skills'] as String? ?? skills;
       semester = (profile['semester'] as num?)?.toInt() ?? semester;
       discoverable = profile['discoverable'] as bool? ?? discoverable;
+      photoUrl = profile['photoUrl'] as String? ?? photoUrl;
       notifyListeners();
     } catch (_) {}
   }

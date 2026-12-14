@@ -1,12 +1,84 @@
 import 'package:flutter/material.dart';
+
+/// Brand palette + light/dark themes. Screens use [Pal] brand colours
+/// for accents; surfaces/text come from the active [ThemeData] so dark
+/// mode works everywhere without per-screen changes.
 class Pal {
- static const bg=Color(0xFFF7F5EF), ink=Color(0xFF26302B), muted=Color(0xFF777E79), purple=Color(0xFF513A58), lilac=Color(0xFFE9E3F1), olive=Color(0xFF82996A), gold=Color(0xFF856B50), line=Color(0xFFE7E4DB), card=Color(0xFFFFFFFF);
- static ThemeData get theme => ThemeData(
-   useMaterial3:true, scaffoldBackgroundColor:bg, fontFamily:'Roboto',
-   colorScheme:ColorScheme.fromSeed(seedColor:purple,brightness:Brightness.light,surface:bg),
-   appBarTheme:const AppBarThemeData(backgroundColor:bg,foregroundColor:ink,elevation:0,scrolledUnderElevation:0),
-   textTheme:const TextTheme(headlineLarge:TextStyle(fontSize:32,fontWeight:FontWeight.w700,color:ink,letterSpacing:-1.1),headlineMedium:TextStyle(fontSize:26,fontWeight:FontWeight.w700,color:ink,letterSpacing:-.7),titleLarge:TextStyle(fontSize:20,fontWeight:FontWeight.w700,color:ink),bodyMedium:TextStyle(color:ink,fontSize:14),bodyLarge:TextStyle(color:ink,fontSize:16)),
-   inputDecorationTheme:InputDecorationThemeData(filled:true,fillColor:const Color(0xFFF0EFF3),border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide.none),contentPadding:const EdgeInsets.all(16)),
-   chipTheme:ChipThemeData(backgroundColor:Colors.white,selectedColor:const Color(0xFFE4EBD9),labelStyle:const TextStyle(color:ink),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(13),side:const BorderSide(color:line))),
- );
+  static const bg = Color(0xFFF7F5EF),
+      ink = Color(0xFF26302B),
+      muted = Color(0xFF777E79),
+      purple = Color(0xFF513A58),
+      lilac = Color(0xFFE9E3F1),
+      olive = Color(0xFF82996A),
+      gold = Color(0xFF856B50),
+      line = Color(0xFFE7E4DB),
+      card = Color(0xFFFFFFFF);
+  // Dark surfaces
+  static const darkBg = Color(0xFF17131C),
+      darkCard = Color(0xFF221C2B),
+      darkLine = Color(0xFF352D42),
+      darkInk = Color(0xFFF1ECF7),
+      darkMuted = Color(0xFFB3A8C4),
+      darkLilac = Color(0xFF2E2440);
+
+  static ThemeData get theme => _build(Brightness.light);
+  static ThemeData get darkTheme => _build(Brightness.dark);
+
+  static ThemeData _build(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    final background = dark ? darkBg : bg;
+    final foreground = dark ? darkInk : ink;
+    final surface = dark ? darkCard : card;
+    return ThemeData(
+      useMaterial3: true,
+      brightness: brightness,
+      scaffoldBackgroundColor: background,
+      fontFamily: 'Roboto',
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: purple,
+        brightness: brightness,
+        surface: surface,
+      ),
+      appBarTheme: AppBarThemeData(
+        backgroundColor: background,
+        foregroundColor: foreground,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+      ),
+      textTheme: TextTheme(
+        headlineLarge: TextStyle(fontSize: 32, fontWeight: FontWeight.w700, color: foreground, letterSpacing: -1.1),
+        headlineMedium: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: foreground, letterSpacing: -.7),
+        titleLarge: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: foreground),
+        bodyMedium: TextStyle(color: foreground, fontSize: 14),
+        bodyLarge: TextStyle(color: foreground, fontSize: 16),
+      ),
+      inputDecorationTheme: InputDecorationThemeData(
+        filled: true,
+        fillColor: dark ? darkCard : const Color(0xFFF0EFF3),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+        contentPadding: const EdgeInsets.all(16),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: surface,
+        selectedColor: dark ? darkLilac : const Color(0xFFE4EBD9),
+        labelStyle: TextStyle(color: foreground),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(13),
+          side: BorderSide(color: dark ? darkLine : line),
+        ),
+      ),
+      drawerTheme: DrawerThemeData(backgroundColor: background),
+      dividerTheme: DividerThemeData(color: dark ? darkLine : line),
+    );
+  }
+}
+
+/// Theme-aware surface colours for shared widgets.
+extension PalContext on BuildContext {
+  bool get isDark => Theme.of(this).brightness == Brightness.dark;
+  Color get surfaceColor => isDark ? Pal.darkCard : Pal.card;
+  Color get lineColor => isDark ? Pal.darkLine : Pal.line;
+  Color get inkColor => isDark ? Pal.darkInk : Pal.ink;
+  Color get mutedColor => isDark ? Pal.darkMuted : Pal.muted;
+  Color get lilacColor => isDark ? Pal.darkLilac : Pal.lilac;
 }

@@ -7,14 +7,14 @@ import 'search.dart';
 
 const space = SizedBox(height:16);
 Widget smallLabel(String value) => Padding(padding:const EdgeInsets.only(bottom:9),child:Text(value.toUpperCase(),style:const TextStyle(fontSize:11,fontWeight:FontWeight.w600,color:Pal.gold,letterSpacing:2.1)));
-Widget tTitle(String value,{double size=22})=>Text(value,style:TextStyle(fontSize:size,fontWeight:FontWeight.w700,color:Pal.ink,letterSpacing:-.7));
-Widget secondary(String value)=>Text(value,style:const TextStyle(fontSize:14,color:Pal.muted,height:1.5));
+Widget tTitle(String value,{double size=22})=>Text(value,style:TextStyle(fontSize:size,fontWeight:FontWeight.w700,letterSpacing:-.7));
+Widget secondary(String value)=>Builder(builder:(ctx)=>Text(value,style:TextStyle(fontSize:14,color:ctx.mutedColor,height:1.5)));
 void toast(BuildContext ctx,String message){ScaffoldMessenger.of(ctx).hideCurrentSnackBar();ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text(message),behavior:SnackBarBehavior.floating));}
 class TCard extends StatelessWidget { const TCard({super.key,required this.child,this.color=Pal.card,this.padding=18});final Widget child;final Color color;final double padding;
- @override Widget build(BuildContext ctx)=>Container(margin:const EdgeInsets.only(bottom:14),padding:EdgeInsets.all(padding),decoration:BoxDecoration(color:color,borderRadius:BorderRadius.circular(23),border:Border.all(color:Pal.line)),child:child);
+ @override Widget build(BuildContext ctx)=>Container(margin:const EdgeInsets.only(bottom:14),padding:EdgeInsets.all(padding),decoration:BoxDecoration(color:color==Pal.card?ctx.surfaceColor:(color==Pal.lilac?ctx.lilacColor:color),borderRadius:BorderRadius.circular(23),border:Border.all(color:ctx.lineColor)),child:child);
 }
 class TButton extends StatelessWidget {const TButton(this.text,{super.key,required this.onTap,this.icon,this.outline=false,this.color=Pal.purple});final String text;final VoidCallback onTap;final IconData? icon;final bool outline;final Color color;
- @override Widget build(BuildContext ctx)=>FilledButton.icon(onPressed:onTap,style:FilledButton.styleFrom(backgroundColor:outline?Colors.white:color,foregroundColor:outline?Pal.ink:Colors.white,padding:const EdgeInsets.symmetric(vertical:15,horizontal:19),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(15),side:outline?const BorderSide(color:Pal.line):BorderSide.none)),icon:Icon(icon??Icons.arrow_forward_rounded,size:18),label:Text(text,style:const TextStyle(fontWeight:FontWeight.w600)));
+ @override Widget build(BuildContext ctx)=>FilledButton.icon(onPressed:onTap,style:FilledButton.styleFrom(backgroundColor:outline?ctx.surfaceColor:color,foregroundColor:outline?ctx.inkColor:Colors.white,padding:const EdgeInsets.symmetric(vertical:15,horizontal:19),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(15),side:outline?BorderSide(color:ctx.lineColor):BorderSide.none)),icon:Icon(icon??Icons.arrow_forward_rounded,size:18),label:Text(text,style:const TextStyle(fontWeight:FontWeight.w600)));
 }
 class TInput extends StatelessWidget {const TInput(this.label,{super.key,this.controller,this.validator,this.keyboardType,this.maxLines=1,this.obscure=false,this.hint});final String label;final TextEditingController? controller;final FormFieldValidator<String>? validator;final TextInputType? keyboardType;final int maxLines;final bool obscure;final String? hint;
  @override Widget build(BuildContext ctx)=>Padding(padding:const EdgeInsets.only(bottom:14),child:TextFormField(controller:controller,validator:validator,keyboardType:keyboardType,maxLines:maxLines,obscureText:obscure,decoration:InputDecoration(labelText:label,hintText:hint)));
@@ -112,9 +112,9 @@ class TPage extends StatelessWidget {
           ? SafeArea(
               top: false,
               child: Container(
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  border: Border(top: BorderSide(color: Pal.line)),
+                decoration: BoxDecoration(
+                  color: context.surfaceColor,
+                  border: Border(top: BorderSide(color: context.lineColor)),
                 ),
                 padding: const EdgeInsets.symmetric(vertical: 5),
                 child: Row(
@@ -131,7 +131,7 @@ class TPage extends StatelessWidget {
                               children: [
                                 Icon(item.$3, color: Pal.purple, size: 23),
                                 const SizedBox(height: 2),
-                                Text(item.$1, style: const TextStyle(fontSize: 10, color: Pal.muted)),
+                                Text(item.$1, style: TextStyle(fontSize: 10, color: context.mutedColor)),
                               ],
                             ),
                           ),
@@ -194,7 +194,7 @@ class HeroBanner extends StatelessWidget {
   );
 }
 Widget sectionHeader(String value,[String? action,VoidCallback? onTap])=>Padding(padding:const EdgeInsets.only(top:7,bottom:14),child:Row(children:[Expanded(child:tTitle(value,size:20)),if(action!=null)TextButton(onPressed:onTap,child:Text(action))]));
-Widget tag(String label)=>Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:6),decoration:BoxDecoration(color:Pal.lilac,borderRadius:BorderRadius.circular(10)),child:Text(label,style:const TextStyle(fontSize:11,color:Pal.purple,fontWeight:FontWeight.w600)));
+Widget tag(String label)=>Builder(builder:(ctx)=>Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:6),decoration:BoxDecoration(color:ctx.lilacColor,borderRadius:BorderRadius.circular(10)),child:Text(label,style:TextStyle(fontSize:11,color:ctx.isDark?Pal.darkInk:Pal.purple,fontWeight:FontWeight.w600))));
 Widget avatar(String name,{double radius=23})=>Portrait(name,radius:radius);
 Widget categoryChips(BuildContext ctx,{String? selected}) {final s=TalaashScope.of(ctx);return Wrap(spacing:7,runSpacing:6,children:[for(final v in ['All','Development','Design','AI & Data','Writing','Marketing'])ChoiceChip(label:Text(v),selected:(selected??s.category)==v,onSelected:(_){s.category=v;s.refresh();})]);}
 Widget postTile(BuildContext ctx,TPost p){
@@ -205,7 +205,7 @@ Widget postTile(BuildContext ctx,TPost p){
    const SizedBox(height:15),Text(p.text,style:const TextStyle(fontSize:16,height:1.5)),
    if(p.mediaBytes!=null)...[const SizedBox(height:12),ClipRRect(borderRadius:BorderRadius.circular(14),child:Image.memory(p.mediaBytes!,fit:BoxFit.cover,width:double.infinity,height:200))]
    else if(p.kind=='Photo'||p.kind=='Project')...[const SizedBox(height:12),const NetworkCover(category:'Design',height:165)],
-   if(p.kind=='Video'&&p.mediaName!=null)...[const SizedBox(height:10),Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:Pal.lilac,borderRadius:BorderRadius.circular(14)),child:Row(children:[const Icon(Icons.movie_creation_outlined,color:Pal.purple),const SizedBox(width:10),Expanded(child:Text(p.mediaName!))]))],
+   if(p.kind=='Video'&&p.mediaName!=null)...[const SizedBox(height:10),Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:ctx.lilacColor,borderRadius:BorderRadius.circular(14)),child:Row(children:[const Icon(Icons.movie_creation_outlined,color:Pal.purple),const SizedBox(width:10),Expanded(child:Text(p.mediaName!))]))],
    const SizedBox(height:13),Wrap(spacing:6,children:[
      TextButton.icon(onPressed:()=>s.toggleLike(p),icon:Icon(p.liked?Icons.favorite:Icons.favorite_border,size:19,color:p.liked?Colors.redAccent:Pal.muted),label:Text('${p.likes} Likes')),
      TextButton.icon(onPressed:(){s.activePostId=p.id;Nav.go(ctx,'post_details');},icon:const Icon(Icons.mode_comment_outlined,size:19),label:Text('${p.comments.length} Comments')),
@@ -233,3 +233,48 @@ Widget projectTile(BuildContext ctx,TProject p){
      TButton('Details',onTap:(){s.activeProjectId=p.id;Nav.go(ctx,'project_details');},icon:Icons.chevron_right)])]));
 }
 Widget memberTile(BuildContext ctx,TMember m){final s=TalaashScope.of(ctx);return TCard(child:Row(children:[avatar(m.name),const SizedBox(width:13),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m.name,style:const TextStyle(fontWeight:FontWeight.bold)),secondary('${m.skill} · Semester ${m.semester}'),Text('From PKR ${m.rate}',style:const TextStyle(fontSize:12,color:Pal.gold))])),IconButton(onPressed:(){s.activeMemberId=m.id;Nav.go(ctx,'talent_profile');},icon:const Icon(Icons.chevron_right))]));}
+
+/// Profile completeness progress card; tap goes to Edit Profile.
+class ProfileCompletenessCard extends StatelessWidget {
+  const ProfileCompletenessCard({super.key, required this.percent, required this.onTap});
+  final int percent;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    if (percent >= 100) return const SizedBox.shrink();
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(23),
+      child: TCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.person_outline_rounded, color: Pal.purple),
+          const SizedBox(width: 10),
+          Expanded(child: tTitle('Profile $percent% complete', size: 17)),
+          const Icon(Icons.chevron_right),
+        ]),
+        const SizedBox(height: 12),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: LinearProgressIndicator(
+            value: percent / 100, minHeight: 9,
+            backgroundColor: context.lilacColor, color: Pal.olive,
+          ),
+        ),
+        const SizedBox(height: 10),
+        secondary('Add a photo, about, skills and portfolio work so clients can trust and hire you.'),
+      ])),
+    );
+  }
+}
+
+/// Star row for ratings (average may be fractional).
+Widget ratingStars(double average, {double size = 18}) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 1; i <= 5; i++)
+          Icon(
+            average >= i ? Icons.star_rounded : (average >= i - 0.5 ? Icons.star_half_rounded : Icons.star_border_rounded),
+            size: size, color: const Color(0xFFE3A008),
+          ),
+      ],
+    );

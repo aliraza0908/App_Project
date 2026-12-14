@@ -17,7 +17,9 @@ class _SplashPageState extends State<SplashPage> {
     _timer=Timer(const Duration(milliseconds:1400),(){
       if(!mounted)return;
       final s=TalaashScope.of(context);
-      if(s.signedIn){
+      if(!s.onboardingSeen){
+        Nav.replace(context,'onboarding');
+      }else if(s.signedIn){
         Nav.replace(context,s.role=='client'?'client_home':s.role=='admin'?'admin_dashboard':'student_home');
       }else{
         Nav.replace(context,'welcome');

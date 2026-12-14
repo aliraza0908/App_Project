@@ -1,16 +1,114 @@
 import 'package:flutter/material.dart';
 import '../../../core/router.dart';
+import '../../../core/theme.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 
-class OnboardingPage extends StatelessWidget {
+/// First-launch onboarding: 3 swipeable screens, Skip/Next, shown once
+/// (persisted via TalaashStore.onboardingSeen).
+class OnboardingPage extends StatefulWidget {
   const OnboardingPage({super.key});
-  @override Widget build(BuildContext context) {
-    final s=TalaashScope.of(context);
-    return TPage(title:'Make it yours.',subtitle:'Your experience is ready. Explore opportunities and start building.',tag:'GETTING STARTED',nav:false,children:[
- HeroBanner(heading:'Welcome, ${s.name}!',caption:'Explore the community. Every successful project begins with a conversation.',cta:'Open dashboard',onTap:(){s.signedIn=true;s.refresh();Nav.replace(context,s.role=='client'?'client_home':s.role=='admin'?'admin_dashboard':'student_home');}),
- TCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[tTitle('Three easy steps'),space,secondary('1. Complete your profile'),space,secondary('2. Discover people and opportunities'),space,secondary('3. Start a conversation')]))
-]);
-  }
+  @override
+  State<OnboardingPage> createState() => _OnboardingPageState();
 }
 
+class _OnboardingPageState extends State<OnboardingPage> {
+  final _controller = PageController();
+  int _page = 0;
+
+  static const _slides = [
+    (Icons.school_outlined, 'Your skills deserve to be discovered',
+        'Talaash is a student-first marketplace. Showcase your portfolio, skills and semester projects.'),
+    (Icons.work_outline_rounded, 'Find gigs and real projects',
+        'Browse gigs from other students and projects from clients. Apply with a proposal in minutes.'),
+    (Icons.chat_bubble_outline_rounded, 'Chat, agree, get paid safely',
+        'Message directly, agree the scope, and track payment from funded to released — all in one place.'),
+  ];
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _finish() {
+    final s = TalaashScope.of(context);
+    s.markOnboardingSeen();
+    if (s.signedIn) {
+      Nav.replace(context,
+          s.role == 'client' ? 'client_home' : s.role == 'admin' ? 'admin_dashboard' : 'student_home');
+    } else {
+      Nav.replace(context, 'welcome');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final last = _page == _slides.length - 1;
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 18, 24, 28),
+          child: Column(children: [
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              const Text('talaash',
+                  style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -.6)),
+              TextButton(onPressed: _finish, child: const Text('Skip')),
+            ]),
+            Expanded(
+              child: PageView.builder(
+                controller: _controller,
+                itemCount: _slides.length,
+                onPageChanged: (i) => setState(() => _page = i),
+                itemBuilder: (context, i) {
+                  final (icon, title, body) = _slides[i];
+                  return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Container(
+                      width: 132, height: 132,
+                      decoration: BoxDecoration(color: context.lilacColor, shape: BoxShape.circle),
+                      child: Icon(icon, size: 62, color: Pal.purple),
+                    ),
+                    const SizedBox(height: 34),
+                    Text(title, textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.headlineMedium),
+                    const SizedBox(height: 14),
+                    Text(body, textAlign: TextAlign.center,
+                        style: TextStyle(color: context.mutedColor, height: 1.55, fontSize: 15)),
+                  ]);
+                },
+              ),
+            ),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (var i = 0; i < _slides.length; i++)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  width: i == _page ? 26 : 9, height: 9,
+                  decoration: BoxDecoration(
+                    color: i == _page ? Pal.purple : context.lineColor,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+            ]),
+            const SizedBox(height: 26),
+            SizedBox(
+              width: double.infinity,
+              child: TButton(
+                last ? 'Get started' : 'Next',
+                icon: last ? Icons.rocket_launch_outlined : Icons.arrow_forward_rounded,
+                onTap: () {
+                  if (last) {
+                    _finish();
+                  } else {
+                    _controller.nextPage(
+                        duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+                  }
+                },
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}

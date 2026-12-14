@@ -72,12 +72,17 @@ class _TalaashAppState extends State<TalaashApp> {
         gigsViewModel: gigsViewModel,
         applicationsViewModel: applicationsViewModel,
         messagesViewModel: messagesViewModel,
-        child: MaterialApp(
-          title: 'Talaash | Your next opportunity',
-          debugShowCheckedModeBanner: false,
-          theme: Pal.theme,
-          initialRoute: '/splash',
-          routes: Nav.routes,
+        child: ListenableBuilder(
+          listenable: store,
+          builder: (context, _) => MaterialApp(
+            title: 'Talaash | Your next opportunity',
+            debugShowCheckedModeBanner: false,
+            theme: Pal.theme,
+            darkTheme: Pal.darkTheme,
+            themeMode: store.themeMode,
+            initialRoute: '/splash',
+            routes: Nav.routes,
+          ),
         ),
       );
 }

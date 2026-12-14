@@ -8,6 +8,7 @@ class SettingsPage extends StatelessWidget {
   @override Widget build(BuildContext context) {
     final s=TalaashScope.of(context);
     return TPage(title:'Your settings',subtitle:'Choose how Talaash works for you.',tag:'PREFERENCES / ACCOUNT',children:[
+ TCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Appearance',style:TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:10),Wrap(spacing:8,children:[for(final option in [('system','System'),('light','Light'),('dark','Dark')])ChoiceChip(label:Text(option.$2),selected:s.themeModeName==option.$1,onSelected:(_)=>s.setThemeMode(option.$1))])])),
  TCard(child:Column(children:[SwitchListTile(title:const Text('Notifications'),subtitle:const Text('Show local notifications'),value:s.notificationsEnabled,onChanged:(v){s.notificationsEnabled=v;s.refresh();}),const Divider(),SwitchListTile(title:const Text('Discoverable profile'),value:s.discoverable,onChanged:(v){s.discoverable=v;s.refresh();}),const Divider(),SwitchListTile(title:const Text('Show only saved feed posts'),subtitle:const Text('Filter your feed to bookmarked posts'),value:s.onlySavedFeed,onChanged:(v){s.onlySavedFeed=v;s.refresh();})])),
  TButton('Saved items',outline:true,onTap:()=>Nav.go(context,'saved_items')),space,
  TButton('Delete account',outline:true,icon:Icons.delete_outline,onTap:()=>_confirmDelete(context)),space,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/router.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
+import '../../../shared/widgets/states.dart';
 
 class DiscoverGigsPage extends StatelessWidget {
   const DiscoverGigsPage({super.key});

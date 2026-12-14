@@ -8,19 +8,21 @@ import '../domain/usecases/sign_up.dart';
 /// ViewModel (MVVM): holds auth screen state (loading / error) and runs
 /// use cases. Views only render state and forward taps — no Firebase here.
 class AuthViewModel extends ChangeNotifier {
-  AuthViewModel({required SignIn signIn, required SignUp signUp, required SendPasswordReset sendReset, required CheckEmailVerified checkVerified, required SignOut signOut, required ResendVerification resendVerification})
+  AuthViewModel({required SignIn signIn, required SignUp signUp, required SendPasswordReset sendReset, required CheckEmailVerified checkVerified, required SignOut signOut, required ResendVerification resendVerification, required DeleteAccount deleteAccount})
       : _signIn = signIn,
         _signUp = signUp,
         _sendReset = sendReset,
         _checkVerified = checkVerified,
         _signOut = signOut,
-        _resendVerification = resendVerification;
+        _resendVerification = resendVerification,
+        _deleteAccount = deleteAccount;
   final SignIn _signIn;
   final SignUp _signUp;
   final SendPasswordReset _sendReset;
   final CheckEmailVerified _checkVerified;
   final SignOut _signOut;
   final ResendVerification _resendVerification;
+  final DeleteAccount _deleteAccount;
 
   bool loading = false;
   String? error;
@@ -42,6 +44,8 @@ class AuthViewModel extends ChangeNotifier {
       _run(() => _signUp(name: name, email: email, password: password, role: role));
 
   Future<bool> sendReset(String email) => _run(() => _sendReset(email));
+
+  Future<bool> deleteAccount(String password) => _run(() => _deleteAccount(password));
 
   Future<bool> resendVerification() => _run(() => _resendVerification());
 

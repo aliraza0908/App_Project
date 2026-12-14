@@ -53,13 +53,12 @@ service cloud.firestore {
     }
 
     // Profiles: signed-in users can discover each other; only the
-    // owner writes their own document. NOTE: role is chosen at
-    // sign-up today (including admin) — restrict admin assignment
-    // before public launch.
+    // owner writes their own document. Role at sign-up is student or
+    // client only — admin is assigned manually in Firebase Console.
     match /users/{userId} {
       allow read: if signedIn();
       allow create: if isOwner(userId)
-        && request.resource.data.role in ['student', 'client', 'admin'];
+        && request.resource.data.role in ['student', 'client'];
       allow update: if isOwner(userId)
         && request.resource.data.role == resource.data.role;
       allow delete: if isOwner(userId) || isAdmin();

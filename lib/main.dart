@@ -48,6 +48,7 @@ class _TalaashAppState extends State<TalaashApp> {
     checkVerified: CheckEmailVerified(store.authRepository),
     signOut: SignOut(store.authRepository),
     resendVerification: ResendVerification(store.authRepository),
+    deleteAccount: DeleteAccount(store.authRepository),
   );
   late final GigsViewModel gigsViewModel = GigsViewModel(store.gigRepository);
   late final ApplicationsViewModel applicationsViewModel =

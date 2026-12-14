@@ -1,16 +1,34 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../core/router.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 
-class SplashPage extends StatelessWidget {
+/// Splash + auth gate: a signed-in user goes straight to their home
+/// (session persists via Firebase Auth); everyone else sees Welcome.
+class SplashPage extends StatefulWidget {
   const SplashPage({super.key});
+  @override State<SplashPage> createState()=>_SplashPageState();
+}
+class _SplashPageState extends State<SplashPage> {
+  Timer? _timer;
+  @override void initState(){
+    super.initState();
+    _timer=Timer(const Duration(milliseconds:1400),(){
+      if(!mounted)return;
+      final s=TalaashScope.of(context);
+      if(s.signedIn){
+        Nav.replace(context,s.role=='client'?'client_home':s.role=='admin'?'admin_dashboard':'student_home');
+      }else{
+        Nav.replace(context,'welcome');
+      }
+    });
+  }
+  @override void dispose(){_timer?.cancel();super.dispose();}
   @override Widget build(BuildContext context) {
-    final s=TalaashScope.of(context);
     return TPage(title:'Find your next opportunity.',subtitle:'A better start for emerging talent.',tag:'TALAASH / WELCOME',nav:false,children:[
   HeroBanner(heading:'Your skills deserve to be discovered.',caption:'A student-first community for sharing work, finding projects and building connections.',cta:'Get started',onTap:()=>Nav.go(context,'welcome')),
-  TCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[tTitle('Built for possibility.'),space,secondary('Discover • Create • Connect • Grow'),space,TButton('Explore Talaash',outline:true,onTap:()=>Nav.go(context,'welcome'),icon:Icons.explore_outlined)]))
+  const Center(child:Padding(padding:EdgeInsets.only(top:18),child:CircularProgressIndicator())),
 ]);
   }
 }
-

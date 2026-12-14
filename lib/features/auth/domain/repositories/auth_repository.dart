@@ -10,6 +10,6 @@ abstract class AuthRepository {
   Future<void> resendVerification();
   Future<bool> checkVerified();
   Future<void> sendReset(String email);
-  Future<void> updateRole(String role);
+  Future<void> deleteAccount(String password);
   Future<void> signOut();
 }

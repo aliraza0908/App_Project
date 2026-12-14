@@ -38,7 +38,7 @@ class FirebaseAuthDatasource {
     await _db.collection('users').doc(user.uid).set({
       'name': name,
       'email': email,
-      'role': role,
+      'role': role == 'client' ? 'client' : 'student', // admin is assigned only via Firebase Console
       'createdAt': FieldValue.serverTimestamp(),
     });
     await user.sendEmailVerification();
@@ -53,10 +53,26 @@ class FirebaseAuthDatasource {
 
   Future<void> sendReset(String email) => _auth.sendPasswordResetEmail(email: email);
 
-  Future<void> updateRole(String role) async {
-    final uid = currentUid;
-    if (uid == null) return;
-    await _db.collection('users').doc(uid).update({'role': role});
+  /// Deletes the account (Play Store requirement): re-authenticates with
+  /// the password, removes the profile document and its private
+  /// subcollections, then deletes the Firebase Auth user.
+  Future<void> deleteAccount(String password) async {
+    final user = _auth.currentUser;
+    if (user == null || user.email == null) {
+      throw FirebaseAuthException(code: 'no-current-user');
+    }
+    await user.reauthenticateWithCredential(
+      EmailAuthProvider.credential(email: user.email!, password: password),
+    );
+    final uid = user.uid;
+    for (final sub in ['notifications', 'portfolio', 'saved', 'relations', 'gigs']) {
+      final docs = await _db.collection('users').doc(uid).collection(sub).get();
+      for (final doc in docs.docs) {
+        await doc.reference.delete();
+      }
+    }
+    await _db.collection('users').doc(uid).delete();
+    await user.delete();
   }
 
   Future<void> signOut() => _auth.signOut();

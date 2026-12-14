@@ -52,7 +52,7 @@ class _EntryEditorState extends State<EntryEditor> {
           if(k=='Photo'||k=='Video'){pickMedia(k);}else{setState(() {kind=k;mediaBytes=null;mediaName=null;});}
         })]),
         SelectedMediaPreview(bytes:mediaBytes,name:mediaName,video:kind=='Video'),
-        const SizedBox(height:12),secondary('Photo/Video selects a real file from your device. The file name is saved with your post; media upload is not enabled yet.'),
+        const SizedBox(height:12),secondary('Photo/Video attaches a file from your device. The file name is saved with your post; the file itself is not uploaded yet.'),
       ] else if(isProfile)...[
         TInput('Full name',controller:a,validator:requiredText),TInput('About',controller:b,validator:requiredText,maxLines:3),TInput('Skills (comma separated)',controller:c,validator:requiredText),TInput('Semester',controller:d,keyboardType:TextInputType.number,validator:(v){final n=int.tryParse(v??'');return n==null||n<1||n>12?'Enter semester 1–12':null;}),
       ] else if(isPortfolio)...[
@@ -137,7 +137,7 @@ class _AuthEditorState extends State<AuthEditor> {
         }
         s.name = fullName.text.trim();
         s.email = email.text.trim();
-        toast(context, 'Verification email bhej di gayi hai');
+        toast(context, 'Verification email sent. Please check your inbox.');
         Nav.go(context, 'email_verification');
         break;
       case 'email_verification':
@@ -148,13 +148,13 @@ class _AuthEditorState extends State<AuthEditor> {
           s.refresh();
           Nav.replace(context, 'onboarding');
         } else {
-          toast(context, 'Email abhi verify nahi hui. Inbox/Spam check karein');
+          toast(context, 'Email not verified yet. Check your inbox and spam folder.');
         }
         break;
       default:
         final ok = await vm.sendReset(email.text.trim());
         if (!mounted) return;
-        toast(context, ok ? 'Reset link email par bhej diya gaya hai' : (vm.error ?? 'Reset failed'));
+        toast(context, ok ? 'Password reset link sent to your email.' : (vm.error ?? 'Could not send reset link'));
     }
   }
 
@@ -186,8 +186,8 @@ class _AuthEditorState extends State<AuthEditor> {
           : signup
           ? 'Choose your future with a student-first community.'
           : verify
-          ? 'Humne ${s.email} par verification link bheja hai. Link par click karke yahan wapas aayen.'
-          : 'Apni email likhein, hum reset link bhej dein ge.',
+          ? 'We sent a verification link to ${s.email}. Tap the link, then come back here.'
+          : 'Enter your email and we will send you a reset link.',
       tag: 'TALAASH / ACCOUNT',
       nav: false,
       children: [
@@ -248,10 +248,10 @@ class _AuthEditorState extends State<AuthEditor> {
                     final vm = TalaashScope.auth(context);
                     final ok = await vm.resendVerification();
                     if (mounted) {
-                      toast(context, ok ? 'Email dobara bhej di gayi' : (vm.error ?? 'Email nahi bheji ja saki'));
+                      toast(context, ok ? 'Verification email sent again.' : (vm.error ?? 'Could not resend the email'));
                     }
                   },
-                  child: const Text('Email dobara bhejein'),
+                  child: const Text('Resend verification email'),
                 ),
             ]),
           ),

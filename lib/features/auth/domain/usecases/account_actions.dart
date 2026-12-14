@@ -19,6 +19,12 @@ class SignOut {
   Future<void> call() => _repository.signOut();
 }
 
+class DeleteAccount {
+  const DeleteAccount(this._repository);
+  final AuthRepository _repository;
+  Future<void> call(String password) => _repository.deleteAccount(password);
+}
+
 class ResendVerification {
   const ResendVerification(this._repository);
   final AuthRepository _repository;

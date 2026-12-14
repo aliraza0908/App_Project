@@ -35,32 +35,32 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<void> sendReset(String email) => _datasource.sendReset(email);
   @override
-  Future<void> updateRole(String role) => _datasource.updateRole(role);
+  Future<void> deleteAccount(String password) => _datasource.deleteAccount(password);
   @override
   Future<void> signOut() => _datasource.signOut();
 
-  /// User-friendly message for a Firebase Auth error (Roman Urdu).
+  /// User-friendly message for a Firebase Auth error.
   static String message(Object error) {
     if (error is FirebaseAuthException) {
       switch (error.code) {
         case 'email-already-in-use':
-          return 'Ye email pehle se registered hai';
+          return 'This email is already registered. Try signing in.';
         case 'invalid-email':
-          return 'Email address sahi nahi hai';
+          return 'That email address is not valid.';
         case 'weak-password':
-          return 'Password kamzor hai';
+          return 'Password is too weak. Use at least 8 characters.';
         case 'user-not-found':
         case 'wrong-password':
         case 'invalid-credential':
-          return 'Email ya password galat hai';
+          return 'Email or password is incorrect.';
         case 'too-many-requests':
-          return 'Bohat zyada koshishein, thori der baad try karein';
+          return 'Too many attempts. Please wait and try again.';
         case 'network-request-failed':
-          return 'Internet connection check karein';
+          return 'Check your internet connection.';
         default:
-          return error.message ?? 'Kuch masla aa gaya';
+          return error.message ?? 'Something went wrong. Please try again.';
       }
     }
-    return 'Kuch masla aa gaya. Dobara try karein.';
+    return 'Something went wrong. Please try again.';
   }
 }

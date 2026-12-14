@@ -22,3 +22,5 @@ coverage/
 *.iml
 .idea/
 android/.gradle/
+
+android/key.properties

@@ -195,7 +195,7 @@ class HeroBanner extends StatelessWidget {
 }
 Widget sectionHeader(String value,[String? action,VoidCallback? onTap])=>Padding(padding:const EdgeInsets.only(top:7,bottom:14),child:Row(children:[Expanded(child:tTitle(value,size:20)),if(action!=null)TextButton(onPressed:onTap,child:Text(action))]));
 Widget tag(String label)=>Builder(builder:(ctx)=>Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:6),decoration:BoxDecoration(color:ctx.lilacColor,borderRadius:BorderRadius.circular(10)),child:Text(label,style:TextStyle(fontSize:11,color:ctx.isDark?Pal.darkInk:Pal.purple,fontWeight:FontWeight.w600))));
-Widget avatar(String name,{double radius=23})=>Portrait(name,radius:radius);
+Widget avatar(String name,{double radius=23,String? photoUrl})=>Portrait(name,radius:radius,photoUrl:photoUrl);
 Widget categoryChips(BuildContext ctx,{String? selected}) {final s=TalaashScope.of(ctx);return Wrap(spacing:7,runSpacing:6,children:[for(final v in ['All','Development','Design','AI & Data','Writing','Marketing'])ChoiceChip(label:Text(v),selected:(selected??s.category)==v,onSelected:(_){s.category=v;s.refresh();})]);}
 Widget postTile(BuildContext ctx,TPost p){
  final s=TalaashScope.of(ctx);
@@ -203,7 +203,8 @@ Widget postTile(BuildContext ctx,TPost p){
    Row(children:[avatar(p.author),const SizedBox(width:11),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(p.author,style:const TextStyle(fontWeight:FontWeight.bold)),secondary(p.kind)])),
      PopupMenuButton<String>(onSelected:(v){if(v=='remove'){s.deletePost(p);}else{s.togglePostSave(p);}},itemBuilder:(_)=>[PopupMenuItem(value:'save',child:Text(p.saved?'Unsave':'Save')),if(p.author==s.name)const PopupMenuItem(value:'remove',child:Text('Delete'))])]),
    const SizedBox(height:15),Text(p.text,style:const TextStyle(fontSize:16,height:1.5)),
-   if(p.mediaBytes!=null)...[const SizedBox(height:12),ClipRRect(borderRadius:BorderRadius.circular(14),child:Image.memory(p.mediaBytes!,fit:BoxFit.cover,width:double.infinity,height:200))]
+   if(p.mediaUrl!=null&&p.mediaUrl!.isNotEmpty)...[const SizedBox(height:12),ClipRRect(borderRadius:BorderRadius.circular(14),child:Image.network(p.mediaUrl!,fit:BoxFit.cover,width:double.infinity,height:200,errorBuilder:(_,_,_)=>const SizedBox.shrink()))]
+   else if(p.mediaBytes!=null)...[const SizedBox(height:12),ClipRRect(borderRadius:BorderRadius.circular(14),child:Image.memory(p.mediaBytes!,fit:BoxFit.cover,width:double.infinity,height:200))]
    else if(p.kind=='Photo'||p.kind=='Project')...[const SizedBox(height:12),const NetworkCover(category:'Design',height:165)],
    if(p.kind=='Video'&&p.mediaName!=null)...[const SizedBox(height:10),Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:ctx.lilacColor,borderRadius:BorderRadius.circular(14)),child:Row(children:[const Icon(Icons.movie_creation_outlined,color:Pal.purple),const SizedBox(width:10),Expanded(child:Text(p.mediaName!))]))],
    const SizedBox(height:13),Wrap(spacing:6,children:[
@@ -216,7 +217,7 @@ Widget postTile(BuildContext ctx,TPost p){
 Widget gigTile(BuildContext ctx,TGig g){
  final s=TalaashScope.of(ctx);
  return TCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-   NetworkCover(category:g.category,height:138),const SizedBox(height:13),
+   NetworkCover(category:g.category,height:138,imageUrl:g.imageUrl),const SizedBox(height:13),
    Row(children:[tag(g.category),const Spacer(),Text('PKR ${g.price}',style:const TextStyle(fontWeight:FontWeight.w800,color:Pal.purple))]),
    const SizedBox(height:12),tTitle(g.title,size:19),const SizedBox(height:6),secondary(g.description),const SizedBox(height:13),
    Row(children:[avatar(g.owner,radius:16),const SizedBox(width:8),Expanded(child:Text(g.owner)),
@@ -232,7 +233,7 @@ Widget projectTile(BuildContext ctx,TProject p){
      IconButton(tooltip:'Save project',onPressed:()=>s.toggleProjectSave(p),icon:Icon(s.savedProjects.contains(p.id)?Icons.bookmark:Icons.bookmark_outline)),
      TButton('Details',onTap:(){s.activeProjectId=p.id;Nav.go(ctx,'project_details');},icon:Icons.chevron_right)])]));
 }
-Widget memberTile(BuildContext ctx,TMember m){final s=TalaashScope.of(ctx);return TCard(child:Row(children:[avatar(m.name),const SizedBox(width:13),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m.name,style:const TextStyle(fontWeight:FontWeight.bold)),secondary('${m.skill} · Semester ${m.semester}'),Text('From PKR ${m.rate}',style:const TextStyle(fontSize:12,color:Pal.gold))])),IconButton(onPressed:(){s.activeMemberId=m.id;Nav.go(ctx,'talent_profile');},icon:const Icon(Icons.chevron_right))]));}
+Widget memberTile(BuildContext ctx,TMember m){final s=TalaashScope.of(ctx);return TCard(child:Row(children:[avatar(m.name,photoUrl:m.photoUrl),const SizedBox(width:13),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m.name,style:const TextStyle(fontWeight:FontWeight.bold)),secondary('${m.skill} · Semester ${m.semester}'),if(m.ratingCount>0)Row(children:[ratingStars(m.ratingAverage,size:15),const SizedBox(width:6),Text('${m.ratingAverage.toStringAsFixed(1)} (${m.ratingCount})',style:const TextStyle(fontSize:12))]),Text('From PKR ${m.rate}',style:const TextStyle(fontSize:12,color:Pal.gold))])),IconButton(onPressed:(){s.activeMemberId=m.id;Nav.go(ctx,'talent_profile');},icon:const Icon(Icons.chevron_right))]));}
 
 /// Profile completeness progress card; tap goes to Edit Profile.
 class ProfileCompletenessCard extends StatelessWidget {

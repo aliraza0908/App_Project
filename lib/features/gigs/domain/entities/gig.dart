@@ -13,6 +13,7 @@ class Gig {
     required this.description,
     required this.contactEmail,
     this.isActive = true,
+    this.imageUrl = '',
     this.ownerId = '',
     this.ownerName = '',
     this.createdAt,
@@ -27,6 +28,7 @@ class Gig {
   final String description;
   final String contactEmail;
   final bool isActive;
+  final String imageUrl;
   final String ownerId;
   final String ownerName;
   final DateTime? createdAt;
@@ -40,7 +42,8 @@ class Gig {
       deliveryDays == other.deliveryDays &&
       description == other.description &&
       contactEmail == other.contactEmail &&
-      isActive == other.isActive;
+      isActive == other.isActive &&
+      imageUrl == other.imageUrl;
 }
 
 /// Error with a message that is safe to show to the user.

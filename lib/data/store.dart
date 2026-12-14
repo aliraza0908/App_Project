@@ -19,6 +19,8 @@ import '../features/messages/data/datasources/message_firestore_datasource.dart'
 import '../features/messages/data/repositories/message_repository_impl.dart';
 import '../features/messages/domain/repositories/message_repository.dart';
 import '../features/messages/domain/usecases/message_usecases.dart';
+import '../features/media/data/firebase_media_repository.dart';
+import '../features/media/domain/media_repository.dart';
 import 'notification_repository.dart';
 import 'portfolio_repository.dart';
 import 'post_repository.dart';
@@ -60,6 +62,16 @@ class TalaashStore extends ChangeNotifier {
   final _saved = SavedRepository();
   final _users = UserRepository();
   final _reports = ReportRepository();
+  final MediaRepository mediaRepository = FirebaseMediaRepository();
+
+  /// Uploads an image for the signed-in user; returns download URL.
+  Future<String> uploadImage(String folder, Uint8List bytes, String filename,
+      {void Function(double)? onProgress}) {
+    final uid = _uid;
+    if (uid == null) throw const MediaException('Please sign in again.');
+    return mediaRepository.uploadImage(
+        uid: uid, folder: folder, bytes: bytes, filename: filename, onProgress: onProgress);
+  }
 
   String role = 'student';
   String name = '';
@@ -107,6 +119,7 @@ class TalaashStore extends ChangeNotifier {
   final List<String> alerts = [];
   final List<String> portfolio = [];
   final Map<String, String> portfolioDetails = {};
+  final Map<String, String> portfolioImages = {};
   final Map<String, String> _portfolioDocIds = {};
   final List<TPost> posts = [];
   final List<TGig> gigs = [];
@@ -198,7 +211,7 @@ class TalaashStore extends ChangeNotifier {
   void _clearContent() {
     posts.clear(); gigs.clear(); projects.clear(); members.clear();
     applications.clear(); chats.clear(); chatThreads.clear(); reports.clear();
-    alerts.clear(); portfolio.clear(); portfolioDetails.clear();
+    alerts.clear(); portfolio.clear(); portfolioDetails.clear(); portfolioImages.clear();
     _portfolioDocIds.clear(); gigApplications.clear(); savedProjects.clear();
     activeChatId = null;
   }
@@ -234,6 +247,7 @@ class TalaashStore extends ChangeNotifier {
               return c.toString();
             }).toList(),
             mediaName: d['mediaName'] as String?,
+            mediaUrl: d['mediaUrl'] as String?,
             docId: d['_id'] as String,
             ownerId: d['authorId'] as String?,
           )));
@@ -246,6 +260,7 @@ class TalaashStore extends ChangeNotifier {
             stableIntId(g.id), g.title, g.category, g.price, g.description,
             g.ownerName.isEmpty ? 'Talaash user' : g.ownerName,
             saved: savedIds.contains(g.id), docId: g.id, ownerId: g.ownerId,
+            imageUrl: g.imageUrl.isEmpty ? null : g.imageUrl,
           )));
       _applySaved();
       loading = false;
@@ -280,6 +295,7 @@ class TalaashStore extends ChangeNotifier {
           shortlisted: old?.shortlisted ?? false,
           blocked: old?.blocked ?? false,
           uid: d['_id'] as String,
+          photoUrl: d['photoUrl'] as String?,
         );
       }));
       _applyRelations();
@@ -292,12 +308,13 @@ class TalaashStore extends ChangeNotifier {
       notifyListeners();
     });
     _listen(_portfolioRepo.watchPortfolio(uid), (docs) {
-      portfolio.clear(); portfolioDetails.clear(); _portfolioDocIds.clear();
+      portfolio.clear(); portfolioDetails.clear(); portfolioImages.clear(); _portfolioDocIds.clear();
       for (final d in docs) {
         final title = d['title'] as String? ?? '';
         if (title.isEmpty) continue;
         portfolio.add(title);
         portfolioDetails[title] = d['description'] as String? ?? '';
+        portfolioImages[title] = d['imageUrl'] as String? ?? '';
         _portfolioDocIds[title] = d['_id'] as String;
       }
       notifyListeners();
@@ -412,12 +429,14 @@ class TalaashStore extends ChangeNotifier {
     if (uid != null && _uid != uid) { _uid = uid; _hydrate(uid); }
     refresh();
   }
-  void editProfile(String nextName, String nextAbout, String nextSkills, int nextSemester) {
+  void editProfile(String nextName, String nextAbout, String nextSkills, int nextSemester, {String? nextPhotoUrl}) {
     name = nextName; about = nextAbout; skills = nextSkills; semester = nextSemester;
+    if (nextPhotoUrl != null && nextPhotoUrl.isNotEmpty) photoUrl = nextPhotoUrl;
     final uid = _uid;
     if (uid != null) {
       _write(_users.updateProfile(uid, {
         'name': nextName, 'about': nextAbout, 'skills': nextSkills, 'semester': nextSemester,
+        'photoUrl': photoUrl,
       }));
     }
     refresh();
@@ -427,12 +446,12 @@ class TalaashStore extends ChangeNotifier {
   TProject? project(int? id) { for (final p in projects) { if (p.id == id) return p; } return projects.isEmpty ? null : projects.first; }
   TMember? member(int? id) { for (final m in members) { if (m.id == id) return m; } return members.isEmpty ? null : members.first; }
 
-  void createPost(String text, String kind, {Uint8List? mediaBytes, String? mediaName}) {
-    final local = TPost(nextId(), name, text, kind: kind, mediaBytes: mediaBytes, mediaName: mediaName, ownerId: _uid);
+  void createPost(String text, String kind, {Uint8List? mediaBytes, String? mediaName, String? mediaUrl}) {
+    final local = TPost(nextId(), name, text, kind: kind, mediaBytes: mediaBytes, mediaName: mediaName, mediaUrl: mediaUrl, ownerId: _uid);
     posts.insert(0, local);
     final uid = _uid;
     if (uid != null) {
-      _write(_posts.createPost(authorId: uid, authorName: name, text: text, kind: kind, mediaName: mediaName)
+      _write(_posts.createPost(authorId: uid, authorName: name, text: text, kind: kind, mediaName: mediaName, mediaUrl: mediaUrl)
           .then((id) { local.docId = id; }));
       _notify(uid, 'Your $kind was published');
     }
@@ -611,12 +630,13 @@ class TalaashStore extends ChangeNotifier {
     refresh();
   }
 
-  void addPortfolio(String title, {String description = ''}) {
+  void addPortfolio(String title, {String description = '', String imageUrl = ''}) {
     if (!portfolio.contains(title)) portfolio.add(title);
     portfolioDetails[title] = description;
+    portfolioImages[title] = imageUrl;
     final uid = _uid;
     if (uid != null) {
-      _write(_portfolioRepo.add(uid, title, description)
+      _write(_portfolioRepo.add(uid, title, description, imageUrl: imageUrl)
           .then((id) { _portfolioDocIds[title] = id; }));
     }
     refresh();
@@ -624,6 +644,7 @@ class TalaashStore extends ChangeNotifier {
   void removePortfolio(String title) {
     portfolio.remove(title);
     portfolioDetails.remove(title);
+    portfolioImages.remove(title);
     final docId = _portfolioDocIds.remove(title);
     if (docId != null && _uid != null) _write(_portfolioRepo.remove(_uid!, docId));
     refresh();

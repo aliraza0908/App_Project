@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'dart:typed_data';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../core/theme.dart';
 import '../../../core/validators.dart';
 import '../../../data/store.dart';
@@ -27,6 +29,9 @@ class _GigFormScreenState extends State<GigFormScreen> {
   late String? _category = widget.initial?.category;
   late bool _isActive = widget.initial?.isActive ?? true;
   bool _saving = false;
+  Uint8List? _imageBytes;
+  String? _imageName;
+  double _uploadProgress = 0;
   AutovalidateMode _autovalidate = AutovalidateMode.disabled;
 
   bool get _isEdit => widget.initial != null;
@@ -56,17 +61,31 @@ class _GigFormScreenState extends State<GigFormScreen> {
       description: _description.text.trim(),
       contactEmail: _email.text.trim(),
       isActive: _isActive,
+      imageUrl: widget.initial?.imageUrl ?? '',
     );
-    if (_isEdit && gig.hasSameContent(widget.initial!)) {
+    if (_isEdit && _imageBytes == null && gig.hasSameContent(widget.initial!)) {
       toast(context, 'No changes to save');
       return;
     }
     setState(() => _saving = true);
     try {
+      var gigToSave = gig;
+      if (_imageBytes != null && _imageName != null) {
+        final url = await TalaashScope.of(context).uploadImage(
+          'gigs', _imageBytes!, _imageName!,
+          onProgress: (v) { if (mounted) setState(() => _uploadProgress = v); },
+        );
+        gigToSave = Gig(
+          id: gig.id, title: gig.title, category: gig.category,
+          price: gig.price, deliveryDays: gig.deliveryDays,
+          description: gig.description, contactEmail: gig.contactEmail,
+          isActive: gig.isActive, imageUrl: url,
+        );
+      }
       if (_isEdit) {
-        await TalaashScope.gigs(context).updateGig(gig);
+        await TalaashScope.gigs(context).updateGig(gigToSave);
       } else {
-        await TalaashScope.gigs(context).createGig(gig);
+        await TalaashScope.gigs(context).createGig(gigToSave);
       }
       if (!mounted) return;
       toast(context, _isEdit ? 'Gig updated successfully' : 'Gig created successfully');
@@ -165,6 +184,28 @@ class _GigFormScreenState extends State<GigFormScreen> {
                   decoration: _decoration('Contact email'),
                   validator: GigValidators.email,
                 ),
+                const SizedBox(height: 6),
+                OutlinedButton.icon(
+                  onPressed: _saving ? null : () async {
+                    final file = await ImagePicker().pickImage(
+                        source: ImageSource.gallery, maxWidth: 1200, imageQuality: 75);
+                    if (file == null || !mounted) return;
+                    final bytes = await file.readAsBytes();
+                    if (!mounted) return;
+                    setState(() { _imageBytes = bytes; _imageName = file.name; });
+                  },
+                  icon: const Icon(Icons.image_outlined),
+                  label: Text(_imageName ?? ((widget.initial?.imageUrl.isNotEmpty ?? false) ? 'Change gig image' : 'Add gig image')),
+                ),
+                if (_imageBytes != null) ...[
+                  const SizedBox(height: 10),
+                  ClipRRect(borderRadius: BorderRadius.circular(14),
+                      child: Image.memory(_imageBytes!, height: 160, width: double.infinity, fit: BoxFit.cover)),
+                ],
+                if (_saving && _imageBytes != null) ...[
+                  const SizedBox(height: 10),
+                  LinearProgressIndicator(value: _uploadProgress > 0 ? _uploadProgress : null),
+                ],
                 const SizedBox(height: 6),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,

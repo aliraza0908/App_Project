@@ -17,16 +17,18 @@ class _EntryEditorState extends State<EntryEditor> {
   String category='Development';bool initialized=false;String kind='Update';
   Uint8List? mediaBytes;
   String? mediaName;
+  bool uploading=false;
+  double uploadProgress=0;
   final ImagePicker picker=ImagePicker();
   Future<void> pickMedia(String type) async {
     try {
       final XFile? file=type=='Video'
           ? await picker.pickVideo(source:ImageSource.gallery,maxDuration:const Duration(minutes:3))
-          : await picker.pickImage(source:ImageSource.gallery,maxWidth:1500,imageQuality:78);
+          : await picker.pickImage(source:ImageSource.gallery,maxWidth:1200,imageQuality:75);
       if(file==null||!mounted)return;
       final size=await file.length();
       if(size>20*1024*1024) {if(mounted)toast(context,'Choose a file smaller than 20 MB');return;}
-      final bytes=type=='Photo'?await file.readAsBytes():null;
+      final bytes=await file.readAsBytes();
       if(!mounted)return;
       setState(() {kind=type;mediaBytes=bytes;mediaName=file.name;});
     } catch (error) {
@@ -34,6 +36,29 @@ class _EntryEditorState extends State<EntryEditor> {
     }
   }
 
+  Future<String?> uploadPicked(String folder) async {
+    if(mediaBytes==null||mediaName==null)return null;
+    final s=TalaashScope.of(context);
+    setState((){uploading=true;uploadProgress=0;});
+    try{
+      final url=await s.uploadImage(folder,mediaBytes!,mediaName!,
+          onProgress:(v){if(mounted)setState(()=>uploadProgress=v);});
+      return url;
+    }catch(e){
+      if(mounted)toast(context,'$e');
+      return null;
+    }finally{
+      if(mounted)setState(()=>uploading=false);
+    }
+  }
+  Widget imagePickerRow(String label)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    const SizedBox(height:6),
+    OutlinedButton.icon(onPressed:uploading?null:()=>pickMedia('Photo'),
+      icon:const Icon(Icons.image_outlined),label:Text(mediaName==null?label:'Change image')),
+    SelectedMediaPreview(bytes:mediaBytes,name:mediaName),
+    if(uploading)...[LinearProgressIndicator(value:uploadProgress>0?uploadProgress:null),
+      const SizedBox(height:6),secondary('Uploading ${(uploadProgress*100).round()}%')],
+  ]);
   @override void dispose(){a.dispose();b.dispose();c.dispose();d.dispose();super.dispose();}
   @override Widget build(BuildContext context){final s=TalaashScope.of(context);final mode=widget.mode;
   if(!initialized){initialized=true;
@@ -52,11 +77,11 @@ class _EntryEditorState extends State<EntryEditor> {
           if(k=='Photo'||k=='Video'){pickMedia(k);}else{setState(() {kind=k;mediaBytes=null;mediaName=null;});}
         })]),
         SelectedMediaPreview(bytes:mediaBytes,name:mediaName,video:kind=='Video'),
-        const SizedBox(height:12),secondary('Photo/Video attaches a file from your device. The file name is saved with your post; the file itself is not uploaded yet.'),
+        const SizedBox(height:12),secondary('Photos upload to your Talaash storage and appear in the feed.'),
       ] else if(isProfile)...[
-        TInput('Full name',controller:a,validator:requiredText),TInput('About',controller:b,validator:requiredText,maxLines:3),TInput('Skills (comma separated)',controller:c,validator:requiredText),TInput('Semester',controller:d,keyboardType:TextInputType.number,validator:(v){final n=int.tryParse(v??'');return n==null||n<1||n>12?'Enter semester 1–12':null;}),
+        TInput('Full name',controller:a,validator:requiredText),TInput('About',controller:b,validator:requiredText,maxLines:3),TInput('Skills (comma separated)',controller:c,validator:requiredText),TInput('Semester',controller:d,keyboardType:TextInputType.number,validator:(v){final n=int.tryParse(v??'');return n==null||n<1||n>12?'Enter semester 1–12':null;}),imagePickerRow('Add profile photo'),
       ] else if(isPortfolio)...[
-        TInput('Project name',controller:a,validator:requiredText),TInput('Project description',controller:c,maxLines:3,validator:requiredText),
+        TInput('Project name',controller:a,validator:requiredText),TInput('Project description',controller:c,maxLines:3,validator:requiredText),imagePickerRow('Add project image'),
       ] else ...[
         TInput(isGig?'Gig title':'Project title',controller:a,validator:(v)=>v==null||v.trim().length<6?'Title must have at least 6 characters':null),
         TInput(isGig?'Starting price (PKR)':'Budget (PKR)',controller:b,keyboardType:TextInputType.number,validator:positivePrice),
@@ -64,10 +89,10 @@ class _EntryEditorState extends State<EntryEditor> {
         DropdownButtonFormField<String>(initialValue:category,items:[for(final v in ['Development','Design','AI & Data','Writing','Marketing'])DropdownMenuItem(value:v,child:Text(v))],onChanged:(v)=>setState(()=>category=v??category)),const SizedBox(height:15),
         TInput('Detailed description',controller:c,maxLines:5,validator:(v)=>v==null||v.trim().length<20?'Description must have at least 20 characters':null),
       ],
-      const SizedBox(height:14),SizedBox(width:double.infinity,child:TButton(isEdit?'Save changes':'Publish',icon:Icons.check_rounded,onTap:(){if(!keyForm.currentState!.validate())return;
-      if(isPost){if((kind=='Photo'||kind=='Video')&&mediaName==null){toast(context,'Select a $kind file before publishing');return;}s.createPost(a.text.trim(),kind,mediaBytes:mediaBytes,mediaName:mediaName);toast(context,'Post published');Nav.replace(context,'student_home');}
-      else if(isProfile){s.editProfile(a.text.trim(),b.text.trim(),c.text.trim(),int.parse(d.text));Navigator.pop(context);}
-      else if(isPortfolio){s.addPortfolio(a.text.trim(),description:c.text.trim());toast(context,'Portfolio updated');Nav.replace(context,'portfolio');}
+      const SizedBox(height:14),SizedBox(width:double.infinity,child:TButton(isEdit?'Save changes':'Publish',icon:Icons.check_rounded,onTap:()async{if(uploading||!keyForm.currentState!.validate())return;
+      if(isPost){if((kind=='Photo'||kind=='Video')&&mediaName==null){toast(context,'Select a $kind file before publishing');return;}String? url;if(kind=='Photo'){url=await uploadPicked('posts');if(url==null)return;}if(!context.mounted)return;s.createPost(a.text.trim(),kind,mediaBytes:mediaBytes,mediaName:mediaName,mediaUrl:url);toast(context,'Post published');Nav.replace(context,'student_home');}
+      else if(isProfile){String? url;if(mediaBytes!=null){url=await uploadPicked('profile');if(url==null)return;}if(!context.mounted)return;s.editProfile(a.text.trim(),b.text.trim(),c.text.trim(),int.parse(d.text),nextPhotoUrl:url);toast(context,'Profile saved');Navigator.pop(context);}
+      else if(isPortfolio){String url='';if(mediaBytes!=null){final uploaded=await uploadPicked('portfolio');if(uploaded==null)return;url=uploaded;}if(!context.mounted)return;s.addPortfolio(a.text.trim(),description:c.text.trim(),imageUrl:url);toast(context,'Portfolio updated');Nav.replace(context,'portfolio');}
       else if(isGig){if(isEdit){final g=s.gig(s.activeGigId);if(g!=null)s.editGig(g,a.text.trim(),category,int.parse(b.text),c.text.trim());toast(context,'Gig updated');Nav.replace(context,'gig_details');}else{s.createGig(a.text.trim(),category,int.parse(b.text),c.text.trim());toast(context,'Gig published');Nav.replace(context,'my_gigs');}}
       else{if(isEdit){final p=s.project(s.activeProjectId);if(p!=null)s.editProject(p,a.text.trim(),category,int.parse(b.text),c.text.trim());toast(context,'Project updated');Nav.replace(context,'project_details');}else{s.createProject(a.text.trim(),category,int.parse(b.text),c.text.trim());toast(context,'Project published');Nav.replace(context,'my_projects');}}
 

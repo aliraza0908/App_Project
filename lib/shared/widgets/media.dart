@@ -25,8 +25,9 @@ class TalaashMedia {
 }
 
 class NetworkCover extends StatelessWidget {
-  const NetworkCover({super.key, this.category='Development', this.height=150, this.radius=18});
+  const NetworkCover({super.key, this.category='Development', this.height=150, this.radius=18, this.imageUrl});
   final String category;
+  final String? imageUrl;
   final double height,radius;
   @override Widget build(BuildContext context) {
     final placeholder=Image.asset(TalaashMedia.fallback(category),fit:BoxFit.cover,width:double.infinity,height:height);
@@ -34,7 +35,7 @@ class NetworkCover extends StatelessWidget {
       borderRadius: BorderRadius.circular(radius),
       child:SizedBox(
         width:double.infinity,height:height,
-        child:Image.network(TalaashMedia.covers[category]??TalaashMedia.covers['Development']!,
+        child:Image.network((imageUrl!=null&&imageUrl!.isNotEmpty)?imageUrl!:(TalaashMedia.covers[category]??TalaashMedia.covers['Development']!),
           fit:BoxFit.cover,
           loadingBuilder:(ctx,child,progress)=>progress==null?child:placeholder,
           errorBuilder:(ctx,error,stack)=>placeholder,
@@ -45,14 +46,23 @@ class NetworkCover extends StatelessWidget {
 }
 
 class Portrait extends StatelessWidget {
-  const Portrait(this.name,{super.key,this.radius=22});
+  const Portrait(this.name,{super.key,this.radius=22,this.photoUrl});
   final String name;
   final double radius;
+  final String? photoUrl;
   @override Widget build(BuildContext context) {
     final fallback=CircleAvatar(
       radius:radius,backgroundColor:Pal.lilac,
       child:Text(name.isEmpty?'?':name[0].toUpperCase(),style:TextStyle(color:Pal.purple,fontWeight:FontWeight.w800,fontSize:radius*.76)),
     );
+    if (photoUrl != null && photoUrl!.isNotEmpty) {
+      return CircleAvatar(
+        radius: radius, backgroundColor: Pal.lilac,
+        backgroundImage: NetworkImage(photoUrl!),
+        onBackgroundImageError: (_, _) {},
+        child: const SizedBox.shrink(),
+      );
+    }
     return fallback;
   }
 }

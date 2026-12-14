@@ -11,10 +11,11 @@ class PortfolioRepository extends FirestoreRepository {
       _col(uid).snapshots().map(
           (snap) => sortedByCreatedDesc(snap.docs.map(withId).toList()));
 
-  Future<String> add(String uid, String title, String description) async {
+  Future<String> add(String uid, String title, String description, {String imageUrl = ''}) async {
     final ref = await _col(uid).add({
       'title': title,
       'description': description,
+      'imageUrl': imageUrl,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     });

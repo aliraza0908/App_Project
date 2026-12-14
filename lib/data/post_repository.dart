@@ -8,7 +8,7 @@ class PostRepository extends FirestoreRepository {
   Stream<List<Map<String, dynamic>>> watchPosts() => _col.snapshots().map(
       (snap) => sortedByCreatedDesc(snap.docs.map(withId).toList()));
 
-  Future<String> createPost({required String authorId, required String authorName, required String text, required String kind, String? mediaName}) async {
+  Future<String> createPost({required String authorId, required String authorName, required String text, required String kind, String? mediaName, String? mediaUrl}) async {
     final ref = await _col.add({
       'authorId': authorId,
       'authorName': authorName,
@@ -18,6 +18,7 @@ class PostRepository extends FirestoreRepository {
       'likedBy': <String>[],
       'comments': <Map<String, dynamic>>[],
       'mediaName': mediaName,
+      'mediaUrl': mediaUrl,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     });

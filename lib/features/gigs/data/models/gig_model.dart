@@ -13,6 +13,7 @@ class GigModel extends Gig {
     required super.description,
     required super.contactEmail,
     super.isActive,
+    super.imageUrl,
     super.ownerId,
     super.ownerName,
     super.createdAt,
@@ -28,6 +29,7 @@ class GigModel extends Gig {
         description: gig.description,
         contactEmail: gig.contactEmail,
         isActive: gig.isActive,
+        imageUrl: gig.imageUrl,
         ownerId: gig.ownerId,
         ownerName: gig.ownerName,
         createdAt: gig.createdAt,
@@ -46,6 +48,7 @@ class GigModel extends Gig {
         'description': description,
         'contactEmail': contactEmail,
         'isActive': isActive,
+        'imageUrl': imageUrl,
       };
 
   /// Fields written to the public top-level gigs listing.
@@ -56,6 +59,7 @@ class GigModel extends Gig {
         'deliveryDays': deliveryDays,
         'description': description,
         'isActive': isActive,
+        'imageUrl': imageUrl,
         'ownerId': ownerId,
         'ownerName': ownerName,
       };
@@ -71,6 +75,7 @@ class GigModel extends Gig {
       description: map['description'] as String? ?? '',
       contactEmail: map['contactEmail'] as String? ?? '',
       isActive: map['isActive'] as bool? ?? true,
+      imageUrl: map['imageUrl'] as String? ?? '',
       ownerId: map['ownerId'] as String? ?? '',
       ownerName: map['ownerName'] as String? ?? '',
       // Null while a new server timestamp is still pending.

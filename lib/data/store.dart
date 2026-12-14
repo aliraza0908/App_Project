@@ -101,7 +101,10 @@ class TalaashStore extends ChangeNotifier {
   StreamSubscription<String?>? _authSub;
   final List<StreamSubscription<dynamic>> _subs = [];
   StreamSubscription<dynamic>? _chatSub;
-  final SharedPreferencesAsync _prefs = SharedPreferencesAsync();
+  // Lazy: constructing the store must not touch platform plugins
+  // (keeps unit tests and first frame safe).
+  SharedPreferencesAsync? _prefsInstance;
+  SharedPreferencesAsync get _prefs => _prefsInstance ??= SharedPreferencesAsync();
   static const _storageKey = 'talaash_settings_v3';
 
   void refresh() {

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/router.dart';
 import '../../../core/theme.dart';
-import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 
 class WelcomePage extends StatelessWidget {

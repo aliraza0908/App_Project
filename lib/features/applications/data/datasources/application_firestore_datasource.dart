@@ -35,4 +35,10 @@ class ApplicationFirestoreDatasource {
         'status': status,
         'updatedAt': FieldValue.serverTimestamp(),
       });
+
+  Future<void> updatePaymentStatus(String id, String paymentStatus) =>
+      _col.doc(id).update({
+        'paymentStatus': paymentStatus,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
 }

@@ -6,4 +6,5 @@ abstract class ApplicationRepository {
   Stream<List<Application>> watchMine(String uid);
   Stream<List<Application>> watchReceived(String uid);
   Future<void> updateStatus(String id, String status);
+  Future<void> updatePaymentStatus(String id, String paymentStatus);
 }

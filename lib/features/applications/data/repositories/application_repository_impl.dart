@@ -14,4 +14,7 @@ class ApplicationRepositoryImpl implements ApplicationRepository {
   Stream<List<Application>> watchReceived(String uid) => _datasource.watchReceived(uid);
   @override
   Future<void> updateStatus(String id, String status) => _datasource.updateStatus(id, status);
+  @override
+  Future<void> updatePaymentStatus(String id, String paymentStatus) =>
+      _datasource.updatePaymentStatus(id, paymentStatus);
 }

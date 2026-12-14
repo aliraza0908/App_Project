@@ -158,12 +158,16 @@ service cloud.firestore {
         && request.resource.data.targetType in ['gig', 'project']
         && request.resource.data.message is string
         && request.resource.data.message.size() >= 1
-        && request.resource.data.message.size() <= 2000;
-      // Only the owner decides; only status may change.
+        && request.resource.data.message.size() <= 2000
+        && (!('paymentStatus' in request.resource.data)
+            || request.resource.data.paymentStatus == 'pending');
+      // Only the owner decides status and escrow payment state.
       allow update: if signedIn()
         && resource.data.ownerId == request.auth.uid
-        && changedOnly(['status', 'updatedAt'])
-        && request.resource.data.status in ['Pending', 'Shortlisted', 'Accepted', 'Rejected'];
+        && changedOnly(['status', 'paymentStatus', 'updatedAt'])
+        && request.resource.data.status in ['Pending', 'Shortlisted', 'Accepted', 'Rejected', 'Completed']
+        && (!('paymentStatus' in request.resource.data)
+            || request.resource.data.paymentStatus in ['pending', 'funded', 'released', 'refunded']);
       allow delete: if signedIn() && (
         resource.data.applicantId == request.auth.uid || isAdmin()
       );
@@ -192,6 +196,27 @@ service cloud.firestore {
           && request.resource.data.text.size() <= 2000;
         allow update, delete: if false;
       }
+    }
+
+    // Reviews: one per person per completed application. The
+    // deterministic doc id {applicationId}_{reviewerId} plus these
+    // checks stop duplicates and fake reviews.
+    match /reviews/{reviewId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && reviewId == request.resource.data.applicationId + '_' + request.auth.uid
+        && request.resource.data.reviewerId == request.auth.uid
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 500
+        && exists(/databases/$(database)/documents/applications/$(request.resource.data.applicationId))
+        && get(/databases/$(database)/documents/applications/$(request.resource.data.applicationId)).data.status == 'Completed'
+        && (get(/databases/$(database)/documents/applications/$(request.resource.data.applicationId)).data.applicantId == request.auth.uid
+            || get(/databases/$(database)/documents/applications/$(request.resource.data.applicationId)).data.ownerId == request.auth.uid)
+        && request.resource.data.revieweeId != request.auth.uid;
+      allow update, delete: if false;
     }
 
     // Safety reports: reporter creates/reads own; admins resolve.

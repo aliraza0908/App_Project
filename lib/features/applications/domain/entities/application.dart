@@ -10,6 +10,8 @@ class Application {
     required this.ownerId,
     required this.message,
     this.status = 'Pending',
+    this.paymentStatus = 'pending',
+    this.amount = 0,
     this.createdAt,
   });
   final String id;
@@ -21,5 +23,8 @@ class Application {
   final String ownerId;
   final String message;
   final String status;
+  /// Escrow: pending -> funded -> released / refunded.
+  final String paymentStatus;
+  final int amount;
   final DateTime? createdAt;
 }

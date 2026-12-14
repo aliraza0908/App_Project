@@ -21,6 +21,10 @@ import '../features/messages/domain/repositories/message_repository.dart';
 import '../features/messages/domain/usecases/message_usecases.dart';
 import '../features/media/data/firebase_media_repository.dart';
 import '../features/media/domain/media_repository.dart';
+import '../features/payments/data/payment_gateways.dart';
+import '../features/payments/domain/payment_gateway.dart';
+import '../features/reviews/data/review_repository.dart';
+import '../features/reviews/domain/review.dart';
 import 'notification_repository.dart';
 import 'portfolio_repository.dart';
 import 'post_repository.dart';
@@ -63,6 +67,68 @@ class TalaashStore extends ChangeNotifier {
   final _users = UserRepository();
   final _reports = ReportRepository();
   final MediaRepository mediaRepository = FirebaseMediaRepository();
+  final _reviewsRepo = ReviewRepository();
+  final PaymentGateway paymentGateway = defaultPaymentGateway();
+  final List<Review> reviews = [];
+  double myRatingAverage = 0;
+  int myRatingCount = 0;
+
+  bool hasReviewed(String applicationId) =>
+      reviews.any((r) => r.applicationId == applicationId && r.reviewerId == _uid);
+
+  void _applyRatings() {
+    final uid = _uid;
+    if (uid != null) {
+      final mine = ratingSummary(reviews, uid);
+      myRatingAverage = mine.average;
+      myRatingCount = mine.count;
+    }
+    for (final m in members) {
+      if (m.uid == null) continue;
+      final summary = ratingSummary(reviews, m.uid!);
+      m.ratingAverage = summary.average;
+      m.ratingCount = summary.count;
+    }
+  }
+
+  Future<void> submitReview(TApplication a, int rating, String text) async {
+    final uid = _uid;
+    if (uid == null || a.docId == null) return;
+    final reviewee = a.applicantId == uid ? a.ownerId : a.applicantId;
+    if (reviewee == null || reviewee.isEmpty) return;
+    await _reviewsRepo.submit(Review(
+      id: '${a.docId}_$uid',
+      applicationId: a.docId!,
+      reviewerId: uid,
+      revieweeId: reviewee,
+      rating: rating,
+      text: text,
+      reviewerName: name,
+    ));
+    _notify(reviewee, '$name left you a $rating-star review');
+  }
+
+  /// Escrow step via the payment gateway, then persist the new state.
+  Future<void> changePaymentStatus(TApplication a, String next) async {
+    if (a.docId == null) return;
+    if (!canTransitionPayment(a.paymentStatus, next)) {
+      throw PaymentException('Cannot move payment from ${a.paymentStatus} to $next.');
+    }
+    switch (next) {
+      case 'funded':
+        await paymentGateway.fundEscrow(applicationId: a.docId!, amountPkr: a.amount);
+      case 'released':
+        await paymentGateway.releaseEscrow(applicationId: a.docId!, amountPkr: a.amount);
+      case 'refunded':
+        await paymentGateway.refundEscrow(applicationId: a.docId!, amountPkr: a.amount);
+    }
+    a.paymentStatus = next;
+    await applicationRepository.updatePaymentStatus(a.docId!, next);
+    if (a.applicantId != null && a.applicantId != _uid) {
+      _notify(a.applicantId!, 'Payment for ${a.targetTitle} is now $next');
+    }
+    refresh();
+  }
 
   /// Uploads an image for the signed-in user; returns download URL.
   Future<String> uploadImage(String folder, Uint8List bytes, String filename,
@@ -210,7 +276,7 @@ class TalaashStore extends ChangeNotifier {
 
   void _clearContent() {
     posts.clear(); gigs.clear(); projects.clear(); members.clear();
-    applications.clear(); chats.clear(); chatThreads.clear(); reports.clear();
+    applications.clear(); chats.clear(); chatThreads.clear(); reports.clear(); reviews.clear();
     alerts.clear(); portfolio.clear(); portfolioDetails.clear(); portfolioImages.clear();
     _portfolioDocIds.clear(); gigApplications.clear(); savedProjects.clear();
     activeChatId = null;
@@ -299,6 +365,7 @@ class TalaashStore extends ChangeNotifier {
         );
       }));
       _applyRelations();
+      _applyRatings();
       notifyListeners();
     });
     _listen(WatchMyApplications(applicationRepository)(uid), (list) => _mergeApplications(list, mine: true));
@@ -334,6 +401,11 @@ class TalaashStore extends ChangeNotifier {
             t.id, t.otherName(uid), t.lastMessage,
             otherUid: t.participantIds.where((p) => p != uid).fold<String?>(null, (prev, e) => prev ?? e),
           )));
+      notifyListeners();
+    });
+    _listen(_reviewsRepo.watchReviews(), (list) {
+      reviews..clear()..addAll(list);
+      _applyRatings();
       notifyListeners();
     });
     _listen(_reports.watchReports(), (docs) {
@@ -383,6 +455,9 @@ class TalaashStore extends ChangeNotifier {
           targetTitle: a.targetTitle,
           applicantId: a.applicantId,
           ownerId: a.ownerId,
+          applicantName: a.applicantName,
+          paymentStatus: a.paymentStatus,
+          amount: a.amount,
         ))));
     applications..clear()..addAll({..._receivedApps, ..._myApps}.values);
     gigApplications..clear()..addEntries(_myApps.values
@@ -530,7 +605,7 @@ class TalaashStore extends ChangeNotifier {
 
   void apply(TProject p, String message) {
     if (applications.any((a) => a.projectId == p.id && a.memberId == 0)) return;
-    final local = TApplication(p.id, 0, message, targetType: 'project', targetTitle: p.title, applicantId: _uid, ownerId: p.ownerId);
+    final local = TApplication(p.id, 0, message, targetType: 'project', targetTitle: p.title, applicantId: _uid, ownerId: p.ownerId, applicantName: name, amount: p.budget);
     applications.add(local);
     final uid = _uid;
     if (uid != null && p.docId != null) {
@@ -538,6 +613,7 @@ class TalaashStore extends ChangeNotifier {
         targetType: 'project', targetId: p.docId!, targetTitle: p.title,
         applicantId: uid, applicantName: name, ownerId: p.ownerId ?? '',
         message: message,
+        amount: p.budget,
       )).then((id) { local.docId = id; }));
       _notify(uid, 'Application submitted for ${p.title}');
       if (p.ownerId != null && p.ownerId != uid) {
@@ -554,6 +630,7 @@ class TalaashStore extends ChangeNotifier {
         targetType: 'gig', targetId: gig.docId!, targetTitle: gig.title,
         applicantId: uid, applicantName: name, ownerId: gig.ownerId ?? '',
         message: proposal,
+        amount: gig.price,
       )));
       _notify(uid, 'Applied to gig: ${gig.title}');
       if (gig.ownerId != null && gig.ownerId != uid) {

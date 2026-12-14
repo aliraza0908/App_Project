@@ -13,6 +13,8 @@ class ApplicationModel extends Application {
     required super.ownerId,
     required super.message,
     super.status,
+    super.paymentStatus,
+    super.amount,
     super.createdAt,
   });
 
@@ -26,6 +28,8 @@ class ApplicationModel extends Application {
         ownerId: a.ownerId,
         message: a.message,
         status: a.status,
+        paymentStatus: a.paymentStatus,
+        amount: a.amount,
         createdAt: a.createdAt,
       );
 
@@ -38,6 +42,8 @@ class ApplicationModel extends Application {
         'ownerId': ownerId,
         'message': message,
         'status': status,
+        'paymentStatus': paymentStatus,
+        'amount': amount,
       };
 
   factory ApplicationModel.fromMap(String id, Map<String, dynamic> map) => ApplicationModel(
@@ -50,6 +56,8 @@ class ApplicationModel extends Application {
         ownerId: map['ownerId'] as String? ?? '',
         message: map['message'] as String? ?? '',
         status: map['status'] as String? ?? 'Pending',
+        paymentStatus: map['paymentStatus'] as String? ?? 'pending',
+        amount: (map['amount'] as num?)?.toInt() ?? 0,
         createdAt: (map['createdAt'] as Timestamp?)?.toDate(),
       );
 }

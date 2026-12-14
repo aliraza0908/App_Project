@@ -3,15 +3,86 @@ import '../../../core/router.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../../shared/widgets/states.dart';
+import '../domain/gig_filter.dart';
 
-class DiscoverGigsPage extends StatelessWidget {
+/// Discover gigs with search, category + budget filters and sorting.
+class DiscoverGigsPage extends StatefulWidget {
   const DiscoverGigsPage({super.key});
-  @override Widget build(BuildContext context) {
-    final s=TalaashScope.of(context);
-    final visible=s.gigs.where((g)=>s.category=='All'||g.category==s.category).toList();return TPage(title:'Find work that fits you.',subtitle:'Explore services and student-first opportunities.',tag:'STUDENT / GIGS',children:[categoryChips(context),space,
- sectionHeader('${visible.length} services available'),for(final g in visible)gigTile(context,g),
- if(visible.isEmpty)TCard(child:secondary('No services match this category. Try another filter.')),
- TButton('Create your own gig',icon:Icons.add,onTap:()=>Nav.go(context,'create_gig'))]);
-  }
+  @override
+  State<DiscoverGigsPage> createState() => _DiscoverGigsPageState();
 }
 
+class _DiscoverGigsPageState extends State<DiscoverGigsPage> {
+  String _query = '';
+  int? _maxPrice;
+  GigSort _sort = GigSort.newest;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = TalaashScope.of(context);
+    final visible = filterGigs(s.gigs,
+        query: _query, category: s.category, maxPrice: _maxPrice, sort: _sort);
+    return TPage(
+      title: 'Find work that fits you.',
+      subtitle: 'Explore services and student-first opportunities.',
+      tag: 'STUDENT / GIGS',
+      children: [
+        TCard(
+          child: TextField(
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: 'Search gigs by title, skill or seller',
+            ),
+            onChanged: (v) => setState(() => _query = v),
+          ),
+        ),
+        categoryChips(context),
+        const SizedBox(height: 12),
+        Wrap(spacing: 7, runSpacing: 6, children: [
+          for (final option in <(String, int?)>[
+            ('Any budget', null),
+            ('Under PKR 5,000', 5000),
+            ('Under PKR 20,000', 20000),
+            ('Under PKR 50,000', 50000),
+          ])
+            ChoiceChip(
+              label: Text(option.$1),
+              selected: _maxPrice == option.$2,
+              onSelected: (_) => setState(() => _maxPrice = option.$2),
+            ),
+        ]),
+        const SizedBox(height: 12),
+        Row(children: [
+          const Text('Sort:', style: TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(width: 10),
+          DropdownButton<GigSort>(
+            value: _sort,
+            items: const [
+              DropdownMenuItem(value: GigSort.newest, child: Text('Newest first')),
+              DropdownMenuItem(value: GigSort.priceLow, child: Text('Price: low to high')),
+              DropdownMenuItem(value: GigSort.priceHigh, child: Text('Price: high to low')),
+            ],
+            onChanged: (v) => setState(() => _sort = v ?? GigSort.newest),
+          ),
+        ]),
+        sectionHeader('${visible.length} services available'),
+        if (s.loading && s.gigs.isEmpty) const SkeletonList(),
+        for (final g in visible) gigTile(context, g),
+        if (!s.loading && visible.isEmpty)
+          EmptyState(
+            icon: Icons.search_off_rounded,
+            title: 'No gigs match',
+            message: 'Try another keyword, category or a wider budget.',
+            ctaLabel: 'Clear filters',
+            onCta: () => setState(() {
+              _query = '';
+              _maxPrice = null;
+              s.category = 'All';
+              s.refresh();
+            }),
+          ),
+        TButton('Create your own gig', icon: Icons.add, onTap: () => Nav.go(context, 'create_gig')),
+      ],
+    );
+  }
+}

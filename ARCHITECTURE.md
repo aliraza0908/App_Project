@@ -285,7 +285,7 @@ warna nayi collections permission-denied dengi.
 - Chaar core features full layered hain; secondary features shared
   store + `lib/data/` repositories use kartay hain (waqt ki wajah se
   pragmatic choice, structure waisa hi rakha hai ke baad mein layer ho sakein).
-- Video upload abhi nahi; images Firebase Storage par upload hoti hain.
+- Video upload abhi nahi; images Cloudinary unsigned upload se jati hain (Firebase Blaze nahi liya).
 - Escrow funding is manual via JazzCash/Easypaisa with admin
   verification (details below); card payments (Stripe) are a future,
   disabled option until a backend exists (secret key never in the app).
@@ -295,8 +295,9 @@ warna nayi collections permission-denied dengi.
 ## Improvements (Dec 2026)
 
 - **Media upload** — `lib/features/media/`: domain `MediaRepository`
-  interface, data `FirebaseMediaRepository` (Storage, progress stream,
-  5 MB + image-type limits, `storage.rules` owner-write). Profile,
+  interface, data `CloudinaryMediaRepository` (unsigned preset,
+  folder `talaash/{uid}/...`, progress stream, 5 MB + image-type
+  limits; config `lib/core/config/cloudinary_config.dart`). Profile,
   post, gig aur portfolio images; pick-time resize (1200px, q75).
 - **Push notifications** — `lib/features/notifications/`: FCM +
   flutter_local_notifications, token `users/{uid}.fcmToken(s)`,

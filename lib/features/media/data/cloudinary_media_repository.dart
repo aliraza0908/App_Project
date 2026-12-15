@@ -1,0 +1,181 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
+
+import '../../../core/config/cloudinary_config.dart';
+import '../domain/media_repository.dart';
+
+/// Cloudinary unsigned-upload implementation of [MediaRepository].
+///
+/// Replaces Firebase Storage (which needs the paid Blaze plan).
+/// Uploads POST multipart form data to
+/// `https://api.cloudinary.com/v1_1/{cloudName}/image/upload` with the
+/// unsigned [CloudinaryConfig.uploadPreset], into folder
+/// `talaash/{uid}/{folder}`; the returned `secure_url` is stored in
+/// Firestore exactly like the old download URL was.
+///
+/// Limits kept from the Firebase version: 5 MB maximum, image types
+/// only (jpg/png/webp/gif). Images are resized/compressed at pick
+/// time (image_picker maxWidth 1200, quality 75) before they reach
+/// this layer.
+///
+/// Privacy note: an unsigned preset means anyone who knows the URL
+/// can view the image. Public images (profile/post/gig/portfolio)
+/// are fine with that. Payment screenshots therefore get a long
+/// random public_id (128 bits) so the URL cannot be guessed or
+/// enumerated; the URL itself is only stored on the application
+/// document, which Firestore rules restrict to payer + admin.
+class CloudinaryMediaRepository implements MediaRepository {
+  CloudinaryMediaRepository({http.Client? client}) : _clientOverride = client;
+
+  final http.Client? _clientOverride;
+
+  static const maxBytes = 5 * 1024 * 1024;
+  static const _allowedExtensions = {'jpg', 'jpeg', 'png', 'webp', 'gif'};
+
+  @override
+  Future<String> uploadImage({
+    required String uid,
+    required String folder, // profile | posts | gigs | portfolio
+    required Uint8List bytes,
+    required String filename,
+    void Function(double progress)? onProgress,
+  }) {
+    return _upload(
+      folder: 'talaash/$uid/$folder',
+      publicId: _randomId(),
+      bytes: bytes,
+      filename: filename,
+      onProgress: onProgress,
+    );
+  }
+
+  @override
+  Future<String> uploadPaymentScreenshot({
+    required String applicationId,
+    required String uid,
+    required Uint8List bytes,
+    required String filename,
+    void Function(double progress)? onProgress,
+  }) {
+    // Random public_id is essential here: unsigned uploads are
+    // viewable by anyone holding the URL, so it must be unguessable.
+    return _upload(
+      folder: 'talaash/$uid/payments',
+      publicId: _randomId(),
+      bytes: bytes,
+      filename: filename,
+      onProgress: onProgress,
+    );
+  }
+
+  String _randomId() {
+    final random = Random.secure();
+    return List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+  }
+
+  MediaType _contentType(String filename) {
+    final ext = filename.toLowerCase().split('.').last;
+    return switch (ext) {
+      'png' => MediaType('image', 'png'),
+      'webp' => MediaType('image', 'webp'),
+      'gif' => MediaType('image', 'gif'),
+      _ => MediaType('image', 'jpeg'),
+    };
+  }
+
+  Future<String> _upload({
+    required String folder,
+    required String publicId,
+    required Uint8List bytes,
+    required String filename,
+    void Function(double progress)? onProgress,
+  }) async {
+    if (!CloudinaryConfig.isConfigured) {
+      throw const MediaException(
+        'Image upload is not set up yet. Please try again later.',
+      );
+    }
+    if (bytes.length > maxBytes) {
+      throw const MediaException(
+        'Image is larger than 5 MB. Choose a smaller image.',
+      );
+    }
+    final ext = filename.toLowerCase().split('.').last;
+    if (!_allowedExtensions.contains(ext)) {
+      throw const MediaException(
+        'Only JPG, PNG, WebP or GIF images can be uploaded.',
+      );
+    }
+
+    final uri = Uri.parse(
+      'https://api.cloudinary.com/v1_1/${CloudinaryConfig.cloudName}/image/upload',
+    );
+    final request = http.MultipartRequest('POST', uri)
+      ..fields['upload_preset'] = CloudinaryConfig.uploadPreset
+      ..fields['folder'] = folder
+      ..fields['public_id'] = publicId
+      ..files.add(
+        http.MultipartFile(
+          'file',
+          _progressStream(bytes, onProgress),
+          bytes.length,
+          filename: filename,
+          contentType: _contentType(filename),
+        ),
+      );
+
+    final client = _clientOverride ?? http.Client();
+    try {
+      final streamed = await client.send(request);
+      final response = await http.Response.fromStream(streamed);
+      if (response.statusCode != 200) {
+        throw const MediaException(
+          'Upload failed. Check your connection and try again.',
+        );
+      }
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final url = decoded['secure_url'] as String?;
+      if (url == null || url.isEmpty) {
+        throw const MediaException(
+          'Upload failed. Check your connection and try again.',
+        );
+      }
+      onProgress?.call(1);
+      return url;
+    } on MediaException {
+      rethrow;
+    } catch (_) {
+      throw const MediaException(
+        'Upload failed. Check your connection and try again.',
+      );
+    } finally {
+      if (_clientOverride == null) client.close();
+    }
+  }
+
+  /// Yields [bytes] in chunks, reporting upload progress 0.0–1.0
+  /// (capped at 0.99 until the server confirms, then 1.0 is sent).
+  Stream<List<int>> _progressStream(
+    Uint8List bytes,
+    void Function(double progress)? onProgress,
+  ) async* {
+    const chunkSize = 64 * 1024;
+    var sent = 0;
+    while (sent < bytes.length) {
+      final end = min(sent + chunkSize, bytes.length);
+      yield bytes.sublist(sent, end);
+      sent = end;
+      if (bytes.isNotEmpty) {
+        onProgress?.call(min(sent / bytes.length, 0.99));
+      }
+    }
+  }
+}

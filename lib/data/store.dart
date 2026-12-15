@@ -19,7 +19,7 @@ import '../features/messages/data/datasources/message_firestore_datasource.dart'
 import '../features/messages/data/repositories/message_repository_impl.dart';
 import '../features/messages/domain/repositories/message_repository.dart';
 import '../features/messages/domain/usecases/message_usecases.dart';
-import '../features/media/data/firebase_media_repository.dart';
+import '../features/media/data/cloudinary_media_repository.dart';
 import '../features/notifications/data/push_notification_service.dart';
 import '../features/media/domain/media_repository.dart';
 import '../features/payments/data/payment_gateways.dart';
@@ -68,7 +68,7 @@ class TalaashStore extends ChangeNotifier {
   final _saved = SavedRepository();
   final _users = UserRepository();
   final _reports = ReportRepository();
-  final MediaRepository mediaRepository = FirebaseMediaRepository();
+  final MediaRepository mediaRepository = CloudinaryMediaRepository();
   final _reviewsRepo = ReviewRepository();
   final PaymentGateway paymentGateway = defaultPaymentGateway();
   final List<Review> reviews = [];

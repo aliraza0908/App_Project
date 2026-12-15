@@ -89,7 +89,7 @@ Poori explanation, data-flow diagram aur presentation talking points:
   se hui. Pehli dafa apni machine par `flutter analyze`, `flutter test`
   aur device run lazmi karein — koi error aaye to wohi asal report hai.
 - Photo/video selection real hai lekin sirf **file name** save hota hai;
-  video upload abhi nahi; images Firebase Storage par upload hoti hain (storage.rules deploy karna hai).
+  video upload abhi nahi; images Cloudinary (unsigned preset) par upload hoti hain — cloud name + preset `lib/core/config/cloudinary_config.dart` mein fill karna hai.
 - Escrow funding is manual via JazzCash/Easypaisa (0333-6868936,
   account title: Muhammad Ali Raza): the payer submits the Transaction
   ID (TID) and an optional screenshot, the payment goes to

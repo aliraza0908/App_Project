@@ -1,18 +1,16 @@
 /// Cloudinary unsigned-upload configuration.
 ///
-/// To go live, replace the two 'PENDING' values below with the real
-/// cloud name and unsigned upload preset from the Cloudinary console
-/// (Settings → Upload → Upload presets). That is the only change
-/// needed — uploads start working immediately after.
+/// Live values from the Cloudinary console (free plan). Uploads use
+/// the unsigned preset below — no API secret is stored in the app.
 class CloudinaryConfig {
   const CloudinaryConfig._();
 
   /// Cloudinary cloud name (console dashboard, top-left).
-  static const String cloudName = 'PENDING';
+  static const String cloudName = 'iysyi8as';
 
-  /// Unsigned upload preset name. The preset must be set to
+  /// Unsigned upload preset name. The preset is set to
   /// "Unsigned" signing mode in the Cloudinary console.
-  static const String uploadPreset = 'PENDING';
+  static const String uploadPreset = 'talaash_unsigned';
 
   /// True once real values have been filled in above.
   static bool get isConfigured =>

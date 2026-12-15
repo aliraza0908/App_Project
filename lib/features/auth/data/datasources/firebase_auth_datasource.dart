@@ -28,12 +28,19 @@ class FirebaseAuthDatasource {
   Future<Map<String, dynamic>> signIn(String email, String password) async {
     final cred = await _auth.signInWithEmailAndPassword(email: email, password: password);
     final doc = await _db.collection('users').doc(cred.user!.uid).get();
-    return {'uid': cred.user!.uid, 'email': email, ...?doc.data()};
+    return {'uid': cred.user!.uid, 'email': email,
+      'emailVerified': cred.user!.emailVerified, ...?doc.data()};
   }
 
   Future<void> signUp({required String name, required String email, required String password, required String role}) async {
     final cred = await _auth.createUserWithEmailAndPassword(email: email, password: password);
     final user = cred.user!;
+    // Send the verification email FIRST, before any profile writes:
+    // if a later write fails, the user must still receive the link
+    // (previously a Firestore/display-name failure silently stopped
+    // the verification email from ever being sent).
+    await _auth.setLanguageCode('en');
+    await user.sendEmailVerification();
     await user.updateDisplayName(name);
     await _db.collection('users').doc(user.uid).set({
       'name': name,
@@ -41,17 +48,32 @@ class FirebaseAuthDatasource {
       'role': role == 'client' ? 'client' : 'student', // admin is assigned only via Firebase Console
       'createdAt': FieldValue.serverTimestamp(),
     });
-    await user.sendEmailVerification();
   }
 
-  Future<void> resendVerification() async => _auth.currentUser?.sendEmailVerification();
+  Future<void> resendVerification() async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      // Never report success when nothing was sent.
+      throw FirebaseAuthException(
+        code: 'no-current-user',
+        message: 'Please sign in again so we can resend the verification email.',
+      );
+    }
+    await user.reload();
+    if (_auth.currentUser?.emailVerified ?? false) return;
+    await _auth.setLanguageCode('en');
+    await _auth.currentUser!.sendEmailVerification();
+  }
 
   Future<bool> checkVerified() async {
     await _auth.currentUser?.reload();
     return _auth.currentUser?.emailVerified ?? false;
   }
 
-  Future<void> sendReset(String email) => _auth.sendPasswordResetEmail(email: email);
+  Future<void> sendReset(String email) async {
+    await _auth.setLanguageCode('en');
+    await _auth.sendPasswordResetEmail(email: email);
+  }
 
   /// Deletes the account (Play Store requirement): re-authenticates with
   /// the password, removes the profile document and its private

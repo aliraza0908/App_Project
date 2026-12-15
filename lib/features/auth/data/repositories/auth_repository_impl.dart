@@ -22,6 +22,7 @@ class AuthRepositoryImpl implements AuthRepository {
       name: map['name'] as String? ?? '',
       email: map['email'] as String? ?? email,
       role: map['role'] as String? ?? 'student',
+      emailVerified: map['emailVerified'] as bool? ?? false,
     );
   }
 
@@ -53,6 +54,8 @@ class AuthRepositoryImpl implements AuthRepository {
         case 'wrong-password':
         case 'invalid-credential':
           return 'Email or password is incorrect.';
+        case 'no-current-user':
+          return error.message ?? 'Please sign in again and try once more.';
         case 'too-many-requests':
           return 'Too many attempts. Please wait and try again.';
         case 'network-request-failed':

@@ -58,34 +58,11 @@ class TPage extends StatelessWidget {
             onPressed: () => Nav.go(context, 'notifications'),
             icon: const Icon(Icons.notifications_none_rounded),
           ),
-          Builder(builder:(menuContext)=>IconButton(tooltip:'Browse all 52 screens',onPressed:()=>Scaffold.of(menuContext).openDrawer(),icon:const Icon(Icons.grid_view_rounded))),
+          Builder(builder:(menuContext)=>IconButton(tooltip:'Account menu',onPressed:()=>Scaffold.of(menuContext).openDrawer(),icon:avatar(store.name.isEmpty?'Talaash':store.name,radius:17,photoUrl:store.photoUrl.isEmpty?null:store.photoUrl))),
           const SizedBox(width: 6),
         ],
       ),
-      drawer: Drawer(
-        child: SafeArea(
-          child: ListView(children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 25, 20, 15),
-              child: Text('TALAASH · SCREEN DIRECTORY',
-                style: TextStyle(color: Pal.purple, fontWeight: FontWeight.bold, letterSpacing: 1)),
-            ),
-            ListTile(leading:const Icon(Icons.swap_horiz_rounded),title:const Text('Switch role'),subtitle:Text(store.role.toUpperCase()),onTap:(){Navigator.pop(context);Nav.replace(context,'role_selection');}),
-            const Divider(),
-            for (final entry in Nav.entries)
-              ListTile(
-                dense: true,
-                leading: Icon(entry.icon, color: Pal.olive, size: 18),
-                title: Text(entry.title),
-                subtitle: Text(entry.role),
-                onTap: () {
-                  Navigator.pop(context);
-                  Nav.go(context, entry.path);
-                },
-              ),
-          ]),
-        ),
-      ),
+      drawer: _accountDrawer(context, store),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -142,6 +119,74 @@ class TPage extends StatelessWidget {
               ),
             )
           : null,
+    );
+  }
+
+
+  Widget _accountDrawer(BuildContext context, TalaashStore store) {
+    final roleLabel = store.role == 'client' ? 'Client' : store.role == 'admin' ? 'Admin' : 'Student';
+    final items = <(IconData, String, String)>[
+      if (store.role == 'client') (Icons.person_outline, 'My profile', 'client_profile')
+      else if (store.role == 'admin') (Icons.dashboard_outlined, 'Dashboard', 'admin_dashboard')
+      else (Icons.person_outline, 'My profile', 'my_profile'),
+      if (store.role == 'student') ...[
+        (Icons.work_outline, 'My gigs', 'my_gigs'),
+        (Icons.assignment_outlined, 'My applications', 'my_applications'),
+        (Icons.folder_outlined, 'Portfolio', 'portfolio'),
+        (Icons.bookmark_border, 'Saved items', 'saved_items'),
+      ],
+      if (store.role == 'client') ...[
+        (Icons.work_outline, 'My projects', 'my_projects'),
+        (Icons.assignment_outlined, 'Applications received', 'applications_received'),
+        (Icons.payments_outlined, 'Payments', 'payments_overview'),
+      ],
+      if (store.role == 'admin') ...[
+        (Icons.people_outline, 'Users', 'users_management'),
+        (Icons.flag_outlined, 'Reports', 'reports_center'),
+        (Icons.verified_outlined, 'Payment verification', 'payment_verification'),
+      ],
+      (Icons.notifications_none_rounded, 'Notifications', 'notifications'),
+      (Icons.settings_outlined, 'Settings', store.role == 'admin' ? 'platform_settings' : 'settings'),
+    ];
+    return Drawer(
+      child: SafeArea(
+        child: ListView(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+            child: Row(children: [
+              avatar(store.name.isEmpty ? 'Talaash' : store.name, radius: 26,
+                  photoUrl: store.photoUrl.isEmpty ? null : store.photoUrl),
+              const SizedBox(width: 13),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(store.name.isEmpty ? 'Talaash user' : store.name,
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                if (store.email.isNotEmpty)
+                  Text(store.email, style: TextStyle(fontSize: 13, color: context.mutedColor)),
+                const SizedBox(height: 4),
+                Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: context.lilacColor, borderRadius: BorderRadius.circular(10)), child: Text(roleLabel, style: const TextStyle(fontSize: 11, color: Pal.purple, fontWeight: FontWeight.w600))),
+              ])),
+            ]),
+          ),
+          const Divider(),
+          for (final item in items)
+            ListTile(
+              leading: Icon(item.$1, color: Pal.purple),
+              title: Text(item.$2),
+              onTap: () { Navigator.pop(context); Nav.go(context, item.$3); },
+            ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.logout_rounded, color: Colors.redAccent),
+            title: const Text('Sign out'),
+            onTap: () async {
+              Navigator.pop(context);
+              await TalaashScope.auth(context).signOut();
+              store.signedIn = false; store.refresh();
+              if (context.mounted) Nav.replace(context, 'welcome');
+            },
+          ),
+        ]),
+      ),
     );
   }
 

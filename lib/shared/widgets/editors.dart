@@ -139,6 +139,13 @@ class _AuthEditorState extends State<AuthEditor> {
           return;
         }
         if (user.name.isNotEmpty) s.name = user.name;
+        s.email = email.text.trim();
+        s.role = user.role;
+        if (!user.emailVerified) {
+          toast(context, 'Please verify your email to continue. We can resend the link.');
+          Nav.go(context, 'email_verification');
+          return;
+        }
         s.login(email.text.trim(), user.role);
         Nav.replace(
             context,
@@ -211,7 +218,7 @@ class _AuthEditorState extends State<AuthEditor> {
           : signup
           ? 'Choose your future with a student-first community.'
           : verify
-          ? 'We sent a verification link to ${s.email}. Tap the link, then come back here.'
+          ? 'We sent a verification link to ${s.email}. Open the email, tap the link, then come back here and tap the button below. If you do not see it within a few minutes, check spam/promotions or resend below.'
           : 'Enter your email and we will send you a reset link.',
       tag: 'TALAASH / ACCOUNT',
       nav: false,

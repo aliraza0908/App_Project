@@ -6,6 +6,7 @@ Category suggestion: Education (or Business) · Contains ads: No · In-app purch
 ## Done in code ✅
 - [x] No demo login / demo data / assessment wording in the app
 - [x] Email/password sign-up, sign-in, email verification, password reset
+- [x] Google + Apple sign-in buttons/flow (enable providers in Firebase Console; Apple also needs Apple Developer account $99/year)
 - [x] Session persistence + auth gate (signed-in users go straight home)
 - [x] Admin role is NOT self-selectable (student/client only; admin is set
       manually in Firebase Console → Firestore → `users/{uid}` → role)

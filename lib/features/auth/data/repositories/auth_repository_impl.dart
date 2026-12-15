@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../domain/entities/app_user.dart';
+import '../../domain/entities/social_sign_in_result.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../datasources/firebase_auth_datasource.dart';
 
@@ -29,6 +30,45 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<void> signUp({required String name, required String email, required String password, required String role}) =>
       _datasource.signUp(name: name, email: email, password: password, role: role);
+  @override
+  Future<SocialSignInResult> signInWithGoogle() async =>
+      _social(await _datasource.signInWithGoogle());
+
+  @override
+  Future<SocialSignInResult> signInWithApple() async =>
+      _social(await _datasource.signInWithApple());
+
+  @override
+  Future<AppUser> completeSocialSignUp(String role) async {
+    final map = await _datasource.completeSocialSignUp(role);
+    return AppUser(
+      uid: map['uid'] as String? ?? '',
+      name: map['name'] as String? ?? '',
+      email: map['email'] as String? ?? '',
+      role: map['role'] as String? ?? 'student',
+      emailVerified: map['emailVerified'] as bool? ?? false,
+    );
+  }
+
+  SocialSignInResult _social(Map<String, dynamic> map) {
+    final needsRole = map['needsRole'] as bool? ?? false;
+    return SocialSignInResult(
+      uid: map['uid'] as String? ?? '',
+      name: map['name'] as String? ?? '',
+      email: map['email'] as String? ?? '',
+      provider: map['provider'] as String? ?? '',
+      user: needsRole
+          ? null
+          : AppUser(
+              uid: map['uid'] as String? ?? '',
+              name: map['name'] as String? ?? '',
+              email: map['email'] as String? ?? '',
+              role: map['role'] as String? ?? 'student',
+              emailVerified: map['emailVerified'] as bool? ?? false,
+            ),
+    );
+  }
+
   @override
   Future<void> resendVerification() => _datasource.resendVerification();
   @override
@@ -60,9 +100,27 @@ class AuthRepositoryImpl implements AuthRepository {
           return 'Too many attempts. Please wait and try again.';
         case 'network-request-failed':
           return 'Check your internet connection.';
+        case 'operation-not-allowed':
+          return 'This sign-in option is not available yet. Please use email sign-in for now.';
+        case 'popup-closed-by-user':
+        case 'cancelled-popup-request':
+        case 'user-cancelled':
+          return 'Sign-in was cancelled.';
+        case 'account-exists-with-different-credential':
+          return 'An account already exists with this email using a different sign-in method. Please sign in with that method.';
+        case 'google-no-id-token':
+          return error.message ??
+              'Google sign-in is not fully configured yet. Please use email sign-in for now.';
         default:
           return error.message ?? 'Something went wrong. Please try again.';
       }
+    }
+    final text = error.toString().toLowerCase();
+    if (text.contains('canceled') || text.contains('cancelled')) {
+      return 'Sign-in was cancelled.';
+    }
+    if (text.contains('not available') || text.contains('notavailable')) {
+      return 'This sign-in option is not available on this device yet. Please use email sign-in for now.';
     }
     return 'Something went wrong. Please try again.';
   }

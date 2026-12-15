@@ -186,9 +186,105 @@ class _AuthEditorState extends State<AuthEditor> {
       default:
         final ok = await vm.sendReset(email.text.trim());
         if (!mounted) return;
-        toast(context, ok ? 'Password reset link sent to your email.' : (vm.error ?? 'Could not send reset link'));
+        toast(context, ok ? 'If an account exists for this email, a reset link has been sent. Check your inbox and spam folder.' : (vm.error ?? 'Could not send reset link'));
     }
   }
+
+
+  Future<void> socialSignIn(TalaashStore s, {required bool google}) async {
+    final vm = TalaashScope.auth(context);
+    final result = google ? await vm.signInWithGoogle() : await vm.signInWithApple();
+    if (!mounted) return;
+    if (result == null) {
+      toast(context, vm.error ?? 'Sign-in failed. Please try again.');
+      return;
+    }
+    var user = result.user;
+    var isNew = false;
+    if (result.needsRole) {
+      final role = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: Pal.bg,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text('How will you use Talaash?',
+              style: TextStyle(color: Pal.purple, fontWeight: FontWeight.w700)),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(
+              leading: const Icon(Icons.school_outlined, color: Pal.olive, size: 30),
+              title: const Text('Student', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: const Text('Showcase skills and find projects'),
+              onTap: () => Navigator.pop(dialogContext, 'student'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.business_center_outlined, color: Pal.olive, size: 30),
+              title: const Text('Client', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: const Text('Hire emerging talent for your ideas'),
+              onTap: () => Navigator.pop(dialogContext, 'client'),
+            ),
+          ]),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      if (role == null) {
+        await vm.signOut();
+        if (mounted) toast(context, 'Sign-in cancelled.');
+        return;
+      }
+      user = await vm.completeSocialSignUp(role);
+      isNew = true;
+      if (!mounted) return;
+      if (user == null) {
+        toast(context, vm.error ?? 'Could not finish sign-up. Please try again.');
+        return;
+      }
+    }
+    final signedInUser = user!;
+    if (signedInUser.name.isNotEmpty) s.name = signedInUser.name;
+    s.email = signedInUser.email;
+    s.role = signedInUser.role;
+    s.login(signedInUser.email, signedInUser.role);
+    Nav.replace(
+        context,
+        isNew
+            ? 'onboarding'
+            : signedInUser.role == 'client'
+                ? 'client_home'
+                : signedInUser.role == 'admin'
+                    ? 'admin_dashboard'
+                    : 'student_home');
+  }
+
+  Widget socialButton({
+    required String label,
+    required Widget mark,
+    required VoidCallback onTap,
+  }) =>
+      SizedBox(
+        width: double.infinity,
+        height: 52,
+        child: OutlinedButton(
+          onPressed: onTap,
+          style: OutlinedButton.styleFrom(
+            backgroundColor: context.surfaceColor,
+            foregroundColor: Pal.purple,
+            side: BorderSide(color: context.lineColor),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+          ),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            mark,
+            const SizedBox(width: 12),
+            Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+          ]),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -219,7 +315,7 @@ class _AuthEditorState extends State<AuthEditor> {
           ? 'Choose your future with a student-first community.'
           : verify
           ? 'We sent a verification link to ${s.email}. Open the email, tap the link, then come back here and tap the button below. If you do not see it within a few minutes, check spam/promotions or resend below.'
-          : 'Enter your email and we will send you a reset link.',
+          : 'Enter the email you signed up with and we will send you a reset link. Please also check your spam folder.',
       tag: 'TALAASH / ACCOUNT',
       nav: false,
       children: [
@@ -288,6 +384,43 @@ class _AuthEditorState extends State<AuthEditor> {
             ]),
           ),
         ),
+        if (signin || signup) ...[
+          const SizedBox(height: 18),
+          Row(children: [
+            Expanded(child: Divider(color: context.lineColor)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text('or continue with',
+                  style: TextStyle(color: context.mutedColor, fontSize: 13)),
+            ),
+            Expanded(child: Divider(color: context.lineColor)),
+          ]),
+          const SizedBox(height: 16),
+          ListenableBuilder(
+            listenable: TalaashScope.auth(context),
+            builder: (context, _) {
+              final busy = TalaashScope.auth(context).loading;
+              return Column(children: [
+                socialButton(
+                  label: 'Continue with Google',
+                  mark: const Text('G',
+                      style: TextStyle(
+                          color: Color(0xFF4285F4),
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800)),
+                  onTap: busy ? () {} : () => socialSignIn(s, google: true),
+                ),
+                const SizedBox(height: 12),
+                socialButton(
+                  label: 'Continue with Apple',
+                  mark: Icon(Icons.apple, color: context.inkColor, size: 24),
+                  onTap: busy ? () {} : () => socialSignIn(s, google: false),
+                ),
+              ]);
+            },
+          ),
+          const SizedBox(height: 8),
+        ],
         if (signin) ...[
           TextButton(
               onPressed: () => Nav.go(context, 'forgot_password'),

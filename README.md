@@ -7,7 +7,7 @@ Koi demo/seed content nahi: naya account khali lists aur empty states
 se start hota hai, data Firestore se aata hai.
 
 - **52 screens**, teen journeys: Student, Client, Admin.
-- **Firebase Auth** (email/password + verification + password reset)
+- **Firebase Auth** (email/password + verification + password reset, Google sign-in, Apple sign-in code — Apple needs an Apple Developer account and the Apple provider enabled in Firebase Console before it can complete; Google needs the Google provider enabled in Firebase Console). First-time social users choose Student/Client before their profile is created; admin is never self-selected.
   aur **Cloud Firestore** (real-time streams).
 - Architecture: **MVVM + Clean Architecture**, feature-first.
   Detail: [ARCHITECTURE.md](ARCHITECTURE.md).

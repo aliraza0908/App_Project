@@ -1,21 +1,26 @@
 import 'package:flutter/foundation.dart';
 import '../data/repositories/auth_repository_impl.dart';
 import '../domain/entities/app_user.dart';
+import '../domain/entities/social_sign_in_result.dart';
 import '../domain/usecases/account_actions.dart';
 import '../domain/usecases/sign_in.dart';
 import '../domain/usecases/sign_up.dart';
+import '../domain/usecases/social_sign_in.dart';
 
 /// ViewModel (MVVM): holds auth screen state (loading / error) and runs
 /// use cases. Views only render state and forward taps — no Firebase here.
 class AuthViewModel extends ChangeNotifier {
-  AuthViewModel({required SignIn signIn, required SignUp signUp, required SendPasswordReset sendReset, required CheckEmailVerified checkVerified, required SignOut signOut, required ResendVerification resendVerification, required DeleteAccount deleteAccount})
+  AuthViewModel({required SignIn signIn, required SignUp signUp, required SendPasswordReset sendReset, required CheckEmailVerified checkVerified, required SignOut signOut, required ResendVerification resendVerification, required DeleteAccount deleteAccount, required SignInWithGoogle signInWithGoogle, required SignInWithApple signInWithApple, required CompleteSocialSignUp completeSocialSignUp})
       : _signIn = signIn,
         _signUp = signUp,
         _sendReset = sendReset,
         _checkVerified = checkVerified,
         _signOut = signOut,
         _resendVerification = resendVerification,
-        _deleteAccount = deleteAccount;
+        _deleteAccount = deleteAccount,
+        _signInWithGoogle = signInWithGoogle,
+        _signInWithApple = signInWithApple,
+        _completeSocialSignUp = completeSocialSignUp;
   final SignIn _signIn;
   final SignUp _signUp;
   final SendPasswordReset _sendReset;
@@ -23,6 +28,9 @@ class AuthViewModel extends ChangeNotifier {
   final SignOut _signOut;
   final ResendVerification _resendVerification;
   final DeleteAccount _deleteAccount;
+  final SignInWithGoogle _signInWithGoogle;
+  final SignInWithApple _signInWithApple;
+  final CompleteSocialSignUp _completeSocialSignUp;
 
   bool loading = false;
   String? error;
@@ -32,6 +40,37 @@ class AuthViewModel extends ChangeNotifier {
     _setLoading(true);
     try {
       return await _signIn(email, password);
+    } catch (e) {
+      error = AuthRepositoryImpl.message(e);
+      return null;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  Future<SocialSignInResult?> signInWithGoogle() => _social(_signInWithGoogle);
+
+  Future<SocialSignInResult?> signInWithApple() => _social(_signInWithApple);
+
+  Future<SocialSignInResult?> _social(
+      Future<SocialSignInResult> Function() action) async {
+    if (loading) return null;
+    _setLoading(true);
+    try {
+      return await action();
+    } catch (e) {
+      error = AuthRepositoryImpl.message(e);
+      return null;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  Future<AppUser?> completeSocialSignUp(String role) async {
+    if (loading) return null;
+    _setLoading(true);
+    try {
+      return await _completeSocialSignUp(role);
     } catch (e) {
       error = AuthRepositoryImpl.message(e);
       return null;

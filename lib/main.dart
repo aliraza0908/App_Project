@@ -7,6 +7,7 @@ import 'features/applications/presentation/applications_view_model.dart';
 import 'features/auth/domain/usecases/account_actions.dart';
 import 'features/auth/domain/usecases/sign_in.dart';
 import 'features/auth/domain/usecases/sign_up.dart';
+import 'features/auth/domain/usecases/social_sign_in.dart';
 import 'features/auth/presentation/auth_view_model.dart';
 import 'features/gigs/presentation/gigs_view_model.dart';
 import 'features/messages/presentation/messages_view_model.dart';
@@ -53,6 +54,9 @@ class _TalaashAppState extends State<TalaashApp> {
     signOut: SignOut(store.authRepository),
     resendVerification: ResendVerification(store.authRepository),
     deleteAccount: DeleteAccount(store.authRepository),
+    signInWithGoogle: SignInWithGoogle(store.authRepository),
+    signInWithApple: SignInWithApple(store.authRepository),
+    completeSocialSignUp: CompleteSocialSignUp(store.authRepository),
   );
   late final GigsViewModel gigsViewModel = GigsViewModel(store.gigRepository);
   late final ApplicationsViewModel applicationsViewModel =

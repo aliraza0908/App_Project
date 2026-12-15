@@ -324,3 +324,55 @@ Widget ratingStars(double average, {double size = 18}) => Row(
           ),
       ],
     );
+
+/// "The people behind Talaash" — same team photos and copy as
+/// talaash.microx.tech. Responsive: 3 columns on wide screens,
+/// horizontal cards on phones.
+class TeamSection extends StatelessWidget {
+  const TeamSection({super.key});
+  static const _team = [
+    ('assets/team/ch-aliraza.png', 'Ali Raza', 'CEO'),
+    ('assets/team/maheen-noor.png', 'Maheen Noor', 'Co-Founder'),
+    ('assets/team/amta-hafeez.png', 'Amta Hafeez', 'Co-Founder'),
+  ];
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      smallLabel('THE PEOPLE BEHIND TALAASH'),
+      tTitle('Small team. Big belief.', size: 24),
+      const SizedBox(height: 16),
+      LayoutBuilder(builder: (context, constraints) {
+        final wide = constraints.maxWidth > 560;
+        final cardWidth = wide ? (constraints.maxWidth - 24) / 3 : 150.0;
+        final cards = [
+          for (final member in _team)
+            SizedBox(
+              width: cardWidth,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: AspectRatio(
+                    aspectRatio: 3 / 4,
+                    child: Image.asset(member.$1, fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Container(color: Pal.lilac)),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(member.$2, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                secondary(member.$3),
+              ]),
+            ),
+        ];
+        if (wide) {
+          return Row(crossAxisAlignment: CrossAxisAlignment.start,
+              children: [cards[0], const SizedBox(width: 12), cards[1], const SizedBox(width: 12), cards[2]]);
+        }
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start,
+              children: [cards[0], const SizedBox(width: 12), cards[1], const SizedBox(width: 12), cards[2]]),
+        );
+      }),
+    ]);
+  }
+}

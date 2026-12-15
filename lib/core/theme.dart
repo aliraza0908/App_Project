@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
 
-/// Brand palette + light/dark themes. Screens use [Pal] brand colours
+/// Brand palette matched to talaash.microx.tech (cream #F6F3EE,
+/// plum #3D2F45, olive #6F8F5A) + light/dark themes. Screens use [Pal] brand colours
 /// for accents; surfaces/text come from the active [ThemeData] so dark
 /// mode works everywhere without per-screen changes.
 class Pal {
-  static const bg = Color(0xFFF7F5EF),
-      ink = Color(0xFF26302B),
+  static const bg = Color(0xFFF6F3EE),
+      ink = Color(0xFF29282D),
       muted = Color(0xFF777E79),
-      purple = Color(0xFF513A58),
+      purple = Color(0xFF3D2F45),
       lilac = Color(0xFFE9E3F1),
-      olive = Color(0xFF82996A),
+      olive = Color(0xFF6F8F5A),
       gold = Color(0xFF856B50),
-      line = Color(0xFFE7E4DB),
+      line = Color(0xFFE3DED6),
       card = Color(0xFFFFFFFF);
   // Dark surfaces
   static const darkBg = Color(0xFF17131C),

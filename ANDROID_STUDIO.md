@@ -6,9 +6,9 @@ not the `android/` subfolder alone.
 
 ## Requirements
 
-- **Flutter SDK 3.50 or newer** (Dart 3.11+). Check with `flutter --version`.
-  If your Flutter is older, run `flutter upgrade` first — the project uses
-  current Firebase packages and will not resolve on an old SDK.
+- **Flutter SDK 3.47 or newer** (Dart 3.13+). Check with `flutter --version`.
+  Flutter 3.47.2 / Dart 3.13.2 works as-is — no upgrade needed.
+  If your Flutter is older than 3.47, run `flutter upgrade` first.
 - **Android Studio** (latest stable) with the **Flutter** and **Dart** plugins:
   Settings → Plugins → search "Flutter" → Install (Dart comes with it).
 - **Android SDK Platform 37** and Build-Tools: Android Studio will offer to

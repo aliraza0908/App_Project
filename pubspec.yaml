@@ -20,6 +20,12 @@ dependencies:
   google_sign_in: ^7.2.0
   sign_in_with_apple: ^8.2.0
   crypto: ^3.0.8
+# Pin xml to the last release supporting Dart 3.13 (Flutter 3.47.2),
+# so the project runs without a Flutter upgrade.
+dependency_overrides:
+  xml: 7.1.0
+  petitparser: 7.1.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

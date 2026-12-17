@@ -1,21 +1,41 @@
-# Talaash · Student Talent Marketplace (Flutter + Firebase)
+# Talaash · Student Talent Marketplace
 
-Talaash students ko clients se connect karta hai: students gigs aur
-portfolio showcase kartay hain, clients projects post kartay hain,
-applications, chat aur notifications — sab **real data** par.
-Koi demo/seed content nahi: naya account khali lists aur empty states
-se start hota hai, data Firestore se aata hai.
+Talaash connects students with clients: students showcase gigs and
+portfolios, clients post projects, and applications, chat, and
+notifications all run on **real data** — there is no demo or seed
+content. A new account starts with empty lists and empty states, and
+everything is read from Cloud Firestore in real time.
 
-- **52 screens**, teen journeys: Student, Client, Admin.
-- **Firebase Auth** (email/password + verification + password reset, Google sign-in, Apple sign-in code — Apple needs an Apple Developer account and the Apple provider enabled in Firebase Console before it can complete; Google needs the Google provider enabled in Firebase Console). First-time social users choose Student/Client before their profile is created; admin is never self-selected.
-  aur **Cloud Firestore** (real-time streams).
-- Architecture: **MVVM + Clean Architecture**, feature-first.
-  Detail: [ARCHITECTURE.md](ARCHITECTURE.md).
+**Live web demo:** https://talaash-app-amber.vercel.app
+
+## Highlights
+
+- **52 screens** across three journeys: Student, Client, and Admin
+  (full list in [SCREEN_INVENTORY.md](SCREEN_INVENTORY.md)).
+- **Authentication:** email/password with email verification and
+  password reset, plus Google sign-in. Apple sign-in is implemented in
+  code and needs an Apple Developer account and the Apple provider
+  enabled in Firebase Console before it can complete. First-time
+  social users choose Student or Client before their profile is
+  created; **admin is never self-selected** and is assigned only in
+  Firebase Console (`users/{uid}.role = 'admin'`).
+- **Media uploads:** images upload to Cloudinary (unsigned preset,
+  configured in `lib/core/config/cloudinary_config.dart`).
+- **Manual escrow:** funding is handled via JazzCash/Easypaisa. The
+  payer submits the Transaction ID (TID) and an optional screenshot,
+  the payment enters `pending_verification`, and an admin verifies it
+  to `funded` or rejects it back to `pending` with a note. Card
+  payments (Stripe) are a future, disabled option until a backend
+  exists.
+- **Talent matching** is rule-based and explainable, not an AI model.
+- **Architecture:** MVVM + Clean Architecture, feature-first. Details
+  and presentation talking points are in
+  [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Setup
 
-Requirements: Flutter SDK (Dart `>=3.11.0 <4.0.0`, dekho `pubspec.yaml`)
-aur Android Studio / emulator ya physical device.
+Requirements: Flutter SDK (Dart `>=3.11.0 <4.0.0`, see
+`pubspec.yaml`) and Android Studio / an emulator or physical device.
 
 ```powershell
 flutter pub get
@@ -24,32 +44,34 @@ flutter test
 flutter run
 ```
 
-Firebase config pehle se repo mein hai:
+Firebase config is already in the repo:
 
 - `lib/firebase_options.dart` — client config (project `talaash-79c42`)
 - `android/app/google-services.json`
-- `firebase.json` — Firestore rules file ki taraf point karta hai
+- `firebase.json` — points at the Firestore rules file
 
-### Firestore rules deploy karna (zaroori)
+### Deploying Firestore rules
 
-`firestore.rules` repo root mein hai. Jab bhi rules badlein, deploy karein,
-warna nayi collections `permission-denied` dengi:
+`firestore.rules` lives in the repo root. Whenever the rules change,
+deploy them, otherwise new collections will return
+`permission-denied`:
 
 ```powershell
 firebase deploy --only firestore:rules
 ```
 
-ya Firebase Console → Firestore Database → Rules mein file ka content
-paste karke Publish karein.
+or paste the file's contents into Firebase Console → Firestore
+Database → Rules and publish.
 
-### Pehla run
+### First run
 
-1. App kholein → role choose karein (Student/Client) → Sign up.
-2. Verification email aayegi; link click karke wapas aayein, "I have
-   verified my email" dabayein.
-3. Feed/gigs/projects khali nazar aayenge — ye sahi hai. Pehla post,
-   gig (My Gigs → Create new gig) ya project bana kar dekhein; doosra
-   account bana kar wohi data doosri taraf nazar aayega.
+1. Open the app → choose a role (Student/Client) → sign up.
+2. A verification email arrives; click the link, come back, and tap
+   "I have verified my email".
+3. The feed, gigs, and projects will be empty — that is correct.
+   Create the first post, gig (My Gigs → Create new gig), or project,
+   then sign in with a second account to see the same data from the
+   other side.
 
 ## Architecture (short)
 
@@ -68,37 +90,27 @@ lib/
   shared/              # reusable widgets + presentation models
 ```
 
-Poori explanation, data-flow diagram aur presentation talking points:
+The full explanation and data-flow diagram are in
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Data aur security
+## Data and security
 
 - Collections: `users`, `gigs`, `projects`, `posts`, `applications`,
-  `chats` (+ `messages`), `reports`, aur per-user subcollections
-  (`gigs`, `notifications`, `portfolio`, `saved`, `relations`).
-  Schema table ARCHITECTURE.md Section 5 mein hai.
-- `firestore.rules`: signed-in read for public listings, owner-only
-  writes, participant-only chats, server-side gig/project/post validation.
-- Sirf UI preferences (theme/settings toggles) device par
-  `shared_preferences` mein rehti hain — content kabhi local seed nahi hota.
+  `chats` (+ `messages`), `reports`, and per-user subcollections
+  (`gigs`, `notifications`, `portfolio`, `saved`, `relations`). The
+  schema table is in ARCHITECTURE.md, Section 5.
+- `firestore.rules`: signed-in reads for public listings, owner-only
+  writes, participant-only chats, and server-side validation for
+  gigs, projects, and posts.
+- Only UI preferences (theme/settings toggles) live on-device in
+  `shared_preferences` — content is never seeded locally.
 
-## Honest status / limitations
+## Status and limitations
 
-- Ye build jis environment mein tayyar hua wahan **Flutter SDK available
-  nahi tha**; verification code review + import-resolution/brace checks
-  se hui. Pehli dafa apni machine par `flutter analyze`, `flutter test`
-  aur device run lazmi karein — koi error aaye to wohi asal report hai.
-- Photo/video selection real hai lekin sirf **file name** save hota hai;
-  video upload abhi nahi; images Cloudinary (unsigned preset) par upload hoti hain — cloud name + preset `lib/core/config/cloudinary_config.dart` mein fill karna hai.
-- Escrow funding is manual via JazzCash/Easypaisa (0333-6868936,
-  account title: Muhammad Ali Raza): the payer submits the Transaction
-  ID (TID) and an optional screenshot, the payment goes to
-  `pending_verification`, and an admin verifies it to `funded` (or
-  rejects it back to `pending` with a note). Card payments (Stripe)
-  are a future, disabled option until a backend exists. Admin role is
-  assigned manually in Firebase Console (`users/{uid}.role = 'admin'`).
-- Talent matching **rule-based aur explainable** hai, AI model nahi.
-- Admin role abhi sign-up par choose ho sakta hai; public launch se pehle
-  admin assignment sirf Firebase Console se hona chahiye.
-- Play Store release ke liye Google Play developer account aur release
-  keystore chahiye (repo mein nahi hai, hona bhi nahi chahiye).
+- The web build is live (link above) and the app has been verified
+  end to end on web: sign-up, email verification, password reset,
+  Google sign-in, and Cloudinary image upload.
+- Apple sign-in needs a paid Apple Developer account before it can
+  complete; the button and code path are already in place.
+- A Play Store release needs a Google Play developer account and a
+  release keystore, which intentionally does not live in this repo.

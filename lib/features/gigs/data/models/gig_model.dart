@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../domain/entities/gig.dart';
+import '../../../product/domain/product_logic.dart' show packagesFromStored;
 
 /// Data model (DTO): knows the Firestore document shape and converts
 /// to/from the [Gig] domain entity. Entities stay Firebase-free.
@@ -18,6 +19,10 @@ class GigModel extends Gig {
     super.ownerName,
     super.createdAt,
     super.updatedAt,
+    super.packages,
+    super.views,
+    super.applicationsCount,
+    super.savesCount,
   });
 
   factory GigModel.fromEntity(Gig gig) => GigModel(
@@ -34,6 +39,10 @@ class GigModel extends Gig {
         ownerName: gig.ownerName,
         createdAt: gig.createdAt,
         updatedAt: gig.updatedAt,
+        packages: gig.packages,
+        views: gig.views,
+        applicationsCount: gig.applicationsCount,
+        savesCount: gig.savesCount,
       );
 
   /// Fields written to users/{uid}/gigs. Timestamps are added by the
@@ -49,6 +58,7 @@ class GigModel extends Gig {
         'contactEmail': contactEmail,
         'isActive': isActive,
         'imageUrl': imageUrl,
+        'packages': effectivePackages.map((p) => p.toMap()).toList(),
       };
 
   /// Fields written to the public top-level gigs listing.
@@ -62,6 +72,7 @@ class GigModel extends Gig {
         'imageUrl': imageUrl,
         'ownerId': ownerId,
         'ownerName': ownerName,
+        'packages': effectivePackages.map((p) => p.toMap()).toList(),
       };
 
   factory GigModel.fromMap(String id, Map<String, dynamic> map) {
@@ -81,6 +92,12 @@ class GigModel extends Gig {
       // Null while a new server timestamp is still pending.
       createdAt: (map['createdAt'] as Timestamp?)?.toDate(),
       updatedAt: (map['updatedAt'] as Timestamp?)?.toDate(),
+      packages: packagesFromStored(map['packages'],
+          (map['price'] as num?)?.toInt() ?? 0,
+          (map['deliveryDays'] as num?)?.toInt() ?? 1),
+      views: (map['views'] as num?)?.toInt() ?? 0,
+      applicationsCount: (map['applicationsCount'] as num?)?.toInt() ?? 0,
+      savesCount: (map['savesCount'] as num?)?.toInt() ?? 0,
     );
   }
 }

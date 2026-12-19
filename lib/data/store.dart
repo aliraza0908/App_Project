@@ -28,6 +28,8 @@ import '../features/payments/domain/payment_gateway.dart';
 import '../features/reviews/data/review_repository.dart';
 import '../features/reviews/domain/review.dart';
 import 'notification_repository.dart';
+import 'product_repository.dart';
+import '../features/product/domain/product_logic.dart';
 import 'portfolio_repository.dart';
 import 'post_repository.dart';
 import 'project_repository.dart';
@@ -68,6 +70,7 @@ class TalaashStore extends ChangeNotifier {
   final _saved = SavedRepository();
   final _users = UserRepository();
   final _reports = ReportRepository();
+  final _product = ProductRepository();
   final MediaRepository mediaRepository = CloudinaryMediaRepository();
   final _reviewsRepo = ReviewRepository();
   final PaymentGateway paymentGateway = defaultPaymentGateway();
@@ -114,6 +117,7 @@ class TalaashStore extends ChangeNotifier {
   /// Populated only for admin accounts (see [_watchAdminPayments]).
   final List<TApplication> pendingVerificationPayments = [];
   bool _adminPaymentsWatching = false;
+  bool _adminProductWatching = false;
 
   /// Payer submits a manual JazzCash/Easypaisa payment: uploads the
   /// optional screenshot, writes the TID/proof fields and moves the
@@ -300,12 +304,40 @@ class TalaashStore extends ChangeNotifier {
   bool myVerified = false;
   String myVerificationStatus = 'none';
   bool premiumWaitlist = false;
+  // Product-level state (real Firestore data).
+  final List<TEndorsement> endorsements = [];
+  final List<TEndorsement> pendingEndorsements = [];
+  final List<TPremiumSubscription> premiumSubscriptions = [];
+  final List<TPremiumSubscription> pendingPremium = [];
+  final List<TMilestone> milestones = [];
+  String? milestonesApplicationId;
+  Set<String> followingIds = {};
+  int myFollowers = 0;
+  int myFollowing = 0;
+  int myProfileViews = 0;
+  int myEndorsements = 0;
+  DateTime? premiumUntil;
+  bool get isPremium =>
+      premiumUntil != null && premiumUntil!.isAfter(DateTime.now());
+  int get myCompletedOrders => completedOrdersFor(
+      applications.map((a) => (applicantId: a.applicantId, status: a.status)),
+      _uid ?? '');
+  SellerLevel get mySellerLevel => sellerLevel(
+      completedOrders: myCompletedOrders,
+      ratingAverage: myRatingAverage,
+      ratingCount: myRatingCount);
+  List<TEndorsement> get myApprovedEndorsements => endorsements
+      .where((e) => e.studentId == _uid && e.status == 'approved')
+      .toList();
+  final Set<String> _viewedProfilesToday = {};
+  final Set<String> _viewedGigsSession = {};
   bool moderationEnabled = true;
   bool hiringEnabled = true;
   String search = '';
   String category = 'All';
   int? activePostId, activeGigId, activeProjectId, activeMemberId;
   bool applyProjectMode = false;
+  String selectedGigPackage = 'Standard';
   int maxRate = 40000, minSemester = 1;
   final Map<int, String> gigApplications = {};
   final Set<int> savedProjects = {};
@@ -409,6 +441,13 @@ class TalaashStore extends ChangeNotifier {
     alerts.clear(); portfolio.clear(); portfolioDetails.clear(); portfolioImages.clear();
     _portfolioDocIds.clear(); gigApplications.clear(); savedProjects.clear();
     activeChatId = null;
+    endorsements.clear(); pendingEndorsements.clear();
+    premiumSubscriptions.clear(); pendingPremium.clear();
+    milestones.clear(); milestonesApplicationId = null;
+    followingIds = {}; myFollowers = 0; myFollowing = 0;
+    myProfileViews = 0; myEndorsements = 0; premiumUntil = null;
+    _viewedProfilesToday.clear(); _viewedGigsSession.clear();
+    _adminProductWatching = false;
   }
 
   void _cancelSubs() {
@@ -446,6 +485,9 @@ class TalaashStore extends ChangeNotifier {
             mediaUrl: d['mediaUrl'] as String?,
             docId: d['_id'] as String,
             ownerId: d['authorId'] as String?,
+            reposts: (d['reposts'] as num?)?.toInt() ?? 0,
+            repostOf: d['repostOf'] as String?,
+            originalAuthor: d['originalAuthor'] as String?,
           )));
       _applySaved();
       notifyListeners();
@@ -457,6 +499,11 @@ class TalaashStore extends ChangeNotifier {
             g.ownerName.isEmpty ? 'Talaash user' : g.ownerName,
             saved: savedIds.contains(g.id), docId: g.id, ownerId: g.ownerId,
             imageUrl: g.imageUrl.isEmpty ? null : g.imageUrl,
+            deliveryDays: g.deliveryDays,
+            packages: g.effectivePackages,
+            views: g.views,
+            applicationsCount: g.applicationsCount,
+            savesCount: g.savesCount,
           )));
       _applySaved();
       loading = false;
@@ -494,10 +541,16 @@ class TalaashStore extends ChangeNotifier {
           photoUrl: d['photoUrl'] as String?,
           verified: d['verified'] == true,
           verificationStatus: d['verificationStatus'] as String? ?? 'none',
+          followers: (d['followers'] as num?)?.toInt() ?? 0,
+          following: (d['following'] as num?)?.toInt() ?? 0,
+          profileViews: (d['profileViews'] as num?)?.toInt() ?? 0,
+          endorsements: (d['endorsements'] as num?)?.toInt() ?? 0,
+          premium: _premiumFromDoc(d),
         );
       }));
       _applyRelations();
       _applyRatings();
+      _applySellerLevels();
       notifyListeners();
     });
     _listen(WatchMyApplications(applicationRepository)(uid), (list) => _mergeApplications(list, mine: true));
@@ -538,6 +591,21 @@ class TalaashStore extends ChangeNotifier {
     _listen(_reviewsRepo.watchReviews(), (list) {
       reviews..clear()..addAll(list);
       _applyRatings();
+      notifyListeners();
+    });
+    _listen(_product.watchEndorsementsFor(uid), (docs) {
+      endorsements..clear()..addAll(docs.map(_toEndorsement));
+      notifyListeners();
+    });
+    _listen(_product.watchFollowing(uid), (ids) {
+      followingIds = ids;
+      for (final m in members) {
+        m.followingByMe = m.uid != null && ids.contains(m.uid);
+      }
+      notifyListeners();
+    });
+    _listen(_product.watchMyPremium(uid), (docs) {
+      premiumSubscriptions..clear()..addAll(docs.map(_toPremium));
       notifyListeners();
     });
     _listen(_reports.watchReports(), (docs) {
@@ -595,6 +663,8 @@ class TalaashStore extends ChangeNotifier {
         verifiedBy: a.verifiedBy,
         verifiedAt: a.verifiedAt,
         rejectionNote: a.rejectionNote,
+        packageName: a.packageName,
+        packagePrice: a.packagePrice,
       );
 
   final Map<String, TApplication> _myApps = {};
@@ -606,6 +676,7 @@ class TalaashStore extends ChangeNotifier {
     gigApplications..clear()..addEntries(_myApps.values
         .where((a) => a.targetType == 'gig')
         .map((a) => MapEntry(a.projectId, a.message)));
+    _applySellerLevels();
     notifyListeners();
   }
 
@@ -624,7 +695,12 @@ class TalaashStore extends ChangeNotifier {
       myVerified = profile['verified'] == true;
       myVerificationStatus = profile['verificationStatus'] as String? ?? 'none';
       premiumWaitlist = profile['premiumWaitlist'] == true;
-      if (role == 'admin') _watchAdminPayments();
+      myFollowers = (profile['followers'] as num?)?.toInt() ?? 0;
+      myFollowing = (profile['following'] as num?)?.toInt() ?? 0;
+      myProfileViews = (profile['profileViews'] as num?)?.toInt() ?? 0;
+      myEndorsements = (profile['endorsements'] as num?)?.toInt() ?? 0;
+      premiumUntil = _timestampToDate(profile['premiumUntil']);
+      if (role == 'admin') { _watchAdminPayments(); _watchAdminProduct(); }
       notifyListeners();
     } catch (_) {}
   }
@@ -733,7 +809,11 @@ class TalaashStore extends ChangeNotifier {
   }
   void toggleGigSave(TGig g) {
     g.saved = !g.saved;
-    if (g.docId != null && _uid != null) _write(_saved.setSaved(_uid!, 'gig', g.docId!, g.saved));
+    g.savesCount += g.saved ? 1 : -1;
+    if (g.docId != null && _uid != null) {
+      _write(_saved.setSaved(_uid!, 'gig', g.docId!, g.saved));
+      if (g.ownerId != _uid) _write(_product.recordGigSave(g.docId!, g.saved));
+    }
     refresh();
   }
 
@@ -744,6 +824,7 @@ class TalaashStore extends ChangeNotifier {
     if (uid != null) {
       _write(_projects.createProject(ownerId: uid, ownerName: name, title: title, category: category, budget: budget, description: description)
           .then((id) { local.docId = id; }));
+      alertMatchingMembers(title: title, description: description, category: category, kind: 'project');
     }
     refresh();
   }
@@ -784,7 +865,7 @@ class TalaashStore extends ChangeNotifier {
     }
     refresh();
   }
-  void applyToGig(TGig gig, String proposal) {
+  void applyToGig(TGig gig, String proposal, {GigPackage? package}) {
     gigApplications[gig.id] = proposal;
     final uid = _uid;
     if (uid != null && gig.docId != null) {
@@ -792,8 +873,12 @@ class TalaashStore extends ChangeNotifier {
         targetType: 'gig', targetId: gig.docId!, targetTitle: gig.title,
         applicantId: uid, applicantName: name, ownerId: gig.ownerId ?? '',
         message: proposal,
-        amount: gig.price,
+        amount: package?.price ?? gig.price,
+        packageName: package?.name ?? '',
+        packagePrice: package?.price ?? 0,
       )));
+      gig.applicationsCount += 1;
+      _write(_product.recordGigApplication(gig.docId!));
       _notify(uid, 'Applied to gig: ${gig.title}');
       if (gig.ownerId != null && gig.ownerId != uid) {
         _notify(gig.ownerId!, '$name applied to your gig ${gig.title}', route: '/applications_received');
@@ -945,6 +1030,372 @@ class TalaashStore extends ChangeNotifier {
     if (uid == _uid) alerts.insert(0, title);
     _write(_notifications.add(uid, title, route: route));
   }
+
+  // ---------------- Product-level features ----------------
+
+  static DateTime? _timestampToDate(Object? value) {
+    if (value == null) return null;
+    try {
+      return (value as dynamic).toDate() as DateTime;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static bool _premiumFromDoc(Map<String, dynamic> d) {
+    final until = _timestampToDate(d['premiumUntil']);
+    return until != null && until.isAfter(DateTime.now());
+  }
+
+  TEndorsement _toEndorsement(Map<String, dynamic> d) => TEndorsement(
+        docId: d['_id'] as String?,
+        studentId: d['studentId'] as String? ?? '',
+        studentName: d['studentName'] as String? ?? '',
+        skill: d['skill'] as String? ?? '',
+        endorserId: d['endorserId'] as String? ?? '',
+        endorserName: d['endorserName'] as String? ?? '',
+        status: d['status'] as String? ?? 'pending',
+        note: d['note'] as String? ?? '',
+      );
+
+  TPremiumSubscription _toPremium(Map<String, dynamic> d) =>
+      TPremiumSubscription(
+        docId: d['_id'] as String?,
+        userId: d['userId'] as String? ?? '',
+        planId: d['planId'] as String? ?? '',
+        amount: (d['amount'] as num?)?.toInt() ?? 0,
+        status: d['status'] as String? ?? 'pending_payment',
+        paymentMethod: d['paymentMethod'] as String?,
+        tid: d['tid'] as String?,
+        screenshotUrl: d['screenshotUrl'] as String?,
+        rejectionNote: d['rejectionNote'] as String?,
+        activatedAt: _timestampToDate(d['activatedAt']),
+        expiresAt: _timestampToDate(d['expiresAt']),
+      );
+
+  void _applySellerLevels() {
+    for (final m in members) {
+      if (m.uid == null) continue;
+      m.completedOrders = completedOrdersFor(
+          applications.map((a) => (applicantId: a.applicantId, status: a.status)),
+          m.uid!);
+    }
+  }
+
+  void _watchAdminProduct() {
+    if (_adminProductWatching) return;
+    _adminProductWatching = true;
+    _listen(_product.watchPendingEndorsements(), (docs) {
+      pendingEndorsements..clear()..addAll(docs.map(_toEndorsement));
+      notifyListeners();
+    });
+    _listen(_product.watchPendingPremium(), (docs) {
+      pendingPremium..clear()..addAll(docs.map(_toPremium));
+      notifyListeners();
+    });
+  }
+
+  /// Student requests a teacher endorsement for one skill.
+  Future<void> requestEndorsement(TMember teacher, String skill) async {
+    final uid = _uid;
+    if (uid == null || teacher.uid == null) return;
+    if (!canRequestEndorsement(
+        requesterId: uid, endorserId: teacher.uid!, skill: skill)) {
+      throw const PaymentException(
+          'Choose a teacher and enter a skill (2-60 characters). You cannot endorse yourself.');
+    }
+    await _product.requestEndorsement(
+      studentId: uid,
+      studentName: name,
+      skill: skill,
+      endorserId: teacher.uid!,
+      endorserName: teacher.name,
+    );
+    _notify(teacher.uid!,
+        '$name requested your endorsement for ${skill.trim()}',
+        route: '/endorsements');
+    refresh();
+  }
+
+  /// Teacher/admin approves or declines an endorsement request.
+  Future<void> decideEndorsement(TEndorsement e, bool approve) async {
+    final uid = _uid;
+    if (uid == null || e.docId == null) return;
+    if (!canDecideEndorsement(
+        actorId: uid,
+        studentId: e.studentId,
+        endorserId: e.endorserId,
+        actorIsAdmin: role == 'admin',
+        status: e.status)) {
+      throw const PaymentException(
+          'Only the requested teacher or an admin can decide this endorsement.');
+    }
+    await _product.decideEndorsement(e.docId!,
+        status: approve ? 'approved' : 'declined',
+        studentId: e.studentId,
+        decidedBy: uid);
+    e.status = approve ? 'approved' : 'declined';
+    pendingEndorsements.removeWhere((x) => x.docId == e.docId);
+    if (e.studentId != uid) {
+      _notify(e.studentId,
+          approve
+              ? '${e.endorserName} endorsed your ${e.skill} skill'
+              : 'Your ${e.skill} endorsement request was declined',
+          route: '/endorsements');
+    }
+    refresh();
+  }
+
+  void toggleFollow(TMember m) {
+    final uid = _uid;
+    if (uid == null || m.uid == null || m.uid == uid) return;
+    final next = !m.followingByMe;
+    m.followingByMe = next;
+    m.followers += next ? 1 : -1;
+    myFollowing += next ? 1 : -1;
+    if (next) {
+      followingIds = {...followingIds, m.uid!};
+      _notify(m.uid!, '$name started following you', route: '/people_discovery');
+    } else {
+      followingIds = {...followingIds}..remove(m.uid);
+    }
+    _write(_product.setFollow(uid, m.uid!, next));
+    refresh();
+  }
+
+  /// Counts one profile view per viewer per day (never own profile).
+  void recordProfileView(TMember m) {
+    final uid = _uid;
+    if (uid == null || m.uid == null || m.uid == uid) return;
+    final key = '${m.uid}_${DateTime.now().toIso8601String().substring(0, 10)}';
+    if (!_viewedProfilesToday.add(key)) return;
+    m.profileViews += 1;
+    _write(_product.recordProfileView(m.uid!));
+  }
+
+  /// Counts one gig view per session (never the owner's own view).
+  void recordGigView(TGig g) {
+    final uid = _uid;
+    if (uid == null || g.docId == null || g.ownerId == uid) return;
+    if (!_viewedGigsSession.add(g.docId!)) return;
+    g.views += 1;
+    _write(_product.recordGigView(g.docId!));
+  }
+
+  GigAnalytics analyticsFor(TGig g) => GigAnalytics(
+      views: g.views,
+      applications: g.applicationsCount,
+      saves: g.savesCount);
+
+  List<TGig> get myGigs =>
+      gigs.where((g) => g.ownerId != null && g.ownerId == _uid).toList();
+
+  /// Repost/share a post to your own feed with original attribution.
+  void repost(TPost p) {
+    final uid = _uid;
+    if (uid == null) return;
+    p.reposts += 1;
+    final text = p.text;
+    final local = TPost(nextId(), name, text,
+        kind: p.kind, ownerId: uid,
+        repostOf: p.docId, originalAuthor: p.author,
+        mediaUrl: p.mediaUrl, mediaName: p.mediaName);
+    posts.insert(0, local);
+    _write(_posts.createPost(
+            authorId: uid,
+            authorName: name,
+            text: text,
+            kind: p.kind,
+            mediaName: p.mediaName,
+            mediaUrl: p.mediaUrl,
+            repostOf: p.docId,
+            originalAuthor: p.author)
+        .then((id) { local.docId = id; }));
+    if (p.docId != null) _write(_product.recordRepost(p.docId!));
+    if (p.ownerId != null && p.ownerId != uid) {
+      _notify(p.ownerId!, '$name reposted your post', route: '/explore_feed');
+    }
+    refresh();
+  }
+
+  /// Skill alerts: when a gig/project is created, members whose
+  /// skills match get a real notification document. Runs on the
+  /// creator's client with the members it can already see; a server
+  /// trigger would replace this when Blaze is available.
+  void alertMatchingMembers({
+    required String title,
+    required String description,
+    required String category,
+    required String kind,
+  }) {
+    final uid = _uid;
+    for (final m in members) {
+      if (m.uid == null || m.uid == uid) continue;
+      if (matchesSkills(
+          userSkills: m.skill,
+          title: title,
+          description: description,
+          category: category)) {
+        _notify(m.uid!, 'New $kind matching your skills: $title',
+            route: kind == 'gig' ? '/discover_gigs' : '/my_projects');
+      }
+    }
+  }
+
+  // ---- Order milestones ----
+  StreamSubscription<dynamic>? _milestoneSub;
+  void watchMilestonesFor(String applicationId) {
+    if (milestonesApplicationId == applicationId) return;
+    milestonesApplicationId = applicationId;
+    milestones.clear();
+    unawaited(_milestoneSub?.cancel() ?? Future.value());
+    _milestoneSub = _product.watchMilestones(applicationId).listen((docs) {
+      milestones..clear()..addAll(docs.map((d) => TMilestone(
+            docId: d['_id'] as String?,
+            applicationId: applicationId,
+            title: d['title'] as String? ?? '',
+            status: d['status'] as String? ?? 'proposed',
+            proposedBy: d['proposedBy'] as String? ?? '',
+            proposedByName: d['proposedByName'] as String? ?? '',
+          )));
+      notifyListeners();
+    }, onError: (_) {});
+  }
+
+  Future<void> proposeMilestone(
+      TApplication a, String title, String otherUid) async {
+    final uid = _uid;
+    if (uid == null || a.docId == null || title.trim().isEmpty) return;
+    await _product.proposeMilestone(a.docId!,
+        title: title, proposedBy: uid, proposedByName: name);
+    if (otherUid.isNotEmpty && otherUid != uid) {
+      _notify(otherUid, '$name proposed a milestone: ${title.trim()}',
+          route: '/messages');
+    }
+    refresh();
+  }
+
+  Future<void> setMilestoneStatus(
+      TApplication a, TMilestone m, String status) async {
+    if (a.docId == null || m.docId == null) return;
+    if (!canTransitionMilestone(m.status, status)) {
+      throw PaymentException(
+          'Milestone cannot move from ${m.status} to $status.');
+    }
+    await _product.setMilestoneStatus(a.docId!, m.docId!, status);
+    m.status = status;
+    refresh();
+  }
+
+  // ---- Premium (manual payment + admin activation) ----
+  Future<TPremiumSubscription> startPremium(PremiumPlan plan) async {
+    final uid = _uid;
+    if (uid == null) throw const PaymentException('Please sign in again.');
+    final existing = premiumSubscriptions.where((s) =>
+        s.planId == plan.id &&
+        (s.status == 'pending_payment' ||
+            s.status == 'pending_verification' ||
+            s.isActive));
+    if (existing.isNotEmpty) return existing.first;
+    final id = await _product.createPremiumSubscription(
+        userId: uid, userName: name, planId: plan.id, amount: plan.pricePkr);
+    final sub = TPremiumSubscription(
+        docId: id, userId: uid, planId: plan.id, amount: plan.pricePkr);
+    premiumSubscriptions.insert(0, sub);
+    refresh();
+    return sub;
+  }
+
+  Future<void> submitPremiumPayment(
+    TPremiumSubscription sub, {
+    required String paymentMethod,
+    required String tid,
+    Uint8List? screenshotBytes,
+    String? screenshotName,
+  }) async {
+    final uid = _uid;
+    if (uid == null || sub.docId == null) {
+      throw const PaymentException('Please sign in again.');
+    }
+    if (!manualPaymentMethods.containsKey(paymentMethod)) {
+      throw const PaymentException('Please choose JazzCash or Easypaisa.');
+    }
+    if (!isValidTid(tid)) {
+      throw const PaymentException(
+          'Please enter a valid Transaction ID (TID) from your JazzCash/Easypaisa receipt.');
+    }
+    if (!canTransitionPremium(sub.status, 'pending_verification')) {
+      throw PaymentException(
+          'Premium payment cannot be submitted while it is ${sub.status}.');
+    }
+    var screenshotUrl = '';
+    if (screenshotBytes != null) {
+      screenshotUrl = await mediaRepository.uploadPaymentScreenshot(
+        applicationId: 'premium_${sub.docId}',
+        uid: uid,
+        bytes: screenshotBytes,
+        filename: screenshotName ?? 'premium_payment.jpg',
+      );
+    }
+    await _product.submitPremiumPayment(sub.docId!,
+        paymentMethod: paymentMethod,
+        paymentNumber: manualPaymentNumber,
+        tid: tid.trim(),
+        screenshotUrl: screenshotUrl,
+        submittedBy: uid);
+    sub.status = 'pending_verification';
+    sub.paymentMethod = paymentMethod;
+    sub.tid = tid.trim();
+    sub.screenshotUrl = screenshotUrl;
+    refresh();
+  }
+
+  /// Admin activates premium after verifying the TID (escrow pattern).
+  Future<void> adminActivatePremium(TPremiumSubscription sub) async {
+    final uid = _uid;
+    final plan = premiumPlanById(sub.planId);
+    if (uid == null || sub.docId == null || plan == null) return;
+    if (!canTransitionPremium(sub.status, 'active')) {
+      throw const PaymentException(
+          'Only a premium payment pending verification can be activated.');
+    }
+    final expires = premiumExpiry(DateTime.now(), plan);
+    await _product.activatePremium(sub.docId!,
+        userId: sub.userId, verifiedBy: uid, expiresAt: expires);
+    sub.status = 'active';
+    sub.expiresAt = expires;
+    pendingPremium.removeWhere((x) => x.docId == sub.docId);
+    if (sub.userId != uid) {
+      _notify(sub.userId, 'Your Talaash Premium is now active',
+          route: '/premium_plans');
+    }
+    refresh();
+  }
+
+  Future<void> adminRejectPremium(
+      TPremiumSubscription sub, String note) async {
+    final uid = _uid;
+    if (uid == null || sub.docId == null) return;
+    if (!canTransitionPremium(sub.status, 'pending_payment')) {
+      throw const PaymentException(
+          'Only a premium payment pending verification can be rejected.');
+    }
+    final clean = note.trim().isEmpty
+        ? 'We could not verify this payment. Please check the amount and TID, then submit again.'
+        : note.trim();
+    await _product.rejectPremium(sub.docId!,
+        verifiedBy: uid, rejectionNote: clean);
+    sub.status = 'pending_payment';
+    sub.rejectionNote = clean;
+    pendingPremium.removeWhere((x) => x.docId == sub.docId);
+    if (sub.userId != uid) {
+      _notify(sub.userId,
+          'Premium payment could not be verified. Please review and resubmit.',
+          route: '/premium_plans');
+    }
+    refresh();
+  }
+
   void markAlertsRead() {
     alerts.clear();
     if (_uid != null) _write(_notifications.markAllRead(_uid!));

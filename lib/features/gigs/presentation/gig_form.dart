@@ -8,6 +8,7 @@ import '../../../data/store.dart';
 import '../domain/entities/gig.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../ai/smart_helper.dart';
+import '../../product/domain/product_logic.dart';
 
 /// Shared form for Create Gig and Edit Gig (same fields, same validation).
 class GigFormScreen extends StatefulWidget {
@@ -28,6 +29,20 @@ class _GigFormScreenState extends State<GigFormScreen> {
   late final _description = TextEditingController(text: widget.initial?.description ?? '');
   late final _email = TextEditingController(text: widget.initial?.contactEmail ?? '');
   late String? _category = widget.initial?.category;
+  // Package tiers: Basic mirrors price/days above; Standard and
+  // Premium are editable. Defaults derive from the base price.
+  late final _stdPrice = TextEditingController(
+      text: widget.initial == null ? '' : '${widget.initial!.effectivePackages[1].price}');
+  late final _stdDays = TextEditingController(
+      text: widget.initial == null ? '' : '${widget.initial!.effectivePackages[1].deliveryDays}');
+  late final _stdFeatures = TextEditingController(
+      text: widget.initial == null ? '' : widget.initial!.effectivePackages[1].features.join(', '));
+  late final _prmPrice = TextEditingController(
+      text: widget.initial == null ? '' : '${widget.initial!.effectivePackages[2].price}');
+  late final _prmDays = TextEditingController(
+      text: widget.initial == null ? '' : '${widget.initial!.effectivePackages[2].deliveryDays}');
+  late final _prmFeatures = TextEditingController(
+      text: widget.initial == null ? '' : widget.initial!.effectivePackages[2].features.join(', '));
   late bool _isActive = widget.initial?.isActive ?? true;
   bool _saving = false;
   Uint8List? _imageBytes;
@@ -44,6 +59,8 @@ class _GigFormScreenState extends State<GigFormScreen> {
     _days.dispose();
     _description.dispose();
     _email.dispose();
+    _stdPrice.dispose(); _stdDays.dispose(); _stdFeatures.dispose();
+    _prmPrice.dispose(); _prmDays.dispose(); _prmFeatures.dispose();
     super.dispose();
   }
 
@@ -53,16 +70,46 @@ class _GigFormScreenState extends State<GigFormScreen> {
       setState(() => _autovalidate = AutovalidateMode.onUserInteraction);
       return;
     }
+    final basePrice = int.parse(_price.text.trim());
+    final baseDays = int.parse(_days.text.trim());
+    final defaults = defaultPackages(basePrice, baseDays);
+    List<String> featuresOf(TextEditingController c, List<String> fallback) {
+      final list = c.text.split(',').map((f) => f.trim()).where((f) => f.isNotEmpty).toList();
+      return list.isEmpty ? fallback : list;
+    }
+    final packages = <GigPackage>[
+      defaults[0],
+      GigPackage(
+        name: 'Standard',
+        price: int.tryParse(_stdPrice.text.trim()) ?? defaults[1].price,
+        deliveryDays: int.tryParse(_stdDays.text.trim()) ?? defaults[1].deliveryDays,
+        revisions: 2,
+        features: featuresOf(_stdFeatures, defaults[1].features),
+      ),
+      GigPackage(
+        name: 'Premium',
+        price: int.tryParse(_prmPrice.text.trim()) ?? defaults[2].price,
+        deliveryDays: int.tryParse(_prmDays.text.trim()) ?? defaults[2].deliveryDays,
+        revisions: 3,
+        features: featuresOf(_prmFeatures, defaults[2].features),
+      ),
+    ];
+    final packageError = validatePackages(packages);
+    if (packageError != null) {
+      toast(context, packageError);
+      return;
+    }
     final gig = Gig(
       id: widget.initial?.id ?? '',
       title: _title.text.trim(),
       category: _category!,
-      price: int.parse(_price.text.trim()),
-      deliveryDays: int.parse(_days.text.trim()),
+      price: basePrice,
+      deliveryDays: baseDays,
       description: _description.text.trim(),
       contactEmail: _email.text.trim(),
       isActive: _isActive,
       imageUrl: widget.initial?.imageUrl ?? '',
+      packages: packages,
     );
     if (_isEdit && _imageBytes == null && gig.hasSameContent(widget.initial!)) {
       toast(context, 'No changes to save');
@@ -80,7 +127,7 @@ class _GigFormScreenState extends State<GigFormScreen> {
           id: gig.id, title: gig.title, category: gig.category,
           price: gig.price, deliveryDays: gig.deliveryDays,
           description: gig.description, contactEmail: gig.contactEmail,
-          isActive: gig.isActive, imageUrl: url,
+          isActive: gig.isActive, imageUrl: url, packages: gig.packages,
         );
       }
       if (_isEdit) {
@@ -89,6 +136,13 @@ class _GigFormScreenState extends State<GigFormScreen> {
         await TalaashScope.gigs(context).createGig(gigToSave);
       }
       if (!mounted) return;
+      if (!_isEdit) {
+        TalaashScope.of(context).alertMatchingMembers(
+            title: gigToSave.title,
+            description: gigToSave.description,
+            category: gigToSave.category,
+            kind: 'gig');
+      }
       toast(context, _isEdit ? 'Gig updated successfully' : 'Gig created successfully');
       _backToList();
     } on GigException catch (e) {
@@ -225,6 +279,28 @@ class _GigFormScreenState extends State<GigFormScreen> {
                   const SizedBox(height: 10),
                   LinearProgressIndicator(value: _uploadProgress > 0 ? _uploadProgress : null),
                 ],
+                const SizedBox(height: 6),
+                const Divider(),
+                const SizedBox(height: 6),
+                Text('Packages', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 4),
+                const Text('Basic uses the price and delivery above. Set Standard and Premium tiers, or leave blank for smart defaults. Each higher tier must cost more.'),
+                gap,
+                Row(children: [
+                  Expanded(child: TextFormField(controller: _stdPrice, enabled: !_saving, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: _decoration('Standard price', prefix: 'PKR '))),
+                  const SizedBox(width: 12),
+                  Expanded(child: TextFormField(controller: _stdDays, enabled: !_saving, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: _decoration('Standard delivery (days)'))),
+                ]),
+                gap,
+                TextFormField(controller: _stdFeatures, enabled: !_saving, decoration: _decoration('Standard features (comma separated)')),
+                gap,
+                Row(children: [
+                  Expanded(child: TextFormField(controller: _prmPrice, enabled: !_saving, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: _decoration('Premium price', prefix: 'PKR '))),
+                  const SizedBox(width: 12),
+                  Expanded(child: TextFormField(controller: _prmDays, enabled: !_saving, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: _decoration('Premium delivery (days)'))),
+                ]),
+                gap,
+                TextFormField(controller: _prmFeatures, enabled: !_saving, decoration: _decoration('Premium features (comma separated)')),
                 const SizedBox(height: 6),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,

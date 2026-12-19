@@ -211,6 +211,9 @@ class TPage extends StatelessWidget {
         (Icons.assignment_outlined, 'My applications', 'my_applications'),
         (Icons.folder_outlined, 'Portfolio', 'portfolio'),
         (Icons.bookmark_border, 'Saved items', 'saved_items'),
+        (Icons.school_outlined, 'Skill endorsements', 'endorsements'),
+        (Icons.auto_graph_outlined, 'Gig analytics', 'gig_analytics'),
+        (Icons.workspace_premium_outlined, 'Talaash Premium', 'premium_plans'),
       ],
       if (store.role == 'client') ...[
         (Icons.work_outline, 'My projects', 'my_projects'),
@@ -221,6 +224,7 @@ class TPage extends StatelessWidget {
         (Icons.people_outline, 'Users', 'users_management'),
         (Icons.flag_outlined, 'Reports', 'reports_center'),
         (Icons.verified_outlined, 'Payment verification', 'payment_verification'),
+        (Icons.school_outlined, 'Endorsements & Premium', 'admin_product_queue'),
       ],
       (Icons.notifications_none_rounded, 'Notifications', 'notifications'),
       (Icons.settings_outlined, 'Settings', store.role == 'admin' ? 'platform_settings' : 'settings'),
@@ -323,6 +327,7 @@ Widget postTile(BuildContext ctx,TPost p){
  return TCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
    Row(children:[avatar(p.author),const SizedBox(width:11),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(p.author,style:const TextStyle(fontWeight:FontWeight.bold)),secondary(p.kind)])),
      PopupMenuButton<String>(onSelected:(v){if(v=='remove'){s.deletePost(p);}else{s.togglePostSave(p);}},itemBuilder:(_)=>[PopupMenuItem(value:'save',child:Text(p.saved?'Unsave':'Save')),if(p.author==s.name)const PopupMenuItem(value:'remove',child:Text('Delete'))])]),
+   if(p.originalAuthor!=null&&p.originalAuthor!.isNotEmpty)...[const SizedBox(height:8),Row(children:[const Icon(Icons.repeat_rounded,size:15,color:Pal.muted),const SizedBox(width:6),secondary('Reposted from ${p.originalAuthor}')])],
    const SizedBox(height:15),Text(p.text,style:const TextStyle(fontSize:16,height:1.5)),
    if(p.mediaUrl!=null&&p.mediaUrl!.isNotEmpty)...[const SizedBox(height:12),ClipRRect(borderRadius:BorderRadius.circular(14),child:Image.network(p.mediaUrl!,fit:BoxFit.cover,width:double.infinity,height:200,errorBuilder:(_,_,_)=>const SizedBox.shrink()))]
    else if(p.mediaBytes!=null)...[const SizedBox(height:12),ClipRRect(borderRadius:BorderRadius.circular(14),child:Image.memory(p.mediaBytes!,fit:BoxFit.cover,width:double.infinity,height:200))]
@@ -331,6 +336,7 @@ Widget postTile(BuildContext ctx,TPost p){
    const SizedBox(height:13),Wrap(spacing:6,children:[
      TextButton.icon(onPressed:()=>s.toggleLike(p),icon:Icon(p.liked?Icons.favorite:Icons.favorite_border,size:19,color:p.liked?Colors.redAccent:Pal.muted),label:Text('${p.likes} Likes')),
      TextButton.icon(onPressed:(){s.activePostId=p.id;Nav.go(ctx,'post_details');},icon:const Icon(Icons.mode_comment_outlined,size:19),label:Text('${p.comments.length} Comments')),
+     TextButton.icon(onPressed:(){s.repost(p);toast(ctx,'Reposted to your feed');},icon:const Icon(Icons.repeat_rounded,size:19,color:Pal.muted),label:Text('${p.reposts} Reposts')),
      IconButton(tooltip:'Bookmark',onPressed:()=>s.togglePostSave(p),icon:Icon(p.saved?Icons.bookmark:Icons.bookmark_border)),
    ]),
  ]));
@@ -341,7 +347,7 @@ Widget gigTile(BuildContext ctx,TGig g){
    NetworkCover(category:g.category,height:138,imageUrl:g.imageUrl),const SizedBox(height:13),
    Row(children:[tag(g.category),const Spacer(),Container(padding:const EdgeInsets.symmetric(horizontal:11,vertical:6),decoration:BoxDecoration(gradient:Pal.oliveGradient,borderRadius:BorderRadius.circular(11)),child:Text('PKR ${g.price}',style:const TextStyle(fontWeight:FontWeight.w800,color:Colors.white,fontSize:13)))]),
    const SizedBox(height:12),tTitle(g.title,size:19),const SizedBox(height:6),secondary(g.description),const SizedBox(height:13),
-   Row(children:[avatar(g.owner,radius:16),const SizedBox(width:8),Expanded(child:Text(g.owner)),
+   Row(children:[avatar(g.owner,radius:16),const SizedBox(width:8),Expanded(child:Text('${g.owner} · ${g.views} views')),
      IconButton(tooltip:'Save gig',onPressed:(){g.saved=!g.saved;s.refresh();},icon:Icon(g.saved?Icons.bookmark:Icons.bookmark_border)),
      TButton('View',onTap:(){s.activeGigId=g.id;Nav.go(ctx,'gig_details');},icon:Icons.arrow_forward)])]));
 }
@@ -354,7 +360,7 @@ Widget projectTile(BuildContext ctx,TProject p){
      IconButton(tooltip:'Save project',onPressed:()=>s.toggleProjectSave(p),icon:Icon(s.savedProjects.contains(p.id)?Icons.bookmark:Icons.bookmark_outline)),
      TButton('Details',onTap:(){s.activeProjectId=p.id;Nav.go(ctx,'project_details');},icon:Icons.chevron_right)])]));
 }
-Widget memberTile(BuildContext ctx,TMember m){final s=TalaashScope.of(ctx);return TCard(child:Row(children:[avatar(m.name,photoUrl:m.photoUrl),const SizedBox(width:13),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(mainAxisSize:MainAxisSize.min,children:[Flexible(child:Text(m.name,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold))),if(m.verified)...[const SizedBox(width:5),verifiedTick()]]),secondary('${m.skill} · Semester ${m.semester}'),if(m.ratingCount>0)Row(children:[ratingStars(m.ratingAverage,size:15),const SizedBox(width:6),Text('${m.ratingAverage.toStringAsFixed(1)} (${m.ratingCount})',style:const TextStyle(fontSize:12))]),Text('From PKR ${m.rate}',style:const TextStyle(fontSize:12,color:Pal.gold))])),IconButton(onPressed:(){s.activeMemberId=m.id;Nav.go(ctx,'talent_profile');},icon:const Icon(Icons.chevron_right))]));}
+Widget memberTile(BuildContext ctx,TMember m){final s=TalaashScope.of(ctx);return TCard(child:Row(children:[avatar(m.name,photoUrl:m.photoUrl),const SizedBox(width:13),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(mainAxisSize:MainAxisSize.min,children:[Flexible(child:Text(m.name,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold))),if(m.verified)...[const SizedBox(width:5),verifiedTick()]]),secondary('${m.skill} · Semester ${m.semester} · ${m.sellerLevel.label}${m.premium?' · Premium':''} · ${m.followers} followers'),if(m.ratingCount>0)Row(children:[ratingStars(m.ratingAverage,size:15),const SizedBox(width:6),Text('${m.ratingAverage.toStringAsFixed(1)} (${m.ratingCount})',style:const TextStyle(fontSize:12))]),Text('From PKR ${m.rate}',style:const TextStyle(fontSize:12,color:Pal.gold))])),IconButton(onPressed:(){s.activeMemberId=m.id;Nav.go(ctx,'talent_profile');},icon:const Icon(Icons.chevron_right))]));}
 
 /// Profile completeness progress card; tap goes to Edit Profile.
 class ProfileCompletenessCard extends StatelessWidget {

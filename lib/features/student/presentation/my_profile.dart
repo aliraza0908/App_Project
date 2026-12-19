@@ -3,6 +3,7 @@ import '../../../core/router.dart';
 import '../../../core/theme.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
+import '../../product/presentation/product_screens.dart';
 
 class MyProfilePage extends StatelessWidget {
   const MyProfilePage({super.key});
@@ -36,6 +37,15 @@ class MyProfilePage extends StatelessWidget {
  TCard(color:Pal.lilac,child:Column(children:[avatar(s.name,radius:42,photoUrl:s.photoUrl),space,Row(mainAxisAlignment:MainAxisAlignment.center,children:[tTitle(s.name,size:26),if(s.myVerified)...[const SizedBox(width:7),verifiedTick(size:24)]]),secondary('Semester ${s.semester} · Student'),if(s.myRatingCount>0)...[const SizedBox(height:8),Row(mainAxisAlignment:MainAxisAlignment.center,children:[ratingStars(s.myRatingAverage),const SizedBox(width:8),Text('${s.myRatingAverage.toStringAsFixed(1)} (${s.myRatingCount} reviews)')])],space,tag(s.skills)])),
  ProfileCompletenessCard(percent:s.profileCompleteness,onTap:()=>Nav.go(context,'edit_profile')),
  Row(children:[StatTile('${s.portfolio.length}','Projects',icon:Icons.collections_bookmark_outlined),const SizedBox(width:8),StatTile('${s.members.where((m)=>m.connected).length}','Connections',icon:Icons.people_outline)]),
+ Row(children:[StatTile('${s.myFollowers}','Followers',icon:Icons.people_outline),const SizedBox(width:8),StatTile('${s.myFollowing}','Following',icon:Icons.person_add_alt_1),const SizedBox(width:8),StatTile('${s.myProfileViews}','Profile views',icon:Icons.visibility_outlined)]),
+ TCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+  Row(children:[sellerLevelBadge(s.mySellerLevel),const SizedBox(width:8),if(s.isPremium)premiumBadge()]),
+  const SizedBox(height:10),
+  secondary('${s.myCompletedOrders} completed orders · ${s.myEndorsements} endorsed skills. Seller level is earned from real orders and reviews.'),
+  if(s.myApprovedEndorsements.isNotEmpty)...[const SizedBox(height:12),Wrap(spacing:7,runSpacing:7,children:[for(final e in s.myApprovedEndorsements)endorsedSkillChip(e.skill,e.endorserName)])],
+  const SizedBox(height:14),
+  Row(children:[Expanded(child:TButton('Endorsements',outline:true,icon:Icons.school_outlined,onTap:()=>Nav.go(context,'endorsements'))),const SizedBox(width:10),Expanded(child:TButton('Gig analytics',outline:true,icon:Icons.auto_graph_outlined,onTap:()=>Nav.go(context,'gig_analytics')))]),
+ ])),
  TButton('Edit my profile',icon:Icons.edit_outlined,onTap:()=>Nav.go(context,'edit_profile')),space,
  TCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
   Row(children:[const Icon(Icons.verified_outlined,color:Pal.purple),const SizedBox(width:9),Expanded(child:tTitle('Verification tick',size:18))]),
@@ -47,12 +57,11 @@ class MyProfilePage extends StatelessWidget {
    TButton('Request verification',icon:Icons.badge_outlined,onTap:()=>_requestVerification(context))],
  ])),
  TCard(color:Pal.lilac,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-  Row(children:[const Icon(Icons.workspace_premium_outlined,color:Pal.gold),const SizedBox(width:9),Expanded(child:tTitle('Talaash Premium',size:18)),tag('COMING SOON')]),
+  Row(children:[const Icon(Icons.workspace_premium_outlined,color:Pal.gold),const SizedBox(width:9),Expanded(child:tTitle('Talaash Premium',size:18)),tag(s.isPremium?'ACTIVE':'PLANS')]),
   const SizedBox(height:8),
-  secondary('Priority matching, profile boost and lower escrow fees. Join the waitlist and we will notify you at launch — no payment now.'),
+  secondary(s.isPremium?'Premium is active on your account.':'Priority matching, profile boost and lower escrow fees. Pay by JazzCash/Easypaisa; an admin verifies your TID before activation.'),
   const SizedBox(height:12),
-  if(s.premiumWaitlist) secondary('You are on the Premium waitlist.')
-  else TButton('Join Premium waitlist',icon:Icons.notifications_active_outlined,onTap:() async {await s.joinPremiumWaitlist(); if(context.mounted) toast(context,'Added to the Premium waitlist');}),
+  TButton(s.isPremium?'View Premium':'See Premium plans',icon:Icons.workspace_premium_outlined,onTap:()=>Nav.go(context,'premium_plans')),
  ])),
  TButton('See portfolio',outline:true,onTap:()=>Nav.go(context,'portfolio'))
  ]);

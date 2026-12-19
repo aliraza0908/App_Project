@@ -53,6 +53,7 @@ import '../features/admin/presentation/projects_moderation.dart';
 import '../features/admin/presentation/reports_center.dart';
 import '../features/admin/presentation/platform_settings.dart';
 import '../features/admin/presentation/payment_verification.dart';
+import '../features/product/presentation/product_screens.dart';
 class ScreenEntry {
  final String path,title,role;final IconData icon;final WidgetBuilder builder;
  const ScreenEntry(this.path,this.title,this.role,this.icon,this.builder);
@@ -113,6 +114,10 @@ class Nav {
   ScreenEntry('reports_center', 'Reports Center', 'admin', Icons.shield_outlined, (ctx) => const ReportsCenterPage()),
   ScreenEntry('platform_settings', 'Platform Settings', 'admin', Icons.shield_outlined, (ctx) => const PlatformSettingsPage()),
   ScreenEntry('payment_verification', 'Payment Verification', 'admin', Icons.verified_outlined, (ctx) => const PaymentVerificationPage()),
+  ScreenEntry('endorsements', 'Skill Endorsements', 'student', Icons.school_outlined, (ctx) => const EndorsementsPage()),
+  ScreenEntry('premium_plans', 'Talaash Premium', 'student', Icons.workspace_premium_outlined, (ctx) => const PremiumPlansPage()),
+  ScreenEntry('gig_analytics', 'Gig Analytics', 'student', Icons.auto_graph_outlined, (ctx) => const GigAnalyticsPage()),
+  ScreenEntry('admin_product_queue', 'Endorsements & Premium', 'admin', Icons.verified_outlined, (ctx) => const AdminProductQueuePage()),
  ];
  static Map<String,WidgetBuilder> get routes => {for(final s in entries) '/${s.path}':s.builder};
  static void go(BuildContext ctx,String name) {Navigator.of(ctx).pushNamed('/$name');}

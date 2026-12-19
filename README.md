@@ -95,15 +95,51 @@ The full explanation and data-flow diagram are in
 
 ## Data and security
 
-- Collections: `users`, `gigs`, `projects`, `posts`, `applications`,
-  `chats` (+ `messages`), `reports`, and per-user subcollections
-  (`gigs`, `notifications`, `portfolio`, `saved`, `relations`). The
-  schema table is in ARCHITECTURE.md, Section 5.
+- Collections: `users`, `gigs`, `projects`, `posts`, `applications`
+  (+ `milestones`), `chats` (+ `messages`), `reports`,
+  `endorsements`, `follows`, `premiumSubscriptions`, and per-user
+  subcollections (`gigs`, `notifications`, `portfolio`, `saved`,
+  `relations`). The schema table is in ARCHITECTURE.md, Section 5.
 - `firestore.rules`: signed-in reads for public listings, owner-only
   writes, participant-only chats, and server-side validation for
   gigs, projects, and posts.
 - Only UI preferences (theme/settings toggles) live on-device in
   `shared_preferences` — content is never seeded locally.
+
+## Product features
+
+- **Teacher-endorsed skills**: a student requests an endorsement for
+  one skill; the named teacher (or an admin) approves it and an
+  endorsed-skill badge appears on the profile. Nobody can endorse
+  themselves — enforced in app logic and `firestore.rules`.
+- **Seller levels** (New Seller / Rising Talent / Pro Seller) are
+  computed from real completed orders and review ratings, shown on
+  profiles, talent cards and gig pages. Levels are never self-set.
+- **Gig packages**: every gig carries Basic / Standard / Premium
+  tiers (price, delivery days, revisions, features). Buyers pick a
+  package when applying; the order amount follows the package.
+- **Social layer**: followers/following, post reposts with original
+  attribution, profile view counts, endorsement counts, and skill
+  alerts (a new gig/project writes a notification to members whose
+  skills match).
+- **Gig analytics** for sellers: real views, applications, saves and
+  conversion rate per gig.
+- **Order milestones** inside order chat: propose, accept/decline,
+  complete — only the two order participants.
+- **Talaash Premium** (Monthly PKR 999 / Semester PKR 2,499): plan
+  selection plus manual JazzCash/Easypaisa payment; an admin verifies
+  the Transaction ID and activates it, the same honest pattern as
+  escrow. No fake or automatic charge.
+- **Push notifications**: the client (FCM token, foreground display,
+  tap routing) is complete and `functions/index.js` contains the
+  sender triggered by notification documents. Deploying the sender
+  needs the Firebase Blaze plan (or any always-on backend); until
+  then in-app notifications work and pushes do not send.
+- **Automated JazzCash/Easypaisa gateway**: `MerchantWalletGateway`
+  is ready behind a backend URL (`--dart-define=JAZZCASH_BACKEND_URL=...`).
+  Activation needs a merchant account, which only the account owner
+  can open, plus a backend holding the merchant secret. Until then
+  the manual TID escrow flow is the live payment path.
 
 ## Status and limitations
 

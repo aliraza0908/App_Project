@@ -20,7 +20,8 @@ service cloud.firestore {
     // Server-side copy of the app's gig validation (users/{uid}/gigs).
     function validGig(d) {
       return d.keys().hasOnly(['title', 'titleLower', 'category', 'price', 'deliveryDays',
-                               'description', 'contactEmail', 'isActive', 'imageUrl', 'createdAt', 'updatedAt'])
+                               'description', 'contactEmail', 'isActive', 'imageUrl', 'packages', 'createdAt', 'updatedAt'])
+        && (!('packages' in d) || (d.packages is list && d.packages.size() == 3))
         && d.title is string && d.title.size() >= 5 && d.title.size() <= 60
         && d.titleLower is string
         && d.category in ['Development', 'Design', 'AI & Data', 'Writing', 'Marketing']
@@ -38,6 +39,7 @@ service cloud.firestore {
         && d.description is string && d.description.size() >= 20 && d.description.size() <= 500
         && d.isActive is bool
         && (!('imageUrl' in d) || (d.imageUrl is string && d.imageUrl.size() <= 1000))
+        && (!('packages' in d) || (d.packages is list && d.packages.size() == 3))
         && d.ownerId is string && d.ownerName is string;
     }
     function validProject(d) {
@@ -51,7 +53,15 @@ service cloud.firestore {
     function validPost(d) {
       return d.text is string && d.text.size() >= 1 && d.text.size() <= 2000
         && d.authorId is string && d.authorName is string
-        && d.kind in ['Update', 'Photo', 'Video', 'Project'];
+        && d.kind in ['Update', 'Photo', 'Video', 'Project']
+        && (!('repostOf' in d) || d.repostOf == null || d.repostOf is string)
+        && (!('originalAuthor' in d) || d.originalAuthor == null
+            || (d.originalAuthor is string && d.originalAuthor.size() <= 100));
+    }
+    // Denormalized counters may only move by the exact step the app
+    // performs, and never by the profile/gig owner themselves.
+    function counterStep(field, step) {
+      return request.resource.data.get(field, 0) == resource.data.get(field, 0) + step;
     }
 
     // Profiles: signed-in users can discover each other; only the
@@ -63,11 +73,30 @@ service cloud.firestore {
         && request.resource.data.role in ['student', 'client'];
       allow update: if isOwner(userId)
         && request.resource.data.role == resource.data.role
-        // Users can request verification but never grant their own tick.
-        && request.resource.data.get('verified', false) == resource.data.get('verified', false);
-      // Admin grants/revokes the verification tick only.
+        // Users can request verification but never grant their own tick,
+        // premium, or inflate their own social counters.
+        && request.resource.data.get('verified', false) == resource.data.get('verified', false)
+        && request.resource.data.get('premiumUntil', null) == resource.data.get('premiumUntil', null)
+        && request.resource.data.get('followers', 0) == resource.data.get('followers', 0)
+        && request.resource.data.get('profileViews', 0) == resource.data.get('profileViews', 0)
+        && request.resource.data.get('endorsements', 0) == resource.data.get('endorsements', 0)
+        && (request.resource.data.get('following', 0) == resource.data.get('following', 0)
+            || (changedOnly(['following', 'updatedAt'])
+                && (counterStep('following', 1) || counterStep('following', -1))));
+      // Other users move exactly one social counter by one step:
+      // follow/unfollow, one profile view, one approved endorsement.
+      allow update: if signedIn() && request.auth.uid != userId && (
+        (changedOnly(['followers', 'updatedAt'])
+          && (counterStep('followers', 1) || counterStep('followers', -1)))
+        || (changedOnly(['profileViews', 'updatedAt']) && counterStep('profileViews', 1))
+        || (changedOnly(['endorsements', 'updatedAt']) && counterStep('endorsements', 1))
+      );
+      // Admin grants/revokes the verification tick, and sets
+      // premiumUntil when activating a verified Premium payment.
       allow update: if isAdmin()
         && changedOnly(['verified', 'verificationStatus', 'updatedAt']);
+      allow update: if isAdmin()
+        && changedOnly(['premiumUntil', 'updatedAt']);
       allow delete: if isOwner(userId) || isAdmin();
 
       // Own gigs (full CRUD form): owner only.
@@ -121,6 +150,15 @@ service cloud.firestore {
         && resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerId == resource.data.ownerId
         && validPublicGig(request.resource.data);
+      // Analytics counters: other users move exactly one counter.
+      allow update: if signedIn()
+        && request.auth.uid != resource.data.ownerId && (
+          (changedOnly(['views', 'updatedAt']) && counterStep('views', 1))
+          || (changedOnly(['applicationsCount', 'updatedAt'])
+              && counterStep('applicationsCount', 1))
+          || (changedOnly(['savesCount', 'updatedAt'])
+              && (counterStep('savesCount', 1) || counterStep('savesCount', -1)))
+        );
       allow delete: if signedIn()
         && (resource.data.ownerId == request.auth.uid || isAdmin());
     }
@@ -148,6 +186,7 @@ service cloud.firestore {
       allow update: if signedIn() && (
         resource.data.authorId == request.auth.uid
         || changedOnly(['likes', 'likedBy', 'comments', 'updatedAt'])
+        || (changedOnly(['reposts', 'updatedAt']) && counterStep('reposts', 1))
       );
       allow delete: if signedIn()
         && (resource.data.authorId == request.auth.uid || isAdmin());
@@ -168,7 +207,13 @@ service cloud.firestore {
         && request.resource.data.message.size() >= 1
         && request.resource.data.message.size() <= 2000
         && (!('paymentStatus' in request.resource.data)
-            || request.resource.data.paymentStatus == 'pending');
+            || request.resource.data.paymentStatus == 'pending')
+        && (!('packageName' in request.resource.data)
+            || request.resource.data.packageName in ['', 'Basic', 'Standard', 'Premium'])
+        && (!('packagePrice' in request.resource.data)
+            || (request.resource.data.packagePrice is int
+                && request.resource.data.packagePrice >= 0
+                && request.resource.data.packagePrice <= 500000));
       // The owner (payer) decides application status, submits a
       // manual JazzCash/Easypaisa payment for verification, and
       // releases/refunds a funded escrow. The payer can NEVER set
@@ -223,6 +268,35 @@ service cloud.firestore {
       allow delete: if signedIn() && (
         resource.data.applicantId == request.auth.uid || isAdmin()
       );
+
+      // Order milestones: only the two order participants.
+      match /milestones/{milestoneId} {
+        function orderDoc() {
+          return get(/databases/$(database)/documents/applications/$(applicationId)).data;
+        }
+        function isParticipant() {
+          return signedIn() && (orderDoc().applicantId == request.auth.uid
+              || orderDoc().ownerId == request.auth.uid);
+        }
+        allow read: if isParticipant() || isAdmin();
+        allow create: if isParticipant()
+          && request.resource.data.proposedBy == request.auth.uid
+          && request.resource.data.status == 'proposed'
+          && request.resource.data.title is string
+          && request.resource.data.title.size() >= 1
+          && request.resource.data.title.size() <= 200;
+        // Accept/decline is the OTHER participant's call; completing
+        // an accepted milestone is open to both participants.
+        allow update: if isParticipant()
+          && changedOnly(['status', 'updatedAt']) && (
+            (resource.data.status == 'proposed'
+              && request.resource.data.status in ['accepted', 'declined']
+              && request.auth.uid != resource.data.proposedBy)
+            || (resource.data.status == 'accepted'
+              && request.resource.data.status == 'completed')
+          );
+        allow delete: if false;
+      }
     }
 
     // 1-to-1 chats: participants only.
@@ -280,6 +354,89 @@ service cloud.firestore {
         && request.resource.data.topic is string
         && request.resource.data.topic.size() <= 300;
       allow update: if isAdmin() && changedOnly(['resolved', 'updatedAt']);
+      allow delete: if isAdmin();
+    }
+
+    // Teacher endorsements: student requests, the named endorser (or
+    // an admin) decides. Nobody can endorse themselves, and the
+    // student can never approve their own request.
+    match /endorsements/{endorsementId} {
+      allow read: if signedIn() && (
+        resource.data.studentId == request.auth.uid
+        || resource.data.endorserId == request.auth.uid
+        || isAdmin()
+      );
+      allow create: if signedIn()
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.endorserId is string
+        && request.resource.data.endorserId != request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.skill is string
+        && request.resource.data.skill.size() >= 2
+        && request.resource.data.skill.size() <= 60;
+      allow update: if signedIn()
+        && resource.data.status == 'pending'
+        && request.auth.uid != resource.data.studentId
+        && (request.auth.uid == resource.data.endorserId || isAdmin())
+        && changedOnly(['status', 'note', 'decidedBy', 'updatedAt'])
+        && request.resource.data.status in ['approved', 'declined']
+        && request.resource.data.decidedBy == request.auth.uid;
+      allow delete: if signedIn() && (
+        (resource.data.studentId == request.auth.uid
+          && resource.data.status == 'pending') || isAdmin()
+      );
+    }
+
+    // Follows: doc id is followerId_targetId, created/deleted only
+    // by the follower. Counts live on user docs (counter rules above).
+    match /follows/{followId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.followerId == request.auth.uid
+        && request.resource.data.targetId is string
+        && request.resource.data.targetId != request.auth.uid
+        && followId == request.auth.uid + '_' + request.resource.data.targetId;
+      allow update: if false;
+      allow delete: if signedIn()
+        && resource.data.followerId == request.auth.uid;
+    }
+
+    // Premium subscriptions: manual JazzCash/Easypaisa payment with
+    // admin TID verification, same honest pattern as escrow. The
+    // user can never set their own subscription active.
+    match /premiumSubscriptions/{subscriptionId} {
+      allow read: if signedIn() && (
+        resource.data.userId == request.auth.uid || isAdmin()
+      );
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending_payment'
+        && ((request.resource.data.planId == 'monthly'
+              && request.resource.data.amount == 999)
+            || (request.resource.data.planId == 'semester'
+              && request.resource.data.amount == 2499));
+      // Payer submits TID proof: pending_payment -> pending_verification.
+      allow update: if signedIn()
+        && resource.data.userId == request.auth.uid
+        && resource.data.status == 'pending_payment'
+        && request.resource.data.status == 'pending_verification'
+        && changedOnly(['status', 'paymentMethod', 'paymentNumber', 'tid',
+                        'screenshotUrl', 'submittedBy', 'submittedAt',
+                        'rejectionNote', 'updatedAt'])
+        && request.resource.data.paymentMethod in ['jazzcash', 'easypaisa']
+        && request.resource.data.paymentNumber == '03336868936'
+        && request.resource.data.tid is string
+        && request.resource.data.tid.size() >= 6
+        && request.resource.data.tid.size() <= 30
+        && request.resource.data.submittedBy == request.auth.uid
+        && request.resource.data.submittedAt == request.time;
+      // Admin verifies -> active, or rejects -> pending_payment.
+      allow update: if isAdmin()
+        && resource.data.status == 'pending_verification'
+        && changedOnly(['status', 'verifiedBy', 'activatedAt', 'expiresAt',
+                        'rejectionNote', 'updatedAt'])
+        && request.resource.data.verifiedBy == request.auth.uid
+        && request.resource.data.status in ['active', 'pending_payment'];
       allow delete: if isAdmin();
     }
 

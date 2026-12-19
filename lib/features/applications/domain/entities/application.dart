@@ -22,6 +22,8 @@ class Application {
     this.verifiedAt,
     this.rejectionNote,
     this.createdAt,
+    this.packageName = '',
+    this.packagePrice = 0,
   });
   final String id;
   final String targetType;
@@ -48,4 +50,7 @@ class Application {
   final DateTime? verifiedAt;
   final String? rejectionNote; // set when admin rejects
   final DateTime? createdAt;
+  /// Chosen gig package (Basic/Standard/Premium); empty for projects.
+  final String packageName;
+  final int packagePrice;
 }

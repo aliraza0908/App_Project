@@ -1,4 +1,8 @@
 /// Allowed values for the `category` field (enum stored as a String).
+import '../../../product/domain/product_logic.dart';
+
+export '../../../product/domain/product_logic.dart' show GigPackage;
+
 const List<String> gigCategories = ['Development', 'Design', 'AI & Data', 'Writing', 'Marketing'];
 
 /// Domain entity: one gig. Pure Dart — Firestore mapping lives in
@@ -18,6 +22,10 @@ class Gig {
     this.ownerName = '',
     this.createdAt,
     this.updatedAt,
+    this.packages = const [],
+    this.views = 0,
+    this.applicationsCount = 0,
+    this.savesCount = 0,
   });
 
   final String id;
@@ -33,6 +41,14 @@ class Gig {
   final String ownerName;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+  /// Basic/Standard/Premium tiers; empty means derive defaults.
+  final List<GigPackage> packages;
+  final int views;
+  final int applicationsCount;
+  final int savesCount;
+
+  List<GigPackage> get effectivePackages =>
+      packages.length == 3 ? packages : defaultPackages(price, deliveryDays);
 
   /// True when the editable fields are identical (used to skip empty updates).
   bool hasSameContent(Gig other) =>
@@ -43,7 +59,8 @@ class Gig {
       description == other.description &&
       contactEmail == other.contactEmail &&
       isActive == other.isActive &&
-      imageUrl == other.imageUrl;
+      imageUrl == other.imageUrl &&
+      _packagesEqual(effectivePackages, other.effectivePackages);
 }
 
 /// Error with a message that is safe to show to the user.
@@ -52,4 +69,15 @@ class GigException implements Exception {
   final String message;
   @override
   String toString() => message;
+}
+
+bool _packagesEqual(List<GigPackage> a, List<GigPackage> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].name != b[i].name || a[i].price != b[i].price ||
+        a[i].deliveryDays != b[i].deliveryDays ||
+        a[i].revisions != b[i].revisions ||
+        a[i].features.join('|') != b[i].features.join('|')) return false;
+  }
+  return true;
 }

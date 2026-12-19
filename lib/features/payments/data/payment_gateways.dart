@@ -56,6 +56,53 @@ class StripePaymentGateway implements PaymentGateway {
       _call('refund', applicationId, amountPkr);
 }
 
+/// Automated JazzCash / Easypaisa merchant gateway (structure ready).
+///
+/// Real activation needs a JazzCash/Easypaisa MERCHANT account, which
+/// only Ali can open with his CNIC/business documents, plus a small
+/// backend holding the merchant integrity salt / hash key — secrets
+/// must never ship inside the app. The backend contract mirrors the
+/// Stripe one: POST {backendUrl}/payments/{fund|release|refund} with
+/// {applicationId, amountPkr, method}; the backend creates the
+/// merchant transaction and returns 2xx only after the provider
+/// callback confirms. Until then the app uses the manual TID flow
+/// (manual_payment.dart) and this class stays unused unless built with
+/// --dart-define=JAZZCASH_BACKEND_URL=... (or EASYPAISA_BACKEND_URL).
+class MerchantWalletGateway implements PaymentGateway {
+  MerchantWalletGateway({required this.backendUrl, required this.method});
+  final String backendUrl;
+  final String method; // jazzcash | easypaisa
+
+  @override
+  bool get isTestMode => backendUrl.contains('sandbox') || backendUrl.contains('test');
+
+  Future<void> _call(String action, String applicationId, int amountPkr) async {
+    final response = await http.post(
+      Uri.parse('$backendUrl/payments/$action'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'applicationId': applicationId,
+        'amountPkr': amountPkr,
+        'method': method,
+      }),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw PaymentException(
+          'Payment $action failed (${response.statusCode}). Please try again.');
+    }
+  }
+
+  @override
+  Future<void> fundEscrow({required String applicationId, required int amountPkr}) =>
+      _call('fund', applicationId, amountPkr);
+  @override
+  Future<void> releaseEscrow({required String applicationId, required int amountPkr}) =>
+      _call('release', applicationId, amountPkr);
+  @override
+  Future<void> refundEscrow({required String applicationId, required int amountPkr}) =>
+      _call('refund', applicationId, amountPkr);
+}
+
 /// Picks Stripe when configured via --dart-define, else test mode.
 PaymentGateway defaultPaymentGateway() {
   const backendUrl = String.fromEnvironment('STRIPE_BACKEND_URL');

@@ -25,6 +25,8 @@ class ApplicationModel extends Application {
     super.verifiedAt,
     super.rejectionNote,
     super.createdAt,
+    super.packageName,
+    super.packagePrice,
   });
 
   factory ApplicationModel.fromEntity(Application a) => ApplicationModel(
@@ -49,6 +51,8 @@ class ApplicationModel extends Application {
         verifiedAt: a.verifiedAt,
         rejectionNote: a.rejectionNote,
         createdAt: a.createdAt,
+        packageName: a.packageName,
+        packagePrice: a.packagePrice,
       );
 
   Map<String, dynamic> toMap() => {
@@ -62,6 +66,8 @@ class ApplicationModel extends Application {
         'status': status,
         'paymentStatus': paymentStatus,
         'amount': amount,
+        'packageName': packageName,
+        'packagePrice': packagePrice,
       };
 
   factory ApplicationModel.fromMap(String id, Map<String, dynamic> map) => ApplicationModel(
@@ -86,5 +92,7 @@ class ApplicationModel extends Application {
         verifiedAt: (map['verifiedAt'] as Timestamp?)?.toDate(),
         rejectionNote: map['rejectionNote'] as String?,
         createdAt: (map['createdAt'] as Timestamp?)?.toDate(),
+        packageName: map['packageName'] as String? ?? '',
+        packagePrice: (map['packagePrice'] as num?)?.toInt() ?? 0,
       );
 }

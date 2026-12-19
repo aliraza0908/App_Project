@@ -10,11 +10,85 @@ Widget smallLabel(String value) => Padding(padding:const EdgeInsets.only(bottom:
 Widget tTitle(String value,{double size=22})=>Text(value,style:TextStyle(fontSize:size,fontWeight:FontWeight.w700,letterSpacing:-.7));
 Widget secondary(String value)=>Builder(builder:(ctx)=>Text(value,style:TextStyle(fontSize:14,color:ctx.mutedColor,height:1.5)));
 void toast(BuildContext ctx,String message){ScaffoldMessenger.of(ctx).hideCurrentSnackBar();ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text(message),behavior:SnackBarBehavior.floating));}
-class TCard extends StatelessWidget { const TCard({super.key,required this.child,this.color=Pal.card,this.padding=18});final Widget child;final Color color;final double padding;
- @override Widget build(BuildContext ctx)=>Container(margin:const EdgeInsets.only(bottom:14),padding:EdgeInsets.all(padding),decoration:BoxDecoration(color:color==Pal.card?ctx.surfaceColor:(color==Pal.lilac?ctx.lilacColor:color),borderRadius:BorderRadius.circular(23),border:Border.all(color:ctx.lineColor)),child:child);
+class TCard extends StatelessWidget { const TCard({super.key,required this.child,this.color=Pal.card,this.padding=20});final Widget child;final Color color;final double padding;
+ @override Widget build(BuildContext ctx)=>Container(margin:const EdgeInsets.only(bottom:16),padding:EdgeInsets.all(padding),decoration:BoxDecoration(color:color==Pal.card?ctx.surfaceColor:(color==Pal.lilac?ctx.lilacColor:color),borderRadius:BorderRadius.circular(26),border:Border.all(color:ctx.lineColor.withValues(alpha:.75)),boxShadow:Pal.softShadow(ctx.isDark)),child:Material(color:Colors.transparent,child:child));
+}
+
+/// New Talaash mark: a plum rounded square, gold search ring and an
+/// olive spark — "search" (talaash) + opportunity. Used in the app bar,
+/// splash and launcher icon so the brand matches everywhere.
+class TalaashLogo extends StatelessWidget {
+  const TalaashLogo({super.key, this.size = 36});
+  final double size;
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size, height: size,
+        decoration: BoxDecoration(
+          gradient: Pal.brandGradient,
+          borderRadius: BorderRadius.circular(size * .32),
+          boxShadow: [BoxShadow(color: Pal.purple.withValues(alpha: .35), blurRadius: 12, offset: const Offset(0, 5))],
+        ),
+        child: Stack(alignment: Alignment.center, children: [
+          Icon(Icons.search_rounded, color: Colors.white, size: size * .58),
+          Positioned(right: size * .14, top: size * .12,
+              child: Icon(Icons.auto_awesome, color: Pal.accentGold, size: size * .30)),
+        ]),
+      );
+}
+
+/// Sign-out that actually leaves: capture navigator + auth BEFORE any
+/// pop/async gap. The old drawer code popped the drawer first, then
+/// checked context.mounted on the unmounted drawer — navigation was
+/// silently skipped and the user stayed on the same screen.
+Future<void> confirmSignOut(BuildContext context) async {
+  final navigator = Navigator.of(context);
+  final auth = TalaashScope.auth(context);
+  final store = TalaashScope.of(context);
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Sign out?'),
+      content: const Text('You will need to sign in again to use Talaash.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Stay')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sign out')),
+      ],
+    ),
+  );
+  if (confirmed != true) return;
+  await auth.signOut();
+  store.signedIn = false;
+  store.refresh();
+  navigator.pushNamedAndRemoveUntil('/welcome', (route) => false);
 }
 class TButton extends StatelessWidget {const TButton(this.text,{super.key,required this.onTap,this.icon,this.outline=false,this.color=Pal.purple});final String text;final VoidCallback onTap;final IconData? icon;final bool outline;final Color color;
- @override Widget build(BuildContext ctx)=>FilledButton.icon(onPressed:onTap,style:FilledButton.styleFrom(backgroundColor:outline?ctx.surfaceColor:color,foregroundColor:outline?ctx.inkColor:Colors.white,padding:const EdgeInsets.symmetric(vertical:15,horizontal:19),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(15),side:outline?BorderSide(color:ctx.lineColor):BorderSide.none)),icon:Icon(icon??Icons.arrow_forward_rounded,size:18),label:Text(text,style:const TextStyle(fontWeight:FontWeight.w600)));
+ @override Widget build(BuildContext ctx){
+  final fg = outline ? ctx.inkColor : Colors.white;
+  return Material(
+    color: Colors.transparent,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(17),
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: outline ? null : (color == Pal.purple ? Pal.brandGradient : LinearGradient(colors: [color, color.withValues(alpha: .82)])),
+          color: outline ? ctx.surfaceColor : null,
+          borderRadius: BorderRadius.circular(17),
+          border: outline ? Border.all(color: ctx.lineColor) : null,
+          boxShadow: outline ? null : [BoxShadow(color: color.withValues(alpha: .30), blurRadius: 16, offset: const Offset(0, 7))],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 20),
+          child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(icon ?? Icons.arrow_forward_rounded, size: 18, color: fg),
+            const SizedBox(width: 9),
+            Flexible(child: Text(text, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: fg))),
+          ]),
+        ),
+      ),
+    ),
+  );
+ }
 }
 class TInput extends StatelessWidget {const TInput(this.label,{super.key,this.controller,this.validator,this.keyboardType,this.maxLines=1,this.obscure=false,this.hint});final String label;final TextEditingController? controller;final FormFieldValidator<String>? validator;final TextInputType? keyboardType;final int maxLines;final bool obscure;final String? hint;
  @override Widget build(BuildContext ctx)=>Padding(padding:const EdgeInsets.only(bottom:14),child:TextFormField(controller:controller,validator:validator,keyboardType:keyboardType,maxLines:maxLines,obscureText:obscure,decoration:InputDecoration(labelText:label,hintText:hint)));
@@ -38,17 +112,11 @@ class TPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 66,
+        titleSpacing: 8,
         title: Row(children: [
-          Container(
-            width: 34, height: 34,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: Pal.purple, borderRadius: BorderRadius.circular(11),
-            ),
-            child: const Icon(Icons.auto_awesome, color: Colors.white, size: 19),
-          ),
+          const TalaashLogo(size: 36),
           const SizedBox(width: 9),
-          const Text('talaash', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -.6)),
+          const Flexible(child: Text('talaash', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -.6))),
         ]),
         actions: [
           ...actions,
@@ -99,20 +167,29 @@ class TPage extends StatelessWidget {
                   children: [
                     for (final item in _tabs(store.role))
                       Expanded(
-                        child: InkWell(
-                          onTap: () => Nav.replace(context, item.$2),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(item.$3, color: Pal.purple, size: 23),
-                                const SizedBox(height: 2),
-                                Text(item.$1, style: TextStyle(fontSize: 10, color: context.mutedColor)),
-                              ],
+                        child: Builder(builder: (ctx) {
+                          final selected = ModalRoute.of(ctx)?.settings.name == '/${item.$2}';
+                          return InkWell(
+                            onTap: () => Nav.replace(context, item.$2),
+                            borderRadius: BorderRadius.circular(16),
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                              padding: const EdgeInsets.symmetric(vertical: 7),
+                              decoration: BoxDecoration(
+                                gradient: selected ? Pal.brandGradient : null,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(item.$3, color: selected ? Colors.white : context.mutedColor, size: 22),
+                                  const SizedBox(height: 2),
+                                  Text(item.$1, style: TextStyle(fontSize: 10.5, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: selected ? Colors.white : context.mutedColor)),
+                                ],
+                              ),
                             ),
-                          ),
-                        ),
+                          );
+                        }),
                       ),
                   ],
                 ),
@@ -172,18 +249,13 @@ class TPage extends StatelessWidget {
             ListTile(
               leading: Icon(item.$1, color: Pal.purple),
               title: Text(item.$2),
-              onTap: () { Navigator.pop(context); Nav.go(context, item.$3); },
+              onTap: () { final nav = Navigator.of(context); nav.pop(); nav.pushNamed('/${item.$3}'); },
             ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.logout_rounded, color: Colors.redAccent),
             title: const Text('Sign out'),
-            onTap: () async {
-              Navigator.pop(context);
-              await TalaashScope.auth(context).signOut();
-              store.signedIn = false; store.refresh();
-              if (context.mounted) Nav.replace(context, 'welcome');
-            },
+            onTap: () => confirmSignOut(context),
           ),
         ]),
       ),
@@ -240,6 +312,10 @@ class HeroBanner extends StatelessWidget {
 }
 Widget sectionHeader(String value,[String? action,VoidCallback? onTap])=>Padding(padding:const EdgeInsets.only(top:7,bottom:14),child:Row(children:[Expanded(child:tTitle(value,size:20)),if(action!=null)TextButton(onPressed:onTap,child:Text(action))]));
 Widget tag(String label)=>Builder(builder:(ctx)=>Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:6),decoration:BoxDecoration(color:ctx.lilacColor,borderRadius:BorderRadius.circular(10)),child:Text(label,style:TextStyle(fontSize:11,color:ctx.isDark?Pal.darkInk:Pal.purple,fontWeight:FontWeight.w600))));
+Widget verifiedTick({double size = 17}) => Tooltip(
+      message: 'Verified by Talaash admin',
+      child: Icon(Icons.verified_rounded, size: size, color: Color(0xFF1D9BF0)),
+    );
 Widget avatar(String name,{double radius=23,String? photoUrl})=>Portrait(name,radius:radius,photoUrl:photoUrl);
 Widget categoryChips(BuildContext ctx,{String? selected}) {final s=TalaashScope.of(ctx);return Wrap(spacing:7,runSpacing:6,children:[for(final v in ['All','Development','Design','AI & Data','Writing','Marketing'])ChoiceChip(label:Text(v),selected:(selected??s.category)==v,onSelected:(_){s.category=v;s.refresh();})]);}
 Widget postTile(BuildContext ctx,TPost p){
@@ -263,7 +339,7 @@ Widget gigTile(BuildContext ctx,TGig g){
  final s=TalaashScope.of(ctx);
  return TCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
    NetworkCover(category:g.category,height:138,imageUrl:g.imageUrl),const SizedBox(height:13),
-   Row(children:[tag(g.category),const Spacer(),Text('PKR ${g.price}',style:const TextStyle(fontWeight:FontWeight.w800,color:Pal.purple))]),
+   Row(children:[tag(g.category),const Spacer(),Container(padding:const EdgeInsets.symmetric(horizontal:11,vertical:6),decoration:BoxDecoration(gradient:Pal.oliveGradient,borderRadius:BorderRadius.circular(11)),child:Text('PKR ${g.price}',style:const TextStyle(fontWeight:FontWeight.w800,color:Colors.white,fontSize:13)))]),
    const SizedBox(height:12),tTitle(g.title,size:19),const SizedBox(height:6),secondary(g.description),const SizedBox(height:13),
    Row(children:[avatar(g.owner,radius:16),const SizedBox(width:8),Expanded(child:Text(g.owner)),
      IconButton(tooltip:'Save gig',onPressed:(){g.saved=!g.saved;s.refresh();},icon:Icon(g.saved?Icons.bookmark:Icons.bookmark_border)),
@@ -278,7 +354,7 @@ Widget projectTile(BuildContext ctx,TProject p){
      IconButton(tooltip:'Save project',onPressed:()=>s.toggleProjectSave(p),icon:Icon(s.savedProjects.contains(p.id)?Icons.bookmark:Icons.bookmark_outline)),
      TButton('Details',onTap:(){s.activeProjectId=p.id;Nav.go(ctx,'project_details');},icon:Icons.chevron_right)])]));
 }
-Widget memberTile(BuildContext ctx,TMember m){final s=TalaashScope.of(ctx);return TCard(child:Row(children:[avatar(m.name,photoUrl:m.photoUrl),const SizedBox(width:13),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m.name,style:const TextStyle(fontWeight:FontWeight.bold)),secondary('${m.skill} · Semester ${m.semester}'),if(m.ratingCount>0)Row(children:[ratingStars(m.ratingAverage,size:15),const SizedBox(width:6),Text('${m.ratingAverage.toStringAsFixed(1)} (${m.ratingCount})',style:const TextStyle(fontSize:12))]),Text('From PKR ${m.rate}',style:const TextStyle(fontSize:12,color:Pal.gold))])),IconButton(onPressed:(){s.activeMemberId=m.id;Nav.go(ctx,'talent_profile');},icon:const Icon(Icons.chevron_right))]));}
+Widget memberTile(BuildContext ctx,TMember m){final s=TalaashScope.of(ctx);return TCard(child:Row(children:[avatar(m.name,photoUrl:m.photoUrl),const SizedBox(width:13),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(mainAxisSize:MainAxisSize.min,children:[Flexible(child:Text(m.name,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold))),if(m.verified)...[const SizedBox(width:5),verifiedTick()]]),secondary('${m.skill} · Semester ${m.semester}'),if(m.ratingCount>0)Row(children:[ratingStars(m.ratingAverage,size:15),const SizedBox(width:6),Text('${m.ratingAverage.toStringAsFixed(1)} (${m.ratingCount})',style:const TextStyle(fontSize:12))]),Text('From PKR ${m.rate}',style:const TextStyle(fontSize:12,color:Pal.gold))])),IconButton(onPressed:(){s.activeMemberId=m.id;Nav.go(ctx,'talent_profile');},icon:const Icon(Icons.chevron_right))]));}
 
 /// Profile completeness progress card; tap goes to Edit Profile.
 class ProfileCompletenessCard extends StatelessWidget {

@@ -4,6 +4,8 @@ import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../../shared/widgets/states.dart';
 import '../domain/gig_filter.dart';
+import '../../ai/smart_helper.dart';
+import '../../../core/theme.dart';
 
 /// Discover gigs with search, category + budget filters and sorting.
 class DiscoverGigsPage extends StatefulWidget {
@@ -36,6 +38,22 @@ class _DiscoverGigsPageState extends State<DiscoverGigsPage> {
             onChanged: (v) => setState(() => _query = v),
           ),
         ),
+        Wrap(spacing: 7, runSpacing: 6, children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 7),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.auto_awesome, size: 15, color: Pal.olive),
+              SizedBox(width: 5),
+              Text('Smart search:', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+            ]),
+          ),
+          for (final suggestion in SmartHelper.searchSuggestions(_query))
+            ActionChip(
+              label: Text(suggestion),
+              onPressed: () => setState(() => _query = suggestion),
+            ),
+        ]),
+        const SizedBox(height: 12),
         categoryChips(context),
         const SizedBox(height: 12),
         Wrap(spacing: 7, runSpacing: 6, children: [
@@ -65,6 +83,27 @@ class _DiscoverGigsPageState extends State<DiscoverGigsPage> {
             onChanged: (v) => setState(() => _sort = v ?? GigSort.newest),
           ),
         ]),
+        if (s.skills.trim().isNotEmpty && s.gigs.isNotEmpty) ...[
+          sectionHeader('Smart matches for your skills'),
+          TCard(color: Pal.lilac, child: secondary(
+              'On-device matching against your profile skills (${s.skills}). Transparent and rule-based — no data leaves your phone.')),
+          for (final entry in (s.gigs
+                  .map((g) => (gig: g, match: SmartHelper.matchScore(
+                      gigText: '${g.title} ${g.category} ${g.description}', skills: s.skills)))
+                  .where((e) => e.match.score > 0)
+                  .toList()
+                ..sort((a, b) => b.match.score.compareTo(a.match.score)))
+              .take(3)) ...[
+            Row(children: [
+              tag('${entry.match.score}% match'),
+              const SizedBox(width: 7),
+              Expanded(child: Text(entry.match.matched.join(', '),
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
+            ]),
+            const SizedBox(height: 7),
+            gigTile(context, entry.gig),
+          ],
+        ],
         sectionHeader('${visible.length} services available'),
         if (s.loading && s.gigs.isEmpty) const SkeletonList(),
         for (final g in visible) gigTile(context, g),

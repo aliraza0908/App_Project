@@ -7,6 +7,7 @@ import '../../../core/validators.dart';
 import '../../../data/store.dart';
 import '../domain/entities/gig.dart';
 import '../../../shared/widgets/pieces.dart';
+import '../../ai/smart_helper.dart';
 
 /// Shared form for Create Gig and Edit Gig (same fields, same validation).
 class GigFormScreen extends StatefulWidget {
@@ -175,6 +176,24 @@ class _GigFormScreenState extends State<GigFormScreen> {
                   textCapitalization: TextCapitalization.sentences,
                   decoration: _decoration('Description', helper: '20–500 characters'),
                   validator: GigValidators.description,
+                ),
+                const SizedBox(height: 4),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: _saving ? null : () {
+                      final store = TalaashScope.of(context);
+                      setState(() => _description.text = SmartHelper.gigDescription(
+                            title: _title.text,
+                            category: _category ?? '',
+                            existing: _description.text,
+                            skills: store.skills,
+                          ));
+                      toast(context, 'Smart draft added — edit it before saving');
+                    },
+                    icon: const Icon(Icons.auto_awesome, size: 17),
+                    label: const Text('Smart description helper (on-device)'),
+                  ),
                 ),
                 gap,
                 TextFormField(

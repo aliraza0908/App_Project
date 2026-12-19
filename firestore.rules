@@ -62,7 +62,12 @@ service cloud.firestore {
       allow create: if isOwner(userId)
         && request.resource.data.role in ['student', 'client'];
       allow update: if isOwner(userId)
-        && request.resource.data.role == resource.data.role;
+        && request.resource.data.role == resource.data.role
+        // Users can request verification but never grant their own tick.
+        && request.resource.data.get('verified', false) == resource.data.get('verified', false);
+      // Admin grants/revokes the verification tick only.
+      allow update: if isAdmin()
+        && changedOnly(['verified', 'verificationStatus', 'updatedAt']);
       allow delete: if isOwner(userId) || isAdmin();
 
       // Own gigs (full CRUD form): owner only.

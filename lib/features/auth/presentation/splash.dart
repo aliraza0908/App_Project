@@ -29,6 +29,7 @@ class _SplashPageState extends State<SplashPage> {
   @override void dispose(){_timer?.cancel();super.dispose();}
   @override Widget build(BuildContext context) {
     return TPage(title:'Find your next opportunity.',subtitle:'A better start for emerging talent.',tag:'TALAASH / WELCOME',nav:false,children:[
+  const Center(child:Padding(padding:EdgeInsets.symmetric(vertical:26),child:TalaashLogo(size:104))),
   HeroBanner(heading:'Your skills deserve to be discovered.',caption:'A student-first community for sharing work, finding projects and building connections.',cta:'Get started',onTap:()=>Nav.go(context,'welcome')),
   const Center(child:Padding(padding:EdgeInsets.only(top:18),child:CircularProgressIndicator())),
 ]);

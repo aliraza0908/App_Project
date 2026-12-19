@@ -297,6 +297,9 @@ class TalaashStore extends ChangeNotifier {
   bool notificationsEnabled = true;
   bool onlySavedFeed = false;
   bool discoverable = true;
+  bool myVerified = false;
+  String myVerificationStatus = 'none';
+  bool premiumWaitlist = false;
   bool moderationEnabled = true;
   bool hiringEnabled = true;
   String search = '';
@@ -489,6 +492,8 @@ class TalaashStore extends ChangeNotifier {
           blocked: old?.blocked ?? false,
           uid: d['_id'] as String,
           photoUrl: d['photoUrl'] as String?,
+          verified: d['verified'] == true,
+          verificationStatus: d['verificationStatus'] as String? ?? 'none',
         );
       }));
       _applyRelations();
@@ -616,6 +621,9 @@ class TalaashStore extends ChangeNotifier {
       semester = (profile['semester'] as num?)?.toInt() ?? semester;
       discoverable = profile['discoverable'] as bool? ?? discoverable;
       photoUrl = profile['photoUrl'] as String? ?? photoUrl;
+      myVerified = profile['verified'] == true;
+      myVerificationStatus = profile['verificationStatus'] as String? ?? 'none';
+      premiumWaitlist = profile['premiumWaitlist'] == true;
       if (role == 'admin') _watchAdminPayments();
       notifyListeners();
     } catch (_) {}
@@ -802,6 +810,37 @@ class TalaashStore extends ChangeNotifier {
       }
     }
     refresh();
+  }
+
+  /// Verification tick flow: user requests (submits ID details note),
+  /// admin approves in User management, tick appears everywhere.
+  /// Rules stop users setting their own verified flag.
+  Future<void> requestVerification(String idNote) async {
+    if (_uid == null) return;
+    myVerificationStatus = 'pending';
+    notifyListeners();
+    await _users.updateProfile(_uid!, {
+      'verificationStatus': 'pending',
+      'verificationNote': idNote.trim(),
+    });
+  }
+
+  Future<void> adminSetVerified(TMember m, bool verified) async {
+    if (m.uid == null) return;
+    m.verified = verified;
+    m.verificationStatus = verified ? 'verified' : 'rejected';
+    notifyListeners();
+    await _users.updateProfile(m.uid!, {
+      'verified': verified,
+      'verificationStatus': m.verificationStatus,
+    });
+  }
+
+  Future<void> joinPremiumWaitlist() async {
+    if (_uid == null) return;
+    premiumWaitlist = true;
+    notifyListeners();
+    await _users.updateProfile(_uid!, {'premiumWaitlist': true});
   }
 
   void toggleConnection(TMember m) {

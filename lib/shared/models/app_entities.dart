@@ -36,7 +36,7 @@ class TProject {
   String? ownerId;
 }
 class TMember {
-  TMember(this.id, this.name, this.skill, this.semester, this.rate, {this.connected = false, this.shortlisted = false, this.blocked = false, this.uid, this.photoUrl, this.ratingAverage = 0, this.ratingCount = 0});
+  TMember(this.id, this.name, this.skill, this.semester, this.rate, {this.connected = false, this.shortlisted = false, this.blocked = false, this.uid, this.photoUrl, this.ratingAverage = 0, this.ratingCount = 0, this.verified = false, this.verificationStatus = 'none'});
   final int id;
   String name, skill;
   int semester, rate;
@@ -45,6 +45,8 @@ class TMember {
   String? photoUrl;
   double ratingAverage;
   int ratingCount;
+  bool verified;
+  String verificationStatus;
 }
 class TApplication {
   TApplication(this.projectId, this.memberId, this.message, {this.status = 'Pending', this.docId, this.targetType = 'project', this.targetTitle = '', this.applicantId, this.ownerId, this.applicantName = '', this.paymentStatus = 'pending', this.amount = 0, this.paymentMethod, this.paymentNumber, this.tid, this.screenshotUrl, this.submittedBy, this.submittedAt, this.verifiedBy, this.verifiedAt, this.rejectionNote});

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://talaash-app-amber.vercel.app/sitemap.xml

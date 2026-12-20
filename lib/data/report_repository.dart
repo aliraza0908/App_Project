@@ -14,8 +14,36 @@ class ReportRepository extends FirestoreRepository {
       'topic': topic,
       'targetType': targetType,
       'targetId': targetId,
+      'status': 'pending',
       'resolved': false,
       'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    return ref.id;
+  }
+
+  /// Report a feed post. Canonical shape for admin moderation:
+  /// {reporterId, postId, reason, status: 'pending', createdAt}.
+  /// topic/targetType/targetId/resolved are also written so the
+  /// existing reports rules (topic required) and admin screens
+  /// keep working unchanged.
+  Future<String> createPostReport({
+    required String reporterId,
+    required String postId,
+    required String reason,
+  }) async {
+    final cleanReason = reason.trim();
+    final topic = 'Post report: $cleanReason';
+    final ref = await _col.add({
+      'reporterId': reporterId,
+      'postId': postId,
+      'reason': cleanReason,
+      'status': 'pending',
+      'createdAt': FieldValue.serverTimestamp(),
+      'topic': topic.length <= 300 ? topic : topic.substring(0, 300),
+      'targetType': 'post',
+      'targetId': postId,
+      'resolved': false,
       'updatedAt': FieldValue.serverTimestamp(),
     });
     return ref.id;

@@ -8,10 +8,13 @@ class PostRepository extends FirestoreRepository {
   Stream<List<Map<String, dynamic>>> watchPosts() => _col.snapshots().map(
       (snap) => sortedByCreatedDesc(snap.docs.map(withId).toList()));
 
-  Future<String> createPost({required String authorId, required String authorName, required String text, required String kind, String? mediaName, String? mediaUrl, String? repostOf, String? originalAuthor}) async {
+  Future<String> createPost({required String authorId, required String authorName, required String text, required String kind, String? mediaName, String? mediaUrl, String? repostOf, String? originalAuthor, String authorRole = ''}) async {
     final ref = await _col.add({
       'authorId': authorId,
       'authorName': authorName,
+      // Role at publish time so the feed can filter Students/Clients
+      // without joining profiles; older posts simply lack it.
+      'authorRole': authorRole,
       'text': text,
       'kind': kind,
       'likes': 0,
@@ -29,6 +32,17 @@ class PostRepository extends FirestoreRepository {
   }
 
   Future<void> deletePost(String id) => _col.doc(id).delete();
+
+  /// Author edits own post (firestore.rules: only the author may
+  /// change text/kind). editedAt marks it as edited in the feed;
+  /// likes/comments/media are untouched.
+  Future<void> updatePost(String id, {required String text, required String kind}) =>
+      _col.doc(id).update({
+        'text': text,
+        'kind': kind,
+        'editedAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
 
   Future<void> setLiked(String id, String uid, bool liked) => _col.doc(id).update({
         'likedBy': liked ? FieldValue.arrayUnion([uid]) : FieldValue.arrayRemove([uid]),

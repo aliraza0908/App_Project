@@ -28,9 +28,31 @@ class ClientProfilePage extends StatelessWidget {
               secondary(s.email),
               space,
               tag('Hiring partner'),
+              // Real count only, below the identity header; hidden at zero.
+              if (s.myProfileViews > 0) ...[
+                space,
+                secondary('${s.myProfileViews} profile views'),
+              ],
             ],
           ),
         ),
+        if (s.about.trim().isNotEmpty)
+          TCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                tTitle('About'),
+                space,
+                secondary(s.about),
+              ],
+            ),
+          ),
+        TButton(
+          'Edit profile',
+          icon: Icons.edit_outlined,
+          onTap: () => Nav.go(context, 'edit_profile'),
+        ),
+        space,
         TCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

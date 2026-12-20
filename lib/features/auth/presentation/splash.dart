@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../../core/config/access_config.dart';
 import '../../../core/router.dart';
 import '../../../data/store.dart';
 import '../data/repositories/auth_repository_impl.dart';
@@ -21,6 +22,11 @@ class SplashPage extends StatefulWidget {
 
 class _SplashPageState extends State<SplashPage> {
   final List<Timer> _timers = [];
+
+  /// Non-null when the restored session was banned: the account has
+  /// already been signed out and this reason ('' = none recorded)
+  /// is shown instead of entering the app.
+  String? _bannedReason;
 
   Future<void> _wait(Duration duration) {
     final completer = Completer<void>();
@@ -63,6 +69,18 @@ class _SplashPageState extends State<SplashPage> {
     }
     var needsVerification = false;
     if (uid != null) {
+      // Banned accounts are signed out here and never routed inside.
+      String? banned;
+      try {
+        banned = await repo.bannedReason();
+      } catch (_) {
+        banned = null;
+      }
+      if (banned != null) {
+        await minDelay;
+        if (mounted) setState(() => _bannedReason = banned);
+        return;
+      }
       try {
         needsVerification = await repo.needsEmailVerification();
       } catch (_) {
@@ -98,6 +116,35 @@ class _SplashPageState extends State<SplashPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_bannedReason != null) {
+      return TPage(
+        title: 'Account suspended',
+        subtitle: 'This account cannot use Talaash.',
+        tag: 'TALAASH / SUSPENDED',
+        nav: false,
+        children: [
+          TCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.block_outlined, size: 36),
+                const SizedBox(height: 12),
+                secondary(AccessConfig.bannedError),
+                if (_bannedReason!.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  secondary('Reason: $_bannedReason'),
+                ],
+              ],
+            ),
+          ),
+          TButton(
+            'Back to sign in',
+            icon: Icons.login_outlined,
+            onTap: () => Nav.replace(context, 'welcome'),
+          ),
+        ],
+      );
+    }
     return TPage(
       title: 'Find your next opportunity.',
       subtitle: 'A better start for emerging talent.',

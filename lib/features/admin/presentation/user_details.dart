@@ -5,12 +5,12 @@ import '../../../data/member_directory.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../../shared/widgets/states.dart';
+import 'ban_actions.dart';
 import 'verification_actions.dart';
 
-/// Admin view of one member. There is deliberately NO restrict/ban
-/// button here: account restriction cannot be enforced from the app
-/// alone (it needs Firestore rules / a server), so the UI must not
-/// pretend it can.
+/// Admin view of one member, including real ban/unban: the flag set
+/// here is enforced by firestore.rules (writes blocked) and by the
+/// login/app-entry guard (signed out with the recorded reason).
 class UserDetailsPage extends StatelessWidget {
   const UserDetailsPage({super.key});
   @override
@@ -47,6 +47,9 @@ class UserDetailsPage extends StatelessWidget {
             final headline = (doc?['headline'] as String?)?.trim() ?? '';
             final university = (doc?['university'] as String?)?.trim() ?? '';
             final discoverable = doc?['discoverable'] != false;
+            final banned =
+                doc?['banned'] == true || doc?['accountStatus'] == 'banned';
+            final banReason = (doc?['banReason'] as String?)?.trim() ?? '';
             return TCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -84,8 +87,18 @@ class UserDetailsPage extends StatelessWidget {
                       tag(
                         discoverable ? 'Discoverable' : 'Hidden from discovery',
                       ),
+                      if (banned) tag('Banned'),
                     ],
                   ),
+                  if (banned && banReason.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Ban reason',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 5),
+                    SelectableText(banReason),
+                  ],
                   if (note.isNotEmpty) ...[
                     const SizedBox(height: 14),
                     const Text(
@@ -124,12 +137,35 @@ class UserDetailsPage extends StatelessWidget {
           ),
           space,
         ],
-        TCard(
-          color: Pal.lilac,
-          child: secondary(
-            'Account restriction is not available in the app yet — it needs server-side enforcement, so no fake restrict button is shown. Use Firebase Console for account-level action.',
+        if (m.uid != null)
+          StreamBuilder<Map<String, Map<String, dynamic>>>(
+            stream: MemberDirectory.watchProfiles(),
+            builder: (context, snap) {
+              final doc = snap.data?[m.uid];
+              final banned =
+                  doc?['banned'] == true || doc?['accountStatus'] == 'banned';
+              final role = (doc?['role'] as String?) ?? m.role;
+              if (role == 'admin') {
+                return TCard(
+                  color: Pal.lilac,
+                  child: secondary(
+                    'Admin accounts cannot be banned from the app. Use Firebase Console for account-level action.',
+                  ),
+                );
+              }
+              return TButton(
+                banned ? 'Unban user' : 'Ban user',
+                outline: banned,
+                icon: banned ? Icons.lock_open_outlined : Icons.block_outlined,
+                onTap: () => setUserBanned(
+                  context,
+                  uid: m.uid!,
+                  name: m.name,
+                  banned: !banned,
+                ),
+              );
+            },
           ),
-        ),
       ],
     );
   }

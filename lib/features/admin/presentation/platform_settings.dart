@@ -3,6 +3,7 @@ import '../../../core/router.dart';
 import '../../../data/platform_config.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
+import 'admin_log.dart';
 
 /// Platform controls wired to config/platform in Firestore:
 /// - Moderation tools off -> post/project moderation screens close
@@ -27,6 +28,13 @@ class PlatformSettingsPage extends StatelessWidget {
               final ok = await PlatformConfig.update(key, value);
               if (!context.mounted) return;
               if (ok) {
+                await AdminLog.record(
+                  action: 'platform_setting',
+                  targetType: 'config',
+                  targetId: 'platform',
+                  details: '$key = $value',
+                );
+                if (!context.mounted) return;
                 if (key == 'moderationEnabled') {
                   s.moderationEnabled = value;
                 } else {

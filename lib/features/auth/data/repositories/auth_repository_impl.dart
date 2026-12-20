@@ -25,6 +25,8 @@ class AuthRepositoryImpl implements AuthRepository {
       email: map['email'] as String? ?? email,
       role: map['role'] as String? ?? 'student',
       emailVerified: map['emailVerified'] as bool? ?? false,
+      banned: map['banned'] == true || map['accountStatus'] == 'banned',
+      banReason: map['banReason'] as String? ?? '',
     );
   }
 
@@ -61,6 +63,8 @@ class AuthRepositoryImpl implements AuthRepository {
       email: map['email'] as String? ?? '',
       role: map['role'] as String? ?? 'student',
       emailVerified: map['emailVerified'] as bool? ?? false,
+      banned: map['banned'] == true || map['accountStatus'] == 'banned',
+      banReason: map['banReason'] as String? ?? '',
     );
   }
 
@@ -79,6 +83,8 @@ class AuthRepositoryImpl implements AuthRepository {
               email: map['email'] as String? ?? '',
               role: map['role'] as String? ?? 'student',
               emailVerified: map['emailVerified'] as bool? ?? false,
+              banned: map['banned'] == true || map['accountStatus'] == 'banned',
+              banReason: map['banReason'] as String? ?? '',
             ),
     );
   }
@@ -130,6 +136,9 @@ class AuthRepositoryImpl implements AuthRepository {
           return 'Sign-in was cancelled.';
         case 'account-exists-with-different-credential':
           return 'An account already exists with this email using a different sign-in method. Please sign in with that method.';
+        case 'account-banned':
+          return error.message ??
+              'Your Talaash account has been suspended by an administrator.';
         case 'student-email-required':
           return error.message ??
               'Students must register with their university email (.edu.pk)';
@@ -151,18 +160,23 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 }
 
-
 /// Verification-gate helpers as an extension, so the domain interface
 /// (and test fakes implementing it) stay unchanged. Social-only
 /// accounts have no password to verify against; the gate applies to
 /// password accounts whose email is not verified yet.
 extension AuthRepositoryGate on AuthRepository {
-  List<String> get providerIds =>
-      this is AuthRepositoryImpl
-          ? (this as AuthRepositoryImpl).providerIds
-          : const [];
+  List<String> get providerIds => this is AuthRepositoryImpl
+      ? (this as AuthRepositoryImpl).providerIds
+      : const [];
 
   bool get hasPasswordProvider => providerIds.contains('password');
+
+  /// Ban reason when the restored session belongs to a banned
+  /// account (the datasource signs it out), else null. '' means
+  /// banned without a recorded reason.
+  Future<String?> bannedReason() async => this is AuthRepositoryImpl
+      ? (this as AuthRepositoryImpl)._datasource.currentBanReason()
+      : null;
 
   Future<bool> needsEmailVerification() async {
     if (currentUid == null) return false;

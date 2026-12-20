@@ -6,6 +6,8 @@ import '../../../data/store.dart';
 import '../../../shared/widgets/guards.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../../shared/widgets/states.dart';
+import 'admin_log.dart';
+import 'ban_actions.dart';
 
 class ReportsCenterPage extends StatelessWidget {
   const ReportsCenterPage({super.key});
@@ -32,6 +34,8 @@ class ReportsCenterPage extends StatelessWidget {
               Text('Target type: ${doc['targetType']}'),
             if ((doc['targetId'] as String?)?.isNotEmpty == true)
               SelectableText('Target ID: ${doc['targetId']}'),
+            if ((doc['reason'] as String?)?.isNotEmpty == true)
+              Text('Reason: ${doc['reason']}'),
             if ((doc['reporterId'] as String?)?.isNotEmpty == true)
               SelectableText('Reporter ID: ${doc['reporterId']}'),
             if (created != null)
@@ -42,6 +46,52 @@ class ReportsCenterPage extends StatelessWidget {
           ],
         ),
         actions: [
+          if (doc['targetType'] == 'post' &&
+              (doc['targetId'] as String?)?.isNotEmpty == true)
+            TextButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                final ok = await confirmAction(
+                  context,
+                  title: 'Remove reported post?',
+                  message: 'The reported post will be permanently deleted.',
+                  confirmLabel: 'Remove post',
+                );
+                if (!ok || !context.mounted) return;
+                try {
+                  await FirebaseFirestore.instance
+                      .collection('posts')
+                      .doc(doc['targetId'] as String)
+                      .delete();
+                  await AdminLog.record(
+                    action: 'remove_post',
+                    targetType: 'post',
+                    targetId: doc['targetId'] as String,
+                    details: 'Removed from report ${doc['_id']}',
+                  );
+                  if (context.mounted) toast(context, 'Post removed');
+                } catch (_) {
+                  if (context.mounted) {
+                    toast(context, 'Could not remove the post.');
+                  }
+                }
+              },
+              child: const Text('Remove reported post'),
+            ),
+          if (doc['targetType'] == 'user' &&
+              (doc['targetId'] as String?)?.isNotEmpty == true)
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                setUserBanned(
+                  context,
+                  uid: doc['targetId'] as String,
+                  name: 'the reported user',
+                  banned: true,
+                );
+              },
+              child: const Text('Ban reported user'),
+            ),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Close'),
@@ -125,6 +175,15 @@ class ReportsCenterPage extends StatelessWidget {
                               .firstOrNull;
                           if (match != null) {
                             s.toggleReport(match);
+                            await AdminLog.record(
+                              action: resolved
+                                  ? 'reopen_report'
+                                  : 'resolve_report',
+                              targetType: 'report',
+                              targetId: '${doc['_id']}',
+                              details: doc['topic'] as String? ?? '',
+                            );
+                            if (!context.mounted) return;
                             toast(
                               context,
                               resolved ? 'Report reopened' : 'Report resolved',
@@ -134,6 +193,14 @@ class ReportsCenterPage extends StatelessWidget {
                               await ReportRepository().setResolved(
                                 '${doc['_id']}',
                                 !resolved,
+                              );
+                              await AdminLog.record(
+                                action: resolved
+                                    ? 'reopen_report'
+                                    : 'resolve_report',
+                                targetType: 'report',
+                                targetId: '${doc['_id']}',
+                                details: doc['topic'] as String? ?? '',
                               );
                               if (context.mounted) {
                                 toast(

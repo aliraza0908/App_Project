@@ -4,6 +4,7 @@ import '../../../data/store.dart';
 import '../../../shared/widgets/guards.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../../shared/widgets/states.dart';
+import 'admin_log.dart';
 
 class ProjectsModerationPage extends StatelessWidget {
   const ProjectsModerationPage({super.key});
@@ -57,6 +58,12 @@ class ProjectsModerationPage extends StatelessWidget {
                                   );
                                   if (ok) {
                                     s.setProjectStatus(p, status);
+                                    await AdminLog.record(
+                                      action: 'set_project_status',
+                                      targetType: 'project',
+                                      targetId: p.docId ?? '',
+                                      details: '${p.title} -> $status',
+                                    );
                                     if (context.mounted) {
                                       toast(context, 'Project is now $status');
                                     }
@@ -77,6 +84,12 @@ class ProjectsModerationPage extends StatelessWidget {
                             );
                             if (ok) {
                               s.deleteProject(p);
+                              await AdminLog.record(
+                                action: 'delete_project',
+                                targetType: 'project',
+                                targetId: p.docId ?? '',
+                                details: p.title,
+                              );
                               if (context.mounted) {
                                 toast(context, 'Project deleted');
                               }

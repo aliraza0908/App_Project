@@ -5,6 +5,7 @@ import '../../../data/store.dart';
 import '../../../shared/widgets/guards.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../../shared/widgets/states.dart';
+import 'admin_log.dart';
 
 class PostsModerationPage extends StatelessWidget {
   const PostsModerationPage({super.key});
@@ -66,6 +67,12 @@ class PostsModerationPage extends StatelessWidget {
                             );
                             if (ok) {
                               s.deletePost(p);
+                              await AdminLog.record(
+                                action: 'remove_post',
+                                targetType: 'post',
+                                targetId: p.docId ?? '',
+                                details: 'Post by ${p.author}',
+                              );
                               if (context.mounted) {
                                 toast(context, 'Post removed');
                               }

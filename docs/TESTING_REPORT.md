@@ -6,7 +6,7 @@
 
 ## 1. Automated tests
 
-The suite contains **58 automated tests in 12 files**, all passing
+The suite contains **89 automated tests in 15 files**, all passing
 (`flutter test`, verified 20 December 2026). Tests target the rules that
 protect money, identity and trust first, then search/matching logic and
 UI state.
@@ -25,7 +25,10 @@ UI state.
 | `test/social_auth_test.dart` | 7 | Forgot password sends reset to the entered email; GitHub sign-in returns a social result needing role selection; first-time Google user needs role selection; existing Apple user goes straight in with stored role; completing sign-up stores chosen role, never admin; provider-not-enabled error becomes a graceful message; cancelled popup maps to a calm message |
 | `test/store_features_test.dart` | 4 | Store starts empty — no seeded/demo content; likes and bookmarks affect only the selected post; editing a gig changes the item instead of creating a duplicate; portfolio and chat actions change local state |
 | `test/widget_test.dart` | 5 | Model `toMap`/`fromMap` round trip keeps every field; unknown category falls back safely; required and length validation rules; numeric ranges; email format |
-| **Total** | **58** | **58/58 passing** |
+| `test/audit_fixes_test.dart` | 11 | Auth/verification gate, escrow payer + payout queue, honest premium, admin guards |
+| `test/profile_feed_test.dart` | 8 | Education/certificates/achievements sections, 8-section completeness, spam guard, post edit ownership, report guards, feed search/filters |
+| `test/network_messaging_test.dart` | 12 | Graph BFS degrees + mutual counts, TopK heap, deterministic chat id, unread/read receipts, AI input validation + rate limiter, people suggestions, ranked search |
+| **Total** | **89** | **89/89 passing** |
 
 Static analysis (`flutter analyze`) is run alongside the tests; the
 project targets zero errors on the group's Flutter version.
@@ -87,6 +90,47 @@ plus an allowlisted admin). "Actual" records the observed behaviour.
 - **Apple sign-in untested against the real provider** (needs the paid
   Apple Developer account); its code paths are covered with fakes in
   `social_auth_test.dart`, including the not-enabled error path.
-- **Load/performance testing not performed.** Firestore real-time
-  listeners are used per screen; behaviour with thousands of concurrent
-  users is unverified.
+- **Load testing: performed on the static web deployment (see Section 4);
+  Firestore/Auth are Google-managed and were not load-tested directly.**
+
+## 4. Server performance & load testing
+
+Talaash has **no self-hosted server**: the web app is a static Flutter
+build on GitHub Pages (Fastly CDN) and the backend is Firebase
+(Auth + Firestore), a Google-managed service. There is therefore no
+CPU/memory under our control to measure, and load-testing Firebase's
+shared infrastructure directly is not permitted. What can honestly be
+measured is the live web deployment's response behaviour.
+
+**Measured 20 December 2026** against
+https://aliraza0908.github.io/App_Project/ with a small, safe Python
+concurrency test (175 requests total, index page):
+
+| Concurrency | Requests | Errors | Avg | p50 | p95 | Max | Throughput |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 5 | 25 | 0 | 475 ms | 349 ms | 1061 ms | 1124 ms | 9.8 req/s |
+| 10 | 50 | 0 | 382 ms | 378 ms | 532 ms | 612 ms | 24.2 req/s |
+| 20 | 100 | 0 | 621 ms | 616 ms | 846 ms | 927 ms | 30.4 req/s |
+
+Zero errors at every level; response time stays under ~1 s p95. This is
+a light test by design — hammering GitHub Pages/Firebase with
+100/500/1000-user stress would be abuse of shared infrastructure, so
+those numbers are **not** claimed.
+
+**Scalability (managed backend):** Firestore and Firebase Auth scale
+horizontally under Google; the practical limits are quotas, not our
+code — Spark (free) tier: 50K document reads/day, 20K writes/day,
+20K deletes/day, 1 GiB stored, 10 GiB/month egress; Auth free tier
+covers email/password and social sign-in at FYP scale. Exceeding these
+needs the Blaze plan, not a rewrite. Known hotspots in our code:
+per-screen real-time listeners and client-side ranking over streamed
+collections, acceptable at campus scale, to be paginated/server-ranked
+before public launch.
+
+**Stress / spike / endurance / scalability method:** `tools/loadtest.js`
+is a ready k6 script with load (20 VUs), stress (100 VUs), spike
+(200 VUs), recovery and endurance stages plus pass/fail thresholds
+(error rate < 1%, p95 < 2 s). Run it against our own deployment with
+`k6 run tools/loadtest.js`. Login/post/message/AI-request load belongs
+against a self-owned backend; the on-device AI helpers add no server
+load at all.

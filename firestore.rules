@@ -23,11 +23,34 @@ service cloud.firestore {
           || (exists(/databases/$(database)/documents/users/$(request.auth.uid))
             && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'));
     }
+    // Banned accounts (admin sets users/{uid}.banned = true, or
+    // accountStatus = 'banned' by hand in Firebase Console) cannot
+    // write anything. Reads stay open so the app can detect the ban
+    // and show the suspension message; the app also signs banned
+    // users out at login / app entry. Admins are exempt so an admin
+    // can never lock themselves out with a stray flag. Deleting your
+    // own data/account stays allowed (account-deletion right).
+    function isBannedUser() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('banned', false) == true
+            || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('accountStatus', '') == 'banned');
+    }
+    function canWrite() {
+      return signedIn() && (isAdmin() || !isBannedUser());
+    }
     // Students are university-only: their auth email must be .edu.pk.
     function isUniversityEmail() {
       return signedIn()
         && request.auth.token.email is string
         && request.auth.token.email.matches('[^@]+@([^@]+\\.)?edu\\.pk');
+    }
+    // One get() for the review gate (rules cap document accesses).
+    function completedApplicationParty(applicationId) {
+      let app = get(/databases/$(database)/documents/applications/$(applicationId)).data;
+      return app.status == 'Completed'
+        && (app.applicantId == request.auth.uid
+            || app.ownerId == request.auth.uid);
     }
     function changedOnly(fields) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
@@ -83,13 +106,41 @@ service cloud.firestore {
     // Profiles: signed-in users can discover each other; only the
     // owner writes their own document. Role at sign-up is student or
     // client only — admin is assigned manually in Firebase Console.
+    // NOTE (private fields): Firestore rules cannot mask individual
+    // fields, so `email` and `verificationNote` on this document are
+    // readable by any signed-in user while discovery reads the whole
+    // document. The payout number already lives in the owner+admin
+    // `private` subcollection; moving email/verificationNote there
+    // is the remaining migration (app reads must move with it).
     match /users/{userId} {
       allow read: if signedIn();
       allow create: if isOwner(userId)
         && request.resource.data.role in ['student', 'client']
-        && (request.resource.data.role != 'student' || isUniversityEmail());
+        && (request.resource.data.role != 'student' || isUniversityEmail())
+        // No self-granted tick, premium, counters or ban state, and
+        // the stored email must be the real auth email.
+        && request.resource.data.get('verified', false) == false
+        && request.resource.data.get('premiumUntil', null) == null
+        && request.resource.data.get('banned', false) == false
+        && request.resource.data.get('accountStatus', 'active') != 'banned'
+        && request.resource.data.get('followers', 0) == 0
+        && request.resource.data.get('following', 0) == 0
+        && request.resource.data.get('profileViews', 0) == 0
+        && request.resource.data.get('endorsements', 0) == 0
+        && (!('email' in request.resource.data)
+            || request.resource.data.email == request.auth.token.email);
       allow update: if isOwner(userId)
+        && resource.data.get('banned', false) != true
+        && resource.data.get('accountStatus', '') != 'banned'
         && request.resource.data.role == resource.data.role
+        // Email, ban state and the admin's rejection reason are not
+        // the owner's to change.
+        && request.resource.data.get('email', '') == resource.data.get('email', '')
+        && request.resource.data.get('banned', false) == resource.data.get('banned', false)
+        && request.resource.data.get('banReason', '') == resource.data.get('banReason', '')
+        && request.resource.data.get('bannedBy', '') == resource.data.get('bannedBy', '')
+        && request.resource.data.get('accountStatus', '') == resource.data.get('accountStatus', '')
+        && request.resource.data.get('verificationRejectionReason', '') == resource.data.get('verificationRejectionReason', '')
         // Users can request verification but never grant their own tick,
         // premium, or inflate their own social counters.
         && request.resource.data.get('verified', false) == resource.data.get('verified', false)
@@ -102,7 +153,7 @@ service cloud.firestore {
                 && (counterStep('following', 1) || counterStep('following', -1))));
       // Other users move exactly one social counter by one step:
       // follow/unfollow, one profile view, one approved endorsement.
-      allow update: if signedIn() && request.auth.uid != userId && (
+      allow update: if canWrite() && request.auth.uid != userId && (
         (changedOnly(['followers', 'updatedAt'])
           && (counterStep('followers', 1) || counterStep('followers', -1)))
         || (changedOnly(['profileViews', 'updatedAt']) && counterStep('profileViews', 1))
@@ -111,19 +162,33 @@ service cloud.firestore {
       // Admin grants/revokes the verification tick, and sets
       // premiumUntil when activating a verified Premium payment.
       allow update: if isAdmin()
-        && changedOnly(['verified', 'verificationStatus', 'updatedAt']);
+        && changedOnly(['verified', 'verificationStatus',
+                        'verificationRejectionReason', 'updatedAt']);
       allow update: if isAdmin()
         && changedOnly(['premiumUntil', 'updatedAt']);
+      // Admin ban/unban. Admins themselves cannot be banned from the
+      // app (Firebase Console only), so no admin can lock out another.
+      allow update: if isAdmin()
+        && resource.data.role != 'admin'
+        && changedOnly(['banned', 'banReason', 'bannedAt', 'bannedBy',
+                        'accountStatus', 'updatedAt'])
+        && request.resource.data.banned is bool
+        && request.resource.data.bannedBy == request.auth.uid
+        && request.resource.data.get('accountStatus', '')
+             == (request.resource.data.banned ? 'banned' : 'active')
+        && (!('banReason' in request.resource.data)
+            || (request.resource.data.banReason is string
+                && request.resource.data.banReason.size() <= 500));
       allow delete: if isOwner(userId) || isAdmin();
 
       // Own gigs (full CRUD form): owner only.
       match /gigs/{gigId} {
         allow read, delete: if isOwner(userId);
-        allow create: if isOwner(userId)
+        allow create: if isOwner(userId) && !isBannedUser()
           && validGig(request.resource.data)
           && request.resource.data.createdAt == request.time
           && request.resource.data.updatedAt == request.time;
-        allow update: if isOwner(userId)
+        allow update: if isOwner(userId) && !isBannedUser()
           && validGig(request.resource.data)
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.updatedAt == request.time;
@@ -132,49 +197,60 @@ service cloud.firestore {
       // Notifications: owner reads/marks read; any signed-in user may
       // create one (e.g. "X applied to your gig") with a bounded title.
       match /notifications/{notificationId} {
-        allow read, update, delete: if isOwner(userId);
-        allow create: if signedIn()
+        allow read, delete: if isOwner(userId);
+        allow update: if isOwner(userId) && !isBannedUser();
+        allow create: if canWrite()
           && request.resource.data.title is string
+          && request.resource.data.title.size() >= 1
           && request.resource.data.title.size() <= 300
           && request.resource.data.read == false
           && (!('route' in request.resource.data)
               || (request.resource.data.route is string
-                  && request.resource.data.route.size() <= 100));
+                  && request.resource.data.route.matches('/[a-z_]+')));
       }
 
       // Private payout destination (JazzCash/Easypaisa number):
       // owner + admin only, never on the public profile document.
       match /private/{docId} {
-        allow read, write: if isOwner(userId) || isAdmin();
+        allow read, delete: if isOwner(userId) || isAdmin();
+        allow create, update: if (isOwner(userId) && !isBannedUser())
+          || isAdmin();
       }
 
       // Portfolio is a showcase: signed-in read, owner write.
       match /portfolio/{itemId} {
         allow read: if signedIn();
-        allow create, update, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) && !isBannedUser();
+        allow delete: if isOwner(userId) || isAdmin();
       }
 
       // Bookmarks and relations (connections/shortlist/blocked): private.
       match /saved/{savedId} {
-        allow read, write: if isOwner(userId);
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) && !isBannedUser();
       }
       match /relations/{memberId} {
-        allow read, write: if isOwner(userId);
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) && !isBannedUser();
       }
     }
 
     // Public gig listing (mirror of users/{uid}/gigs for discovery).
     match /gigs/{gigId} {
       allow read: if signedIn();
-      allow create: if signedIn()
+      allow create: if canWrite()
         && request.resource.data.ownerId == request.auth.uid
         && validPublicGig(request.resource.data);
-      allow update: if signedIn()
+      allow update: if canWrite()
         && resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerId == resource.data.ownerId
         && validPublicGig(request.resource.data);
+      // Content moderation: an admin can deactivate an abusive gig.
+      allow update: if isAdmin()
+        && changedOnly(['isActive', 'updatedAt'])
+        && request.resource.data.isActive == false;
       // Analytics counters: other users move exactly one counter.
-      allow update: if signedIn()
+      allow update: if canWrite()
         && request.auth.uid != resource.data.ownerId && (
           (changedOnly(['views', 'updatedAt']) && counterStep('views', 1))
           || (changedOnly(['applicationsCount', 'updatedAt'])
@@ -189,13 +265,17 @@ service cloud.firestore {
     // Client projects.
     match /projects/{projectId} {
       allow read: if signedIn();
-      allow create: if signedIn()
+      allow create: if canWrite()
         && request.resource.data.ownerId == request.auth.uid
         && validProject(request.resource.data);
-      allow update: if signedIn()
+      allow update: if canWrite()
         && resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerId == resource.data.ownerId
         && validProject(request.resource.data);
+      // Content moderation: an admin can pause/close a project.
+      allow update: if isAdmin()
+        && changedOnly(['status', 'updatedAt'])
+        && request.resource.data.status in ['Open', 'Paused', 'Closed'];
       allow delete: if signedIn()
         && (resource.data.ownerId == request.auth.uid || isAdmin());
     }
@@ -203,12 +283,36 @@ service cloud.firestore {
     // Community feed posts. Others may only like/comment.
     match /posts/{postId} {
       allow read: if signedIn();
-      allow create: if signedIn()
+      allow create: if canWrite()
         && request.resource.data.authorId == request.auth.uid
-        && validPost(request.resource.data);
-      allow update: if signedIn() && (
-        resource.data.authorId == request.auth.uid
-        || changedOnly(['likes', 'likedBy', 'comments', 'updatedAt'])
+        && validPost(request.resource.data)
+        && request.resource.data.get('likes', 0) == 0
+        && request.resource.data.get('reposts', 0) == 0;
+      allow update: if canWrite() && (
+        // Author edits own text only — never counters or authorship.
+        (resource.data.authorId == request.auth.uid
+          && request.resource.data.authorId == resource.data.authorId
+          && validPost(request.resource.data)
+          && request.resource.data.get('likes', 0) == resource.data.get('likes', 0)
+          && request.resource.data.get('likedBy', []) == resource.data.get('likedBy', [])
+          && request.resource.data.get('comments', []) == resource.data.get('comments', [])
+          && request.resource.data.get('reposts', 0) == resource.data.get('reposts', 0))
+        // Like/unlike: exactly one step, own uid in/out of likedBy.
+        || (changedOnly(['likes', 'likedBy', 'updatedAt']) && (
+          (counterStep('likes', 1)
+            && !(request.auth.uid in resource.data.get('likedBy', []))
+            && request.auth.uid in request.resource.data.likedBy
+            && request.resource.data.likedBy.size()
+                 == resource.data.get('likedBy', []).size() + 1)
+          || (counterStep('likes', -1)
+            && request.auth.uid in resource.data.get('likedBy', [])
+            && !(request.auth.uid in request.resource.data.likedBy)
+            && request.resource.data.likedBy.size()
+                 == resource.data.get('likedBy', []).size() - 1)))
+        // Comment: appends exactly one comment.
+        || (changedOnly(['comments', 'updatedAt'])
+          && request.resource.data.comments.size()
+               == resource.data.get('comments', []).size() + 1)
         || (changedOnly(['reposts', 'updatedAt']) && counterStep('reposts', 1))
       );
       allow delete: if signedIn()
@@ -222,7 +326,7 @@ service cloud.firestore {
         || resource.data.ownerId == request.auth.uid
         || isAdmin()
       );
-      allow create: if signedIn()
+      allow create: if canWrite()
         && request.resource.data.applicantId == request.auth.uid
         && request.resource.data.ownerId is string
         && request.resource.data.ownerId.size() >= 1
@@ -251,7 +355,7 @@ service cloud.firestore {
       // The target OWNER decides status through the gated flow
       // Pending -> Shortlisted -> Accepted -> Completed (Completed
       // only with funded/released escrow); Rejected is terminal.
-      allow update: if signedIn()
+      allow update: if canWrite()
         && resource.data.ownerId == request.auth.uid
         && changedOnly(['status', 'updatedAt'])
         && (
@@ -268,7 +372,7 @@ service cloud.firestore {
                  in ['funded', 'released'])
         );
       // Applicant withdraws their own Pending/Shortlisted application.
-      allow update: if signedIn()
+      allow update: if canWrite()
         && resource.data.applicantId == request.auth.uid
         && changedOnly(['status', 'updatedAt'])
         && resource.data.status in ['Pending', 'Shortlisted']
@@ -277,7 +381,7 @@ service cloud.firestore {
       // verification, only after Accepted. The payer can NEVER set
       // 'funded' directly — only an admin verifying the TID can.
       // payerNumber is the payer's own number (verification/refunds).
-      allow update: if signedIn()
+      allow update: if canWrite()
         && ((resource.data.targetType == 'gig'
               && resource.data.applicantId == request.auth.uid)
             || (resource.data.targetType == 'project'
@@ -303,7 +407,7 @@ service cloud.firestore {
       // Payer releases a funded escrow: creates the admin payout
       // queue record (payoutStatus='pending_payout'). After this,
       // payout fields are admin-only (below).
-      allow update: if signedIn()
+      allow update: if canWrite()
         && ((resource.data.targetType == 'gig'
               && resource.data.applicantId == request.auth.uid)
             || (resource.data.targetType == 'project'
@@ -320,7 +424,7 @@ service cloud.firestore {
               && request.resource.data.payoutSellerId == resource.data.applicantId))
         && request.resource.data.payoutRequestedAt == request.time;
       // Payer refunds a funded escrow instead of releasing it.
-      allow update: if signedIn()
+      allow update: if canWrite()
         && ((resource.data.targetType == 'gig'
               && resource.data.applicantId == request.auth.uid)
             || (resource.data.targetType == 'project'
@@ -356,9 +460,11 @@ service cloud.firestore {
         && (!('payoutTid' in request.resource.data)
             || (request.resource.data.payoutTid is string
                 && request.resource.data.payoutTid.size() <= 30));
-      allow delete: if signedIn() && (
-        resource.data.applicantId == request.auth.uid || isAdmin()
-      );
+      // Delete only before money moves: a funded/released escrow
+      // record must survive for payout and dispute history.
+      allow delete: if signedIn()
+        && resource.data.get('paymentStatus', 'pending') == 'pending'
+        && (resource.data.applicantId == request.auth.uid || isAdmin());
 
       // Order milestones: only the two order participants.
       match /milestones/{milestoneId} {
@@ -370,7 +476,7 @@ service cloud.firestore {
               || orderDoc().ownerId == request.auth.uid);
         }
         allow read: if isParticipant() || isAdmin();
-        allow create: if isParticipant()
+        allow create: if isParticipant() && !isBannedUser()
           && request.resource.data.proposedBy == request.auth.uid
           && request.resource.data.status == 'proposed'
           && request.resource.data.title is string
@@ -378,7 +484,7 @@ service cloud.firestore {
           && request.resource.data.title.size() <= 200;
         // Accept/decline is the OTHER participant's call; completing
         // an accepted milestone is open to both participants.
-        allow update: if isParticipant()
+        allow update: if isParticipant() && !isBannedUser()
           && changedOnly(['status', 'updatedAt']) && (
             (resource.data.status == 'proposed'
               && request.resource.data.status in ['accepted', 'declined']
@@ -390,28 +496,91 @@ service cloud.firestore {
       }
     }
 
-    // 1-to-1 chats: participants only.
+    // 1-to-1 chats: participants only. The doc id is deterministic
+    // (sorted uids joined), so duplicate conversations cannot be
+    // created. A block in either direction (thread blockedBy, or
+    // either profile's blockedUsers) stops all sends server-side.
     match /chats/{chatId} {
+      function chatData() {
+        return get(/databases/$(database)/documents/chats/$(chatId)).data;
+      }
+      function blockedUsersOf(userId) {
+        return exists(/databases/$(database)/documents/users/$(userId))
+          ? get(/databases/$(database)/documents/users/$(userId))
+              .data.get('blockedUsers', [])
+          : [];
+      }
+      function otherOf(participants) {
+        return participants[0] == request.auth.uid
+          ? participants[1] : participants[0];
+      }
+      function blockInPlace(participants, threadBlockedBy) {
+        return threadBlockedBy.size() > 0
+          || otherOf(participants) in blockedUsersOf(request.auth.uid)
+          || request.auth.uid in blockedUsersOf(otherOf(participants));
+      }
+
       allow read: if signedIn()
         && request.auth.uid in resource.data.participantIds;
-      allow create: if signedIn()
+      allow create: if canWrite()
         && request.auth.uid in request.resource.data.participantIds
-        && request.resource.data.participantIds.size() == 2;
-      allow update: if signedIn()
+        && request.resource.data.participantIds.size() == 2
+        && request.resource.data.participantIds[0]
+             < request.resource.data.participantIds[1]
+        && chatId == request.resource.data.participantIds[0] + '_'
+             + request.resource.data.participantIds[1]
+        && !blockInPlace(request.resource.data.participantIds,
+             request.resource.data.get('blockedBy', []));
+      // Participants may update inbox state (lastMessage,
+      // unreadCounts) and add/remove ONLY THEMSELVES in blockedBy.
+      allow update: if canWrite()
         && request.auth.uid in resource.data.participantIds
-        && request.resource.data.participantIds == resource.data.participantIds;
+        && request.resource.data.participantIds == resource.data.participantIds
+        && request.resource.data.get('blockedBy', [])
+             .hasOnly(resource.data.get('blockedBy', [])
+               .concat([request.auth.uid]))
+        && resource.data.get('blockedBy', [])
+             .hasOnly(request.resource.data.get('blockedBy', [])
+               .concat([request.auth.uid]))
+        && request.resource.data.get('unreadCounts', {}).keys()
+             .hasOnly(resource.data.participantIds)
+        && request.resource.data.get('lastMessage', '').size() <= 2000;
       allow delete: if false;
 
       match /messages/{messageId} {
         allow read: if signedIn()
-          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds;
-        allow create: if signedIn()
+          && request.auth.uid in chatData().participantIds;
+        allow create: if canWrite()
           && request.resource.data.senderId == request.auth.uid
-          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds
+          && request.auth.uid in chatData().participantIds
+          && !blockInPlace(chatData().participantIds,
+               chatData().get('blockedBy', []))
+          && request.resource.data.keys().hasOnly(
+               ['senderId', 'text', 'createdAt', 'readBy', 'seenAt', 'deleted'])
           && request.resource.data.text is string
           && request.resource.data.text.size() >= 1
-          && request.resource.data.text.size() <= 2000;
-        allow update, delete: if false;
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.deleted == false
+          && request.resource.data.readBy == [request.auth.uid];
+        // Two narrow updates: soft-delete my OWN message, or the
+        // recipient adds THEMSELVES to readBy (read receipt).
+        allow update: if canWrite()
+          && request.auth.uid in chatData().participantIds
+          && (
+            (resource.data.senderId == request.auth.uid
+              && resource.data.get('deleted', false) == false
+              && changedOnly(['text', 'deleted', 'deletedAt'])
+              && request.resource.data.text == 'Message deleted'
+              && request.resource.data.deleted == true)
+            || (resource.data.senderId != request.auth.uid
+              && changedOnly(['readBy', 'seenAt'])
+              && request.auth.uid in request.resource.data.readBy
+              && request.resource.data.readBy
+                   .hasAll(resource.data.get('readBy', []))
+              && request.resource.data.readBy.size()
+                   <= resource.data.get('readBy', []).size() + 1)
+          );
+        allow delete: if false;
       }
     }
 
@@ -420,7 +589,7 @@ service cloud.firestore {
     // checks stop duplicates and fake reviews.
     match /reviews/{reviewId} {
       allow read: if signedIn();
-      allow create: if signedIn()
+      allow create: if canWrite()
         && reviewId == request.resource.data.applicationId + '_' + request.auth.uid
         && request.resource.data.reviewerId == request.auth.uid
         && request.resource.data.rating is int
@@ -428,23 +597,45 @@ service cloud.firestore {
         && request.resource.data.rating <= 5
         && request.resource.data.text is string
         && request.resource.data.text.size() <= 500
-        && exists(/databases/$(database)/documents/applications/$(request.resource.data.applicationId))
-        && get(/databases/$(database)/documents/applications/$(request.resource.data.applicationId)).data.status == 'Completed'
-        && (get(/databases/$(database)/documents/applications/$(request.resource.data.applicationId)).data.applicantId == request.auth.uid
-            || get(/databases/$(database)/documents/applications/$(request.resource.data.applicationId)).data.ownerId == request.auth.uid)
+        && completedApplicationParty(request.resource.data.applicationId)
         && request.resource.data.revieweeId != request.auth.uid;
-      allow update, delete: if false;
+      allow update: if false;
+      // Content moderation: an admin can remove an abusive review.
+      allow delete: if isAdmin();
     }
 
     // Safety reports: reporter creates/reads own; admins resolve.
     match /reports/{reportId} {
       allow read: if signedIn()
         && (resource.data.reporterId == request.auth.uid || isAdmin());
-      allow create: if signedIn()
+      allow create: if canWrite()
         && request.resource.data.reporterId == request.auth.uid
         && request.resource.data.topic is string
-        && request.resource.data.topic.size() <= 300;
-      allow update: if isAdmin() && changedOnly(['resolved', 'updatedAt']);
+        && request.resource.data.topic.size() >= 1
+        && request.resource.data.topic.size() <= 300
+        && request.resource.data.get('resolved', false) == false
+        && (!('targetType' in request.resource.data)
+            || (request.resource.data.targetType is string
+                && request.resource.data.targetType.size() <= 50))
+        && (!('targetId' in request.resource.data)
+            || (request.resource.data.targetId is string
+                && request.resource.data.targetId.size() <= 200))
+        && (!('status' in request.resource.data)
+            || request.resource.data.status in ['pending', 'open'])
+        && (!('reason' in request.resource.data)
+            || (request.resource.data.reason is string
+                && request.resource.data.reason.size() <= 500))
+        && (!('postId' in request.resource.data)
+            || (request.resource.data.postId is string
+                && request.resource.data.postId.size() <= 200));
+      allow update: if isAdmin()
+        && changedOnly(['resolved', 'status', 'resolutionNote', 'updatedAt'])
+        && (!('status' in request.resource.data)
+            || request.resource.data.status
+                 in ['pending', 'open', 'resolved', 'dismissed'])
+        && (!('resolutionNote' in request.resource.data)
+            || (request.resource.data.resolutionNote is string
+                && request.resource.data.resolutionNote.size() <= 500));
       allow delete: if isAdmin();
     }
 
@@ -457,7 +648,7 @@ service cloud.firestore {
         || resource.data.endorserId == request.auth.uid
         || isAdmin()
       );
-      allow create: if signedIn()
+      allow create: if canWrite()
         && request.resource.data.studentId == request.auth.uid
         && request.resource.data.endorserId is string
         && request.resource.data.endorserId != request.auth.uid
@@ -465,7 +656,7 @@ service cloud.firestore {
         && request.resource.data.skill is string
         && request.resource.data.skill.size() >= 2
         && request.resource.data.skill.size() <= 60;
-      allow update: if signedIn()
+      allow update: if canWrite()
         && resource.data.status == 'pending'
         && request.auth.uid != resource.data.studentId
         && (request.auth.uid == resource.data.endorserId || isAdmin())
@@ -482,7 +673,7 @@ service cloud.firestore {
     // by the follower. Counts live on user docs (counter rules above).
     match /follows/{followId} {
       allow read: if signedIn();
-      allow create: if signedIn()
+      allow create: if canWrite()
         && request.resource.data.followerId == request.auth.uid
         && request.resource.data.targetId is string
         && request.resource.data.targetId != request.auth.uid
@@ -499,7 +690,7 @@ service cloud.firestore {
       allow read: if signedIn() && (
         resource.data.userId == request.auth.uid || isAdmin()
       );
-      allow create: if signedIn()
+      allow create: if canWrite()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.status == 'pending_payment'
         && ((request.resource.data.planId == 'monthly'
@@ -507,7 +698,7 @@ service cloud.firestore {
             || (request.resource.data.planId == 'semester'
               && request.resource.data.amount == 2499));
       // Payer submits TID proof: pending_payment -> pending_verification.
-      allow update: if signedIn()
+      allow update: if canWrite()
         && resource.data.userId == request.auth.uid
         && resource.data.status == 'pending_payment'
         && request.resource.data.status == 'pending_verification'
@@ -538,7 +729,7 @@ service cloud.firestore {
     match /paymentTids/{tid} {
       allow read: if signedIn()
         && (resource.data.uid == request.auth.uid || isAdmin());
-      allow create: if signedIn()
+      allow create: if canWrite()
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.applicationId is string
         && tid.size() >= 6 && tid.size() <= 30;
@@ -556,6 +747,31 @@ service cloud.firestore {
     match /config/{docId} {
       allow read: if signedIn();
       allow write: if isAdmin();
+    }
+
+    // Admin activity log: every admin action taken in the app writes
+    // one immutable record here. Admins read; nobody edits or deletes
+    // history, and a log can only be written in the admin's own name.
+    match /admin_logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.adminId == request.auth.uid
+        && request.resource.data.action is string
+        && request.resource.data.action.size() >= 1
+        && request.resource.data.action.size() <= 60
+        && request.resource.data.createdAt == request.time
+        && (!('targetType' in request.resource.data)
+            || (request.resource.data.targetType is string
+                && request.resource.data.targetType.size() <= 50))
+        && (!('targetId' in request.resource.data)
+            || (request.resource.data.targetId is string
+                && request.resource.data.targetId.size() <= 200))
+        && (!('details' in request.resource.data)
+            || (request.resource.data.details is string
+                && request.resource.data.details.size() <= 500))
+        && (!('adminEmail' in request.resource.data)
+            || request.resource.data.adminEmail == request.auth.token.email);
+      allow update, delete: if false;
     }
 
     // Everything else is denied.

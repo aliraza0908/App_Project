@@ -32,6 +32,24 @@ class AccessConfig {
   static bool canRegisterAs(String role, String email) =>
       role != 'student' || isUniversityEmail(email);
 
+  /// Shown when a banned account tries to sign in or re-enter the app.
+  static const bannedError =
+      'Your Talaash account has been suspended by an administrator. '
+      'You cannot use Talaash with this account. If you believe this '
+      'is a mistake, please contact the Talaash team.';
+
+  /// True when a users/{uid} profile document says the account is
+  /// banned. Canonical field is `banned: true` (set by an admin with
+  /// banReason / bannedAt / bannedBy); `accountStatus: 'banned'` is
+  /// honoured too so a manual Firebase Console edit also works.
+  static bool isBannedProfile(Map<String, dynamic>? profile) =>
+      profile != null &&
+      (profile['banned'] == true || profile['accountStatus'] == 'banned');
+
+  /// The admin's ban reason from the profile, or '' when none was given.
+  static String banReasonOf(Map<String, dynamic>? profile) =>
+      (profile?['banReason'] as String?)?.trim() ?? '';
+
   static bool isAdminEmail(String email, [List<String>? allowlist]) {
     final list = allowlist ?? adminEmailAllowlist;
     final normalized = email.trim().toLowerCase();

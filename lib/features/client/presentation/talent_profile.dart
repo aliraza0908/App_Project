@@ -133,37 +133,89 @@ class TalentProfilePage extends StatelessWidget {
         FutureBuilder<Map<String, dynamic>?>(
           future: MemberDirectory.fetchProfile(m.uid),
           builder: (context, snap) {
-            final about =
-                (snap.data?['about'] as String?)?.trim() ?? m.about.trim();
-            final skills = (snap.data?['skills'] as String?)?.trim() ?? '';
-            return TCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  tTitle('About ${m.name.split(' ').first}'),
-                  space,
-                  secondary(
-                    about.isNotEmpty
-                        ? about
-                        : '${m.name.split(' ').first} has not added an about section yet.',
+            final doc = snap.data;
+            final about = (doc?['about'] as String?)?.trim() ?? m.about.trim();
+            final skills = (doc?['skills'] as String?)?.trim() ?? '';
+            // Real sections only: a section card appears only when
+            // the user actually added entries.
+            final sections = <(String, IconData, List<ProfileEntry>)>[
+              (
+                'Education',
+                Icons.school_outlined,
+                doc == null
+                    ? m.education
+                    : profileEntriesFrom(doc['education'])
+              ),
+              (
+                'Certificates',
+                Icons.workspace_premium_outlined,
+                doc == null
+                    ? m.certificates
+                    : profileEntriesFrom(doc['certificates'])
+              ),
+              (
+                'Achievements',
+                Icons.emoji_events_outlined,
+                doc == null
+                    ? m.achievements
+                    : profileEntriesFrom(doc['achievements'])
+              ),
+            ].where((section) => section.$3.isNotEmpty).toList();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      tTitle('About ${m.name.split(' ').first}'),
+                      space,
+                      secondary(
+                        about.isNotEmpty
+                            ? about
+                            : '${m.name.split(' ').first} has not added an about section yet.',
+                      ),
+                      if (skills.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        tTitle('Skills', size: 17),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 7,
+                          runSpacing: 7,
+                          children: [
+                            for (final skill
+                                in skills
+                                    .split(',')
+                                    .map((e) => e.trim())
+                                    .where((e) => e.isNotEmpty))
+                              tag(skill),
+                          ],
+                        ),
+                      ],
+                    ],
                   ),
-                  if (skills.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 7,
-                      runSpacing: 7,
+                ),
+                for (final (title, icon, entries) in sections)
+                  TCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        for (final skill
-                            in skills
-                                .split(',')
-                                .map((e) => e.trim())
-                                .where((e) => e.isNotEmpty))
-                          tag(skill),
+                        tTitle(title, size: 19),
+                        const SizedBox(height: 8),
+                        for (final e in entries)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(icon, color: Pal.tealDeep),
+                            title: Text(e.title,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700)),
+                            subtitle:
+                                e.subtitle.isEmpty ? null : Text(e.subtitle),
+                          ),
                       ],
                     ),
-                  ],
-                ],
-              ),
+                  ),
+              ],
             );
           },
         ),

@@ -1,5 +1,22 @@
 rules_version = '2';
 service firebase.storage {
+  // Banned accounts cannot upload (users/{uid}.banned in Firestore).
+  function isBanned() {
+    return request.auth != null
+      && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
+      && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.get('banned', false) == true;
+  }
+  // Admin = stored role 'admin' OR email on config/admins allowlist
+  // (same definition as firestore.rules).
+  function isAdmin() {
+    return request.auth != null
+      && ((firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
+            && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin')
+          || (request.auth.token.email is string
+            && firestore.exists(/databases/(default)/documents/config/admins)
+            && request.auth.token.email in
+                 firestore.get(/databases/(default)/documents/config/admins).data.get('emails', [])));
+  }
   match /b/{bucket}/o {
     // User media: users/{uid}/{folder}/{file}
     // Owner writes; any signed-in user reads (profile/gig/post images
@@ -7,6 +24,7 @@ service firebase.storage {
     match /users/{userId}/{folder}/{fileName} {
       allow read: if request.auth != null;
       allow create, update: if request.auth != null
+        && !isBanned()
         && request.auth.uid == userId
         && folder in ['profile', 'posts', 'gigs', 'portfolio']
         && request.resource.size < 5 * 1024 * 1024
@@ -19,15 +37,14 @@ service firebase.storage {
     // manually in Firebase Console).
     match /payments/{applicationId}/{userId}/{fileName} {
       allow read: if request.auth != null
-        && (request.auth.uid == userId
-            || firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin');
+        && (request.auth.uid == userId || isAdmin());
       allow create, update: if request.auth != null
+        && !isBanned()
         && request.auth.uid == userId
         && request.resource.size < 5 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
       allow delete: if request.auth != null
-        && (request.auth.uid == userId
-            || firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin');
+        && (request.auth.uid == userId || isAdmin());
     }
     match /{allPaths=**} {
       allow read, write: if false;

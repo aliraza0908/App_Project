@@ -4,6 +4,7 @@ import '../../../data/member_directory.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../../shared/widgets/states.dart';
+import 'ban_actions.dart';
 import 'verification_actions.dart';
 
 class UsersManagementPage extends StatelessWidget {
@@ -36,6 +37,9 @@ class UsersManagementPage extends StatelessWidget {
                       final note =
                           (doc?['verificationNote'] as String?)?.trim() ?? '';
                       final role = (doc?['role'] as String?) ?? m.role;
+                      final banned =
+                          doc?['banned'] == true ||
+                          doc?['accountStatus'] == 'banned';
                       return TCard(
                         child: ListTile(
                           leading: avatar(m.name, photoUrl: m.photoUrl),
@@ -58,6 +62,7 @@ class UsersManagementPage extends StatelessWidget {
                             [
                               if (m.skill.isNotEmpty) m.skill,
                               if (role.isNotEmpty) role,
+                              if (banned) 'Banned',
                               m.verified
                                   ? 'Verified'
                                   : m.verificationStatus == 'pending'
@@ -89,6 +94,22 @@ class UsersManagementPage extends StatelessWidget {
                                   icon: const Icon(Icons.cancel_outlined),
                                   onPressed: () =>
                                       decideVerification(context, m, false),
+                                ),
+                              if (m.uid != null && role != 'admin')
+                                IconButton(
+                                  tooltip: banned ? 'Unban user' : 'Ban user',
+                                  icon: Icon(
+                                    banned
+                                        ? Icons.lock_open_outlined
+                                        : Icons.block_outlined,
+                                    color: banned ? null : Colors.red.shade600,
+                                  ),
+                                  onPressed: () => setUserBanned(
+                                    context,
+                                    uid: m.uid!,
+                                    name: m.name,
+                                    banned: !banned,
+                                  ),
                                 ),
                               if (m.verified)
                                 IconButton(

@@ -56,11 +56,16 @@ void main() {
       expect(store.profileCompleteness, 0);
       store.name = 'Ali';
       store.skills = 'Flutter';
-      expect(store.profileCompleteness, 40);
+      expect(store.profileCompleteness, 25);
       store.photoUrl = 'https://example.com/p.jpg';
       store.about = 'Student developer building apps';
       store.portfolio.add('Talaash');
+      expect(store.profileCompleteness, 70);
+      store.education = [const ProfileEntry(title: 'BS CS')];
+      store.certificates = [const ProfileEntry(title: 'Flutter cert')];
+      store.achievements = [const ProfileEntry(title: 'Hackathon win')];
       expect(store.profileCompleteness, 100);
+      expect(store.profileMissingSteps, isEmpty);
     });
     test('theme mode mapping', () {
       final store = TalaashStore();

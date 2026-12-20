@@ -26,9 +26,21 @@ class TPost {
     this.reposts = 0,
     this.repostOf,
     this.originalAuthor,
+    this.authorRole = '',
+    this.createdAt,
+    this.editedAt,
   }) : comments = comments ?? [];
   final int id;
   String author, text, kind;
+
+  /// Author's account role at publish time ('student' / 'client');
+  /// empty on posts published before this field existed — feed
+  /// filters then fall back to the author's live profile role.
+  String authorRole;
+  DateTime? createdAt;
+
+  /// Set when the author edits the post; shown as "Edited".
+  DateTime? editedAt;
   int likes;
   int reposts;
   String? repostOf;
@@ -123,7 +135,12 @@ class TMember {
     this.university = '',
     this.location = '',
     this.verificationNote = '',
-  });
+    List<ProfileEntry>? education,
+    List<ProfileEntry>? certificates,
+    List<ProfileEntry>? achievements,
+  })  : education = education ?? [],
+        certificates = certificates ?? [],
+        achievements = achievements ?? [];
   final int id;
   String name, skill;
   int semester, rate;
@@ -152,6 +169,12 @@ class TMember {
   String university;
   String location;
   String verificationNote;
+
+  /// LinkedIn-style profile sections, stored as lists of
+  /// {title, detail, year} maps on users/{uid}.
+  List<ProfileEntry> education;
+  List<ProfileEntry> certificates;
+  List<ProfileEntry> achievements;
   SellerLevel get sellerLevel =>
       sellerLevelFor(completedOrders, ratingAverage, ratingCount);
 }
@@ -162,6 +185,68 @@ SellerLevel sellerLevelFor(int completed, double avg, int count) => sellerLevel(
   ratingAverage: avg,
   ratingCount: count,
 );
+
+/// One entry in a LinkedIn-style profile section (education,
+/// certificates, achievements): a title plus optional detail
+/// (institution / issuer / description) and year. Stored on
+/// users/{uid} as a list of {title, detail, year} maps.
+class ProfileEntry {
+  const ProfileEntry({required this.title, this.detail = '', this.year = ''});
+  final String title;
+  final String detail;
+  final String year;
+
+  Map<String, dynamic> toMap() =>
+      {'title': title, 'detail': detail, 'year': year};
+
+  /// "BS Computer Science · COMSATS University · 2027" — only the
+  /// parts the user actually filled in.
+  String get subtitle =>
+      [detail, year].where((x) => x.trim().isNotEmpty).join(' · ');
+}
+
+/// Reads a stored profile-section list; tolerates missing/legacy
+/// shapes (plain strings become title-only entries) and drops blanks.
+List<ProfileEntry> profileEntriesFrom(Object? raw) {
+  if (raw is! List) return [];
+  final out = <ProfileEntry>[];
+  for (final item in raw) {
+    if (item is Map) {
+      final title = '${item['title'] ?? ''}'.trim();
+      if (title.isEmpty) continue;
+      out.add(ProfileEntry(
+        title: title,
+        detail: '${item['detail'] ?? ''}'.trim(),
+        year: '${item['year'] ?? ''}'.trim(),
+      ));
+    } else if (item is String && item.trim().isNotEmpty) {
+      out.add(ProfileEntry(title: item.trim()));
+    }
+  }
+  return out;
+}
+
+/// Edit-profile text form: one entry per line,
+/// "Title | Detail | Year" (detail and year optional).
+List<ProfileEntry> parseProfileEntries(String text) {
+  final out = <ProfileEntry>[];
+  for (final line in text.split('\n')) {
+    final parts = line.split('|').map((e) => e.trim()).toList();
+    if (parts.isEmpty || parts.first.isEmpty) continue;
+    out.add(ProfileEntry(
+      title: parts[0],
+      detail: parts.length > 1 ? parts[1] : '',
+      year: parts.length > 2 ? parts[2] : '',
+    ));
+  }
+  return out;
+}
+
+String formatProfileEntries(List<ProfileEntry> entries) => entries
+    .map((e) => [e.title, e.detail, e.year]
+        .where((x) => x.trim().isNotEmpty)
+        .join(' | '))
+    .join('\n');
 
 class TApplication {
   TApplication(
@@ -213,18 +298,47 @@ class TApplication {
 }
 
 class TChat {
-  TChat(this.text, this.mine, this.time, {this.docId, this.senderId});
+  TChat(
+    this.text,
+    this.mine,
+    this.time, {
+    this.docId,
+    this.senderId,
+    this.seenByOther = false,
+    this.deleted = false,
+  });
   final String text, time;
   final bool mine;
   String? docId;
   String? senderId;
+
+  /// Read receipt: the other participant has seen this message.
+  bool seenByOther;
+
+  /// Soft-deleted by its sender; [text] reads "Message deleted".
+  bool deleted;
 }
 
 class TChatThread {
-  TChatThread(this.docId, this.otherName, this.lastMessage, {this.otherUid});
+  TChatThread(
+    this.docId,
+    this.otherName,
+    this.lastMessage, {
+    this.otherUid,
+    this.unreadCount = 0,
+    this.blockedByMe = false,
+    this.blocked = false,
+  });
   final String docId;
   String otherName, lastMessage;
   String? otherUid;
+
+  /// Exact unread count for me in this thread (inbox badge).
+  int unreadCount;
+
+  /// I blocked this person / a block exists in either direction.
+  bool blockedByMe;
+  bool blocked;
 }
 
 class TReport {
@@ -237,6 +351,9 @@ class TReport {
     this.targetType = '',
     this.targetId = '',
     this.createdAt,
+    this.postId = '',
+    this.reason = '',
+    this.status = 'pending',
   });
   final int id;
   final String topic;
@@ -246,6 +363,13 @@ class TReport {
   String targetType;
   String targetId;
   DateTime? createdAt;
+
+  /// Post reports carry these explicitly (reports/{id}:
+  /// reporterId, postId, reason, status, createdAt) so admin
+  /// moderation can read them without parsing [topic].
+  String postId;
+  String reason;
+  String status; // pending | resolved | dismissed
 }
 
 class TReview {

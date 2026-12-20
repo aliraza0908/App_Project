@@ -207,3 +207,31 @@ anonymous peers.
   code-ready, not yet purchased.
 - Push notification sending requires the Firebase Blaze plan; in-app
   notifications are unaffected.
+
+## Deep code review improvements (20 December 2026)
+
+A 12-point review was verified against the actual code. Note: the
+review mentioned SQL tables and Row Level Security — Talaash has no
+SQL database; it runs on Firestore, where the equivalent is
+**Firestore Security Rules** (`firestore.rules`, default-deny,
+owner/role/participant-based, banned-user write block, immutable
+admin logs). Implemented and tested: banned-account restriction on
+every login path and app entry; profile education/certificates/
+achievements with an 8-section completion indicator and real profile
+views; feed post editing, search, role/kind filters, report-post and
+client-side spam guard; network people-you-may-know using a
+**Graph + BFS** over the follow graph with mutual-connection counts,
+skills/institute signals and a bounded-heap **TopK (priority queue)**
+selection; messaging read receipts, unread counts, deterministic
+conversation ids (no duplicates), soft message delete and block user;
+on-device AI helpers with input validation and client-side rate
+limiting (no external AI model is claimed); admin ban/unban, reports
+with post removal, transaction monitoring and immutable admin
+activity logs. Payments remain the manual JazzCash/Easypaisa TID
+escrow verified by an admin — the real path until a merchant account
+and secret-holding backend exist; the automated gateway structure is
+ready but not active, and no mock is presented as real. DSA used where
+practical: HashMap/Set adjacency and dedup, BFS, sorting for ranked
+search, TopK heap for recommendations/matching. Test suite: 89/89
+passing; load test results and method in `docs/TESTING_REPORT.md`
+Section 4, k6 script in `tools/loadtest.js`.

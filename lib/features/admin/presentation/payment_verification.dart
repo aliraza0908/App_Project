@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../../data/store.dart';
@@ -6,6 +7,7 @@ import '../../../shared/widgets/guards.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../../shared/widgets/states.dart';
 import '../../payments/domain/manual_payment.dart';
+import 'admin_log.dart';
 
 /// Admin queue for manual JazzCash/Easypaisa payments.
 ///
@@ -183,17 +185,25 @@ class _PaymentCardState extends State<_PaymentCard> {
   Future<void> _verify(BuildContext context) async {
     if (_busy) return;
     final a = widget.application;
-    final ok = await confirmAction(context,
-        title: 'Verify this payment?',
-        message:
-            'Only confirm if PKR ${a.amount} with TID ${a.tid ?? '-'} is actually in the account. Escrow will move to funded.',
-        confirmLabel: 'Verify and fund',
-        destructive: false);
+    final ok = await confirmAction(
+      context,
+      title: 'Verify this payment?',
+      message:
+          'Only confirm if PKR ${a.amount} with TID ${a.tid ?? '-'} is actually in the account. Escrow will move to funded.',
+      confirmLabel: 'Verify and fund',
+      destructive: false,
+    );
     if (!ok || !context.mounted) return;
     final s = TalaashScope.of(context);
     setState(() => _busy = true);
     try {
       await s.verifyManualPayment(a);
+      await AdminLog.record(
+        action: 'verify_payment',
+        targetType: 'application',
+        targetId: a.docId ?? '',
+        details: 'PKR ${a.amount} · TID ${a.tid ?? '-'}',
+      );
       if (context.mounted) {
         toast(context, 'Payment verified. Escrow is now funded.');
       }
@@ -245,6 +255,13 @@ class _PaymentCardState extends State<_PaymentCard> {
     setState(() => _busy = true);
     try {
       await s.rejectManualPayment(widget.application, controller.text);
+      await AdminLog.record(
+        action: 'reject_payment',
+        targetType: 'application',
+        targetId: widget.application.docId ?? '',
+        details:
+            'PKR ${widget.application.amount} · TID ${widget.application.tid ?? '-'}',
+      );
       if (context.mounted) {
         toast(context, 'Payment rejected and returned to Pending.');
       }
@@ -285,9 +302,7 @@ class _PayoutQueue extends StatelessWidget {
                 'When escrow is released to a seller, the payout will appear here to send.',
           );
         }
-        return Column(
-          children: [for (final d in docs) _PayoutCard(doc: d)],
-        );
+        return Column(children: [for (final d in docs) _PayoutCard(doc: d)]);
       },
     );
   }
@@ -345,10 +360,11 @@ class _PayoutCardState extends State<_PayoutCard> {
         children: [
           tTitle('${data['targetTitle'] ?? 'Seller payout'}', size: 18),
           const SizedBox(height: 8),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            tag('PKR $amount'),
-            tag('Payout pending'),
-          ]),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [tag('PKR $amount'), tag('Payout pending')],
+          ),
           const SizedBox(height: 10),
           secondary('Send to: ${_payoutLine ?? 'loading…'}'),
           const SizedBox(height: 12),
@@ -377,7 +393,8 @@ class _PayoutCardState extends State<_PayoutCard> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-                'Only confirm after the JazzCash/Easypaisa transfer is done. Enter the payout Transaction ID (TID).'),
+              'Only confirm after the JazzCash/Easypaisa transfer is done. Enter the payout Transaction ID (TID).',
+            ),
             const SizedBox(height: 12),
             TextField(
               controller: controller,
@@ -388,11 +405,13 @@ class _PayoutCardState extends State<_PayoutCard> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
           TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Mark paid')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Mark paid'),
+          ),
         ],
       ),
     );
@@ -407,8 +426,16 @@ class _PayoutCardState extends State<_PayoutCard> {
         'payoutStatus': 'paid',
         'payoutTid': controller.text.trim(),
         'payoutPaidAt': FieldValue.serverTimestamp(),
+        // firestore.rules requires payoutPaidBy == the admin's uid.
+        'payoutPaidBy': FirebaseAuth.instance.currentUser?.uid,
         'updatedAt': FieldValue.serverTimestamp(),
       });
+      await AdminLog.record(
+        action: 'mark_payout_paid',
+        targetType: 'application',
+        targetId: widget.doc.id,
+        details: 'Payout TID ${controller.text.trim()}',
+      );
       if (context.mounted) toast(context, 'Payout marked as paid.');
     } catch (e) {
       if (context.mounted) toast(context, '$e');

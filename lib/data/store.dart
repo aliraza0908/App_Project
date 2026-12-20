@@ -19,6 +19,7 @@ import '../features/gigs/domain/repositories/gig_repository.dart';
 import '../features/messages/data/datasources/message_firestore_datasource.dart';
 import '../features/messages/data/repositories/message_repository_impl.dart';
 import '../features/messages/domain/repositories/message_repository.dart';
+import '../features/ai/smart_helper.dart';
 import '../features/messages/domain/usecases/message_usecases.dart';
 import '../features/media/data/cloudinary_media_repository.dart';
 import '../features/notifications/data/push_notification_service.dart';
@@ -28,6 +29,7 @@ import '../features/payments/domain/manual_payment.dart';
 import '../features/payments/domain/payment_gateway.dart';
 import '../features/reviews/data/review_repository.dart';
 import '../features/reviews/domain/review.dart';
+import 'feed_guard.dart';
 import 'notification_repository.dart';
 import 'product_repository.dart';
 import '../features/product/domain/product_logic.dart';
@@ -382,7 +384,12 @@ class TalaashStore extends ChangeNotifier {
   String email = '';
   String about = '';
   String skills = '';
+  String university = '';
   int semester = 1;
+  /// users/{uid}.blockedUsers — people I blocked (messaging guard).
+  Set<String> blockedUsers = {};
+  /// Client-side message spam guard: max 20/minute, 700ms cooldown.
+  final RateLimiter _messageRateLimiter = RateLimiter();
   bool signedIn = false;
   /// True while the first Firestore streams are still arriving.
   bool loading = false;
@@ -467,16 +474,35 @@ class TalaashStore extends ChangeNotifier {
   bool onboardingSeen = false;
   void markOnboardingSeen() { onboardingSeen = true; refresh(); }
   String photoUrl = '';
-  /// 0-100 based on filled profile fields.
-  int get profileCompleteness {
-    var score = 0;
-    if (name.trim().isNotEmpty) score += 20;
-    if (photoUrl.isNotEmpty) score += 20;
-    if (about.trim().length >= 20) score += 20;
-    if (skills.trim().isNotEmpty) score += 20;
-    if (portfolio.isNotEmpty) score += 20;
-    return score;
-  }
+
+  /// LinkedIn-style profile sections (users/{uid} lists of
+  /// {title, detail, year}); empty until the user adds real entries.
+  List<ProfileEntry> education = [];
+  List<ProfileEntry> certificates = [];
+  List<ProfileEntry> achievements = [];
+
+  /// (label, done, weight) for every completeness ingredient, so the
+  /// % and the "what's missing" hints can never disagree.
+  List<(String, bool, int)> get _profileSteps => [
+        ('Add your name', name.trim().isNotEmpty, 10),
+        ('Add a profile photo', photoUrl.isNotEmpty, 15),
+        ('Write an about section (20+ characters)',
+            about.trim().length >= 20, 15),
+        ('Add your skills', skills.trim().isNotEmpty, 15),
+        ('Add portfolio work', portfolio.isNotEmpty, 15),
+        ('Add your education', education.isNotEmpty, 10),
+        ('Add a certificate', certificates.isNotEmpty, 10),
+        ('Add an achievement', achievements.isNotEmpty, 10),
+      ];
+
+  /// 0-100 based on filled profile fields (see [_profileSteps]).
+  int get profileCompleteness => _profileSteps
+      .where((step) => step.$2)
+      .fold(0, (total, step) => total + step.$3);
+
+  /// Labels of the sections still missing, for the completeness card.
+  List<String> get profileMissingSteps =>
+      [for (final step in _profileSteps) if (!step.$2) step.$1];
   bool notificationsEnabled = true;
   bool onlySavedFeed = false;
   bool discoverable = true;
@@ -510,6 +536,13 @@ class TalaashStore extends ChangeNotifier {
       .toList();
   final Set<String> _viewedProfilesToday = {};
   final Set<String> _viewedGigsSession = {};
+
+  /// Posts already reported this session (one report per post per
+  /// user; the reports stream also proves it after reload).
+  final Set<String> _reportedPostIds = {};
+
+  /// When I last published, for the client-side post rate limit.
+  DateTime? _lastOwnPostAt;
   bool moderationEnabled = true;
   bool hiringEnabled = true;
   String search = '';
@@ -532,6 +565,15 @@ class TalaashStore extends ChangeNotifier {
   final List<TApplication> applications = [];
   final List<TChat> chats = [];
   final List<TChatThread> chatThreads = [];
+  /// Exact total unread across threads (sum of unreadCounts).
+  int get totalUnreadMessages =>
+      chatThreads.fold(0, (total, t) => total + t.unreadCount);
+  bool get activeChatBlocked => chatThreads
+      .where((t) => t.docId == activeChatId)
+      .any((t) => t.blocked);
+  bool get activeChatBlockedByMe => chatThreads
+      .where((t) => t.docId == activeChatId)
+      .any((t) => t.blockedByMe);
   final List<TReport> reports = [];
   String? activeChatId;
   String? activeChatOtherUid;
@@ -625,7 +667,10 @@ class TalaashStore extends ChangeNotifier {
     milestones.clear(); milestonesApplicationId = null;
     followingIds = {}; myFollowers = 0; myFollowing = 0;
     myProfileViews = 0; myEndorsements = 0; premiumUntil = null;
+    education = []; certificates = []; achievements = [];
+    _reportedPostIds.clear(); _lastOwnPostAt = null;
     _viewedProfilesToday.clear(); _viewedGigsSession.clear();
+    blockedUsers = {}; university = '';
     _adminProductWatching = false;
     loadError = null; lastWriteError = null;
     payoutNumber = ''; payoutMethod = 'jazzcash';
@@ -674,6 +719,9 @@ class TalaashStore extends ChangeNotifier {
             reposts: (d['reposts'] as num?)?.toInt() ?? 0,
             repostOf: d['repostOf'] as String?,
             originalAuthor: d['originalAuthor'] as String?,
+            authorRole: d['authorRole'] as String? ?? '',
+            createdAt: _timestampToDate(d['createdAt']),
+            editedAt: _timestampToDate(d['editedAt']),
           )));
       _applySaved();
       notifyListeners();
@@ -732,6 +780,17 @@ class TalaashStore extends ChangeNotifier {
           profileViews: (d['profileViews'] as num?)?.toInt() ?? 0,
           endorsements: (d['endorsements'] as num?)?.toInt() ?? 0,
           premium: _premiumFromDoc(d),
+          // Real profile fields so feed role filters and profile
+          // sections never guess (see TMember doc).
+          role: d['role'] as String? ?? '',
+          discoverable: d['discoverable'] as bool? ?? true,
+          about: d['about'] as String? ?? '',
+          headline: d['headline'] as String? ?? '',
+          university: d['university'] as String? ?? '',
+          location: d['location'] as String? ?? '',
+          education: profileEntriesFrom(d['education']),
+          certificates: profileEntriesFrom(d['certificates']),
+          achievements: profileEntriesFrom(d['achievements']),
         );
       }));
       _applyRelations();
@@ -770,7 +829,10 @@ class TalaashStore extends ChangeNotifier {
     _listen(WatchThreads(messageRepository)(uid), (threads) {
       chatThreads..clear()..addAll(threads.map((t) => TChatThread(
             t.id, t.otherName(uid), t.lastMessage,
-            otherUid: t.participantIds.where((p) => p != uid).fold<String?>(null, (prev, e) => prev ?? e),
+            otherUid: t.otherUid(uid).isEmpty ? null : t.otherUid(uid),
+            unreadCount: t.unreadFor(uid),
+            blockedByMe: t.blockedByMe(uid),
+            blocked: t.isBlocked,
           )));
       notifyListeners();
     });
@@ -798,9 +860,16 @@ class TalaashStore extends ChangeNotifier {
       reports..clear()..addAll(docs.map((d) => TReport(
             stableIntId(d['_id'] as String),
             d['topic'] as String? ?? 'Report',
-            resolved: d['resolved'] == true,
+            resolved: d['resolved'] == true || d['status'] == 'resolved',
             docId: d['_id'] as String,
             reporterId: d['reporterId'] as String?,
+            targetType: d['targetType'] as String? ?? '',
+            targetId: d['targetId'] as String? ?? '',
+            createdAt: _timestampToDate(d['createdAt']),
+            postId: d['postId'] as String? ?? '',
+            reason: d['reason'] as String? ?? '',
+            status: d['status'] as String? ??
+                (d['resolved'] == true ? 'resolved' : 'pending'),
           )));
       notifyListeners();
     });
@@ -897,6 +966,9 @@ class TalaashStore extends ChangeNotifier {
       role = profile['role'] as String? ?? role;
       about = profile['about'] as String? ?? about;
       skills = profile['skills'] as String? ?? skills;
+      university = profile['university'] as String? ?? university;
+      blockedUsers = List<String>.from(
+          profile['blockedUsers'] as List? ?? const []).toSet();
       semester = (profile['semester'] as num?)?.toInt() ?? semester;
       discoverable = profile['discoverable'] as bool? ?? discoverable;
       photoUrl = profile['photoUrl'] as String? ?? photoUrl;
@@ -907,6 +979,9 @@ class TalaashStore extends ChangeNotifier {
       myFollowing = (profile['following'] as num?)?.toInt() ?? 0;
       myProfileViews = (profile['profileViews'] as num?)?.toInt() ?? 0;
       myEndorsements = (profile['endorsements'] as num?)?.toInt() ?? 0;
+      education = profileEntriesFrom(profile['education']);
+      certificates = profileEntriesFrom(profile['certificates']);
+      achievements = profileEntriesFrom(profile['achievements']);
       premiumUntil = _timestampToDate(profile['premiumUntil']);
       if (role == 'admin') { _watchAdminPayments(); _watchAdminProduct(); }
       notifyListeners();
@@ -984,14 +1059,23 @@ class TalaashStore extends ChangeNotifier {
     if (uid != null && _uid != uid) { _uid = uid; _hydrate(uid); }
     refresh();
   }
-  void editProfile(String nextName, String nextAbout, String nextSkills, int nextSemester, {String? nextPhotoUrl}) {
+  void editProfile(String nextName, String nextAbout, String nextSkills, int nextSemester, {String? nextPhotoUrl, List<ProfileEntry>? nextEducation, List<ProfileEntry>? nextCertificates, List<ProfileEntry>? nextAchievements}) {
     name = nextName; about = nextAbout; skills = nextSkills; semester = nextSemester;
     if (nextPhotoUrl != null && nextPhotoUrl.isNotEmpty) photoUrl = nextPhotoUrl;
+    if (nextEducation != null) education = nextEducation;
+    if (nextCertificates != null) certificates = nextCertificates;
+    if (nextAchievements != null) achievements = nextAchievements;
     final uid = _uid;
     if (uid != null) {
       _write(_users.updateProfile(uid, {
         'name': nextName, 'about': nextAbout, 'skills': nextSkills, 'semester': nextSemester,
         'photoUrl': photoUrl,
+        if (nextEducation != null)
+          'education': [for (final e in nextEducation) e.toMap()],
+        if (nextCertificates != null)
+          'certificates': [for (final e in nextCertificates) e.toMap()],
+        if (nextAchievements != null)
+          'achievements': [for (final e in nextAchievements) e.toMap()],
       }));
     }
     refresh();
@@ -1003,16 +1087,111 @@ class TalaashStore extends ChangeNotifier {
   TProject? project(int? id) { for (final p in projects) { if (p.id == id) return p; } return null; }
   TMember? member(int? id) { for (final m in members) { if (m.id == id) return m; } return null; }
 
-  void createPost(String text, String kind, {Uint8List? mediaBytes, String? mediaName, String? mediaUrl}) {
-    final local = TPost(nextId(), name, text, kind: kind, mediaBytes: mediaBytes, mediaName: mediaName, mediaUrl: mediaUrl, ownerId: _uid);
+  /// True when [p] is mine: by uid when known, else (local/legacy
+  /// posts without an owner id) by author name.
+  bool isOwnPost(TPost p) =>
+      p.ownerId != null ? p.ownerId == _uid : p.author == name;
+
+  /// Resolved author role for feed filters: the role stored on the
+  /// post, else my role / the author's live profile role, else ''
+  /// (unknown — never guessed).
+  String postAuthorRole(TPost p) {
+    if (p.authorRole.isNotEmpty) return p.authorRole;
+    if (isOwnPost(p)) return role;
+    for (final m in members) {
+      if (m.uid != null && m.uid == p.ownerId) return m.role;
+    }
+    return '';
+  }
+
+  /// Publishes a post after the client-side spam checks
+  /// (duplicate / link dump / rate limit). Returns a user-facing
+  /// error and publishes nothing when a check fails, else null.
+  /// The rate limit only applies to real signed-in publishing.
+  String? createPost(String text, String kind, {Uint8List? mediaBytes, String? mediaName, String? mediaUrl}) {
+    final error = postSpamError(
+      text,
+      recentOwnTexts: posts.where(isOwnPost).map((p) => p.text),
+      lastOwnPostAt: _lastOwnPostAt,
+      checkRateLimit: _uid != null,
+    );
+    if (error != null) return error;
+    final local = TPost(nextId(), name, text.trim(), kind: kind, mediaBytes: mediaBytes, mediaName: mediaName, mediaUrl: mediaUrl, ownerId: _uid, authorRole: role, createdAt: DateTime.now());
     posts.insert(0, local);
+    _lastOwnPostAt = DateTime.now();
     final uid = _uid;
     if (uid != null) {
-      _write(_posts.createPost(authorId: uid, authorName: name, text: text, kind: kind, mediaName: mediaName, mediaUrl: mediaUrl)
+      _write(_posts.createPost(authorId: uid, authorName: name, text: text.trim(), kind: kind, mediaName: mediaName, mediaUrl: mediaUrl, authorRole: role)
           .then((id) { local.docId = id; }));
       _notify(uid, 'Your $kind was published');
     }
     refresh();
+    return null;
+  }
+
+  /// Edits my own post's text/kind. Returns a user-facing error
+  /// (not mine, or spam check) or null on success. Firestore rules
+  /// independently reject edits by anyone but the author.
+  String? editPost(TPost p, String text, String kind) {
+    if (!isOwnPost(p)) return 'Only the author can edit this post.';
+    final error = postSpamError(
+      text,
+      recentOwnTexts:
+          posts.where((x) => isOwnPost(x) && x != p).map((x) => x.text),
+      checkRateLimit: false,
+    );
+    if (error != null) return error;
+    final oldText = p.text, oldKind = p.kind, oldEditedAt = p.editedAt;
+    p.text = text.trim();
+    p.kind = kind;
+    p.editedAt = DateTime.now();
+    if (p.docId != null && _uid != null) {
+      _write(_posts.updatePost(p.docId!, text: p.text, kind: kind),
+          rollback: () {
+        p.text = oldText;
+        p.kind = oldKind;
+        p.editedAt = oldEditedAt;
+      });
+    }
+    refresh();
+    return null;
+  }
+
+  bool hasReportedPost(TPost p) {
+    final id = p.docId;
+    if (id == null) return false;
+    if (_reportedPostIds.contains(id)) return true;
+    return reports.any((r) =>
+        r.reporterId == _uid && (r.postId == id || r.targetId == id));
+  }
+
+  /// Files a pending report on someone else's post
+  /// (reports/{id}: reporterId, postId, reason, status, createdAt).
+  /// One report per post per user. Returns an error or null.
+  String? reportPost(TPost p, String reason) {
+    final uid = _uid;
+    if (uid == null) return 'Please sign in again to report a post.';
+    if (isOwnPost(p)) return 'You cannot report your own post.';
+    if (p.docId == null) return 'This post is still publishing. Try again in a moment.';
+    if (reason.trim().isEmpty) return 'Choose a reason for the report.';
+    if (hasReportedPost(p)) {
+      return 'You already reported this post. Our team will review it.';
+    }
+    _reportedPostIds.add(p.docId!);
+    final local = TReport(nextId(), 'Post report: ${reason.trim()}',
+        reporterId: uid,
+        targetType: 'post',
+        targetId: p.docId!,
+        postId: p.docId!,
+        reason: reason.trim(),
+        status: 'pending',
+        createdAt: DateTime.now());
+    reports.insert(0, local);
+    _write(_reports
+        .createPostReport(reporterId: uid, postId: p.docId!, reason: reason)
+        .then((id) { local.docId = id; }));
+    refresh();
+    return null;
   }
   void toggleLike(TPost p) {
     p.liked = !p.liked; p.likes += p.liked ? 1 : -1;
@@ -1252,7 +1431,16 @@ class TalaashStore extends ChangeNotifier {
   }
   void toggleBlocked(TMember m) {
     m.blocked = !m.blocked;
-    if (m.uid != null && _uid != null) _write(_saved.setRelation(_uid!, m.uid!, 'blocked', m.blocked));
+    final uid = _uid;
+    if (m.uid != null) {
+      m.blocked ? blockedUsers.add(m.uid!) : blockedUsers.remove(m.uid);
+    }
+    if (m.uid != null && uid != null) {
+      // Writes blockedUsers + relation flag + thread blockedBy, so
+      // the blocked person genuinely cannot message me again.
+      _write(SetBlocked(messageRepository)(
+          myUid: uid, otherUid: m.uid!, blocked: m.blocked));
+    }
     refresh();
   }
   void toggleProjectSave(TProject p) {
@@ -1268,12 +1456,32 @@ class TalaashStore extends ChangeNotifier {
     activeChatTitle = thread.otherName;
     chats.clear();
     unawaited(_chatSub?.cancel() ?? Future.value());
+    // Signature of the incoming messages already marked read, so
+    // the receipt write fires once per new batch, not per rebuild.
+    var markedSignature = '';
     _chatSub = WatchMessages(messageRepository)(thread.docId).listen((list) {
       chats..clear()..addAll(list.map((m) => TChat(
             m.text, m.senderId == _uid, timeLabel(m.createdAt),
             docId: m.id, senderId: m.senderId,
+            seenByOther: _uid != null && m.seenByOther(_uid!),
+            deleted: m.deleted,
           )));
       notifyListeners();
+      // Read receipts: opening (or staying in) the thread marks
+      // incoming messages seen and zeroes my unread count.
+      final uid = _uid;
+      if (uid != null && activeChatId == thread.docId) {
+        final unreadIds = list
+            .where((m) => m.senderId != uid && !m.isReadBy(uid))
+            .map((m) => m.id)
+            .join(',');
+        if (unreadIds.isNotEmpty && unreadIds != markedSignature) {
+          markedSignature = unreadIds;
+          unawaited(MarkThreadRead(messageRepository)(
+                  chatId: thread.docId, uid: uid)
+              .catchError((Object _) {}));
+        }
+      }
     }, onError: (_) {});
     notifyListeners();
   }
@@ -1281,24 +1489,106 @@ class TalaashStore extends ChangeNotifier {
   Future<void> startChatWith(TMember member) async {
     final uid = _uid;
     if (uid == null || member.uid == null) return;
+    if (member.blocked || blockedUsers.contains(member.uid)) {
+      lastWriteError =
+          'Messaging is blocked between you and this person.';
+      notifyListeners();
+      return;
+    }
     try {
       final chatId = await StartChat(messageRepository)(
         myUid: uid, myName: name, otherUid: member.uid!, otherName: member.name,
       );
       openChat(TChatThread(chatId, member.name, '', otherUid: member.uid));
-    } catch (_) {}
+    } catch (e) {
+      lastWriteError = SmartHelper.friendlyError(e);
+      notifyListeners();
+    }
   }
 
-  void sendMessage(String value) {
-    chats.add(TChat(value, true, 'Now', senderId: _uid));
+  /// Validates, rate-limits and block-checks before sending.
+  /// Returns a friendly error for the UI, or null when accepted.
+  String? sendMessage(String value) {
+    final check = SmartHelper.validateMessage(value);
+    if (!check.isValid) return check.error;
+    final other = activeChatOtherUid;
+    if (activeChatBlocked ||
+        (other != null && blockedUsers.contains(other))) {
+      return 'Messaging is blocked between you and this person.';
+    }
     final chatId = activeChatId;
     if (chatId != null && _uid != null) {
-      _write(SendMessage(messageRepository)(chatId: chatId, senderId: _uid!, text: value));
-      final other = activeChatOtherUid;
-      if (other != null && other != _uid) {
-        _notify(other, '$name sent you a message', route: '/messages');
+      final limitError = _messageRateLimiter.tryAcquire();
+      if (limitError != null) return limitError;
+    }
+    final optimistic = TChat(check.cleaned, true, 'Now', senderId: _uid);
+    chats.add(optimistic);
+    if (chatId != null && _uid != null) {
+      final uid = _uid!;
+      unawaited(SendMessage(messageRepository)(
+              chatId: chatId, senderId: uid, text: check.cleaned)
+          .then((_) {
+        // Notify only after the message really landed.
+        if (other != null && other != uid) {
+          _notify(other, '$name sent you a message', route: '/messages');
+        }
+      }).catchError((Object e) {
+        chats.remove(optimistic);
+        lastWriteError = SmartHelper.friendlyError(e);
+        notifyListeners();
+      }));
+    }
+    refresh();
+    return null;
+  }
+
+  /// Soft-deletes one of my own messages in the active thread.
+  void deleteChatMessage(TChat message) {
+    final chatId = activeChatId;
+    final uid = _uid;
+    if (chatId == null || uid == null || message.docId == null) return;
+    if (!message.mine || message.deleted) return;
+    final oldText = message.text;
+    // TChat text is final in the entity; swap the row optimistically.
+    final index = chats.indexOf(message);
+    final replacement = TChat('Message deleted', true, message.time,
+        docId: message.docId, senderId: message.senderId,
+        seenByOther: message.seenByOther, deleted: true);
+    if (index >= 0) chats[index] = replacement;
+    _write(
+      DeleteMessage(messageRepository)(
+          chatId: chatId, messageId: message.docId!, senderId: uid),
+      rollback: () {
+        final i = chats.indexOf(replacement);
+        if (i >= 0) {
+          chats[i] = TChat(oldText, true, message.time,
+              docId: message.docId, senderId: message.senderId,
+              seenByOther: message.seenByOther);
+        }
+      },
+    );
+    refresh();
+  }
+
+  /// Block/unblock the person in the active conversation.
+  void setActiveChatBlocked(bool blocked) {
+    final uid = _uid;
+    final other = activeChatOtherUid;
+    if (uid == null || other == null) return;
+    blocked ? blockedUsers.add(other) : blockedUsers.remove(other);
+    for (final m in members) {
+      if (m.uid == other) m.blocked = blocked;
+    }
+    for (final t in chatThreads) {
+      if (t.docId == activeChatId) {
+        t.blockedByMe = blocked;
+        t.blocked = blocked || t.blocked;
+        if (!blocked) t.blocked = false;
       }
     }
+    _write(SetBlocked(messageRepository)(
+        myUid: uid, otherUid: other, blocked: blocked,
+        chatId: activeChatId));
     refresh();
   }
 
@@ -1506,10 +1796,16 @@ class TalaashStore extends ChangeNotifier {
   void repost(TPost p) {
     final uid = _uid;
     if (uid == null) return;
+    // Spam guard: one repost of the same post per user.
+    if (p.docId != null &&
+        posts.any((x) => isOwnPost(x) && x.repostOf == p.docId)) {
+      return;
+    }
     p.reposts += 1;
     final text = p.text;
     final local = TPost(nextId(), name, text,
-        kind: p.kind, ownerId: uid,
+        kind: p.kind, ownerId: uid, authorRole: role,
+        createdAt: DateTime.now(),
         repostOf: p.docId, originalAuthor: p.author,
         mediaUrl: p.mediaUrl, mediaName: p.mediaName);
     posts.insert(0, local);
@@ -1521,7 +1817,8 @@ class TalaashStore extends ChangeNotifier {
             mediaName: p.mediaName,
             mediaUrl: p.mediaUrl,
             repostOf: p.docId,
-            originalAuthor: p.author)
+            originalAuthor: p.author,
+            authorRole: role)
         .then((id) { local.docId = id; }));
     if (p.docId != null) _write(_product.recordRepost(p.docId!));
     if (p.ownerId != null && p.ownerId != uid) {

@@ -105,11 +105,12 @@ class _AiRecommendationsPageState extends State<AiRecommendationsPage> {
               if (!m.discoverable) return false;
               return isDiscoverableStudent(docs[m.uid]);
             }).toList();
-            final matches = recommendTalent(project, candidates);
+            // Top-10 via bounded heap selection, not a full sort.
+            final matches = recommendTalent(project, candidates, limit: 10);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                sectionHeader('${matches.length} suggested profiles'),
+                sectionHeader('Top ${matches.length} suggested profiles'),
                 if (matches.isEmpty)
                   EmptyState(
                     icon: Icons.person_search_outlined,

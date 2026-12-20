@@ -432,11 +432,107 @@ Widget verifiedTick({double size = 17}) => Tooltip(
     );
 Widget avatar(String name,{double radius=23,String? photoUrl})=>Portrait(name,radius:radius,photoUrl:photoUrl);
 Widget categoryChips(BuildContext ctx,{String? selected}) {final s=TalaashScope.of(ctx);return Wrap(spacing:7,runSpacing:6,children:[for(final v in ['All','Development','Design','AI & Data','Writing','Marketing'])ChoiceChip(label:Text(v),selected:(selected??s.category)==v,onSelected:(_){s.category=v;s.refresh();})]);}
+/// Edit dialog for my own post: text + kind, spam checks in the
+/// store. Media stays as published.
+Future<void> editPostDialog(BuildContext ctx, TPost p) async {
+  final s = TalaashScope.of(ctx);
+  final controller = TextEditingController(text: p.text);
+  var kind = ['Update', 'Photo', 'Project'].contains(p.kind) ? p.kind : 'Update';
+  String? error;
+  final saved = await showDialog<bool>(
+    context: ctx,
+    builder: (dialogCtx) => StatefulBuilder(
+      builder: (dialogCtx, setState) => AlertDialog(
+        title: const Text('Edit post'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          TextField(
+            controller: controller,
+            maxLines: 5,
+            decoration: InputDecoration(labelText: 'Post text', errorText: error),
+            onChanged: (_) { if (error != null) setState(() => error = null); },
+          ),
+          const SizedBox(height: 14),
+          Wrap(spacing: 8, children: [
+            for (final k in ['Update', 'Photo', 'Project'])
+              ChoiceChip(label: Text(k), selected: kind == k, onSelected: (_) => setState(() => kind = k)),
+          ]),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogCtx, false), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () {
+              final result = s.editPost(p, controller.text, kind);
+              if (result != null) { setState(() => error = result); return; }
+              Navigator.pop(dialogCtx, true);
+            },
+            child: const Text('Save changes'),
+          ),
+        ],
+      ),
+    ),
+  );
+  controller.dispose();
+  if (saved == true && ctx.mounted) toast(ctx, 'Post updated');
+}
+
+/// Report dialog for someone else's post: a reason is required and
+/// lands in reports/{id} as a pending report for admin review.
+Future<void> reportPostDialog(BuildContext ctx, TPost p) async {
+  final s = TalaashScope.of(ctx);
+  const reasons = ['Spam', 'Scam or fraud', 'Harassment', 'Inappropriate content', 'Other'];
+  var reason = reasons.first;
+  final details = TextEditingController();
+  final submitted = await showDialog<bool>(
+    context: ctx,
+    builder: (dialogCtx) => StatefulBuilder(
+      builder: (dialogCtx, setState) => AlertDialog(
+        title: const Text('Report post'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Why are you reporting this post? An admin will review it.'),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final r in reasons)
+              ChoiceChip(label: Text(r), selected: reason == r, onSelected: (_) => setState(() => reason = r)),
+          ]),
+          const SizedBox(height: 14),
+          TextField(controller: details, maxLines: 2, decoration: const InputDecoration(labelText: 'Details (optional)')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogCtx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogCtx, true), child: const Text('Submit report')),
+        ],
+      ),
+    ),
+  );
+  final extra = details.text.trim();
+  details.dispose();
+  if (submitted != true || !ctx.mounted) return;
+  final error = s.reportPost(p, extra.isEmpty ? reason : '$reason — $extra');
+  toast(ctx, error ?? 'Report submitted. Our team will review this post.');
+}
+
 Widget postTile(BuildContext ctx,TPost p){
  final s=TalaashScope.of(ctx);
+ final mine = s.isOwnPost(p);
+ final roleLabel = switch (s.postAuthorRole(p)) { 'student' => 'Student', 'client' => 'Client', _ => '' };
  return TCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-   Row(children:[avatar(p.author),const SizedBox(width:11),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(p.author,style:const TextStyle(fontWeight:FontWeight.bold)),secondary(p.kind)])),
-     PopupMenuButton<String>(onSelected:(v){if(v=='remove'){s.deletePost(p);}else{s.togglePostSave(p);}},itemBuilder:(_)=>[PopupMenuItem(value:'save',child:Text(p.saved?'Unsave':'Save')),if(p.author==s.name)const PopupMenuItem(value:'remove',child:Text('Delete'))])]),
+   Row(children:[avatar(p.author),const SizedBox(width:11),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(p.author,style:const TextStyle(fontWeight:FontWeight.bold)),secondary([p.kind, if (roleLabel.isNotEmpty) roleLabel, if (p.editedAt != null) 'Edited'].join(' · '))])),
+     PopupMenuButton<String>(
+       onSelected:(v) async {
+         if(v=='save'){s.togglePostSave(p);}
+         else if(v=='edit'){await editPostDialog(ctx,p);}
+         else if(v=='report'){await reportPostDialog(ctx,p);}
+         else if(v=='remove'){
+           final ok = await showDialog<bool>(context:ctx,builder:(d)=>AlertDialog(title:const Text('Delete post?'),content:const Text('This post will be removed from the feed. This cannot be undone.'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Keep post')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Delete'))]));
+           if(ok==true && ctx.mounted){s.deletePost(p);toast(ctx,'Post deleted');}
+         }
+       },
+       itemBuilder:(_)=>[
+         PopupMenuItem(value:'save',child:Text(p.saved?'Unsave':'Save')),
+         if(mine)const PopupMenuItem(value:'edit',child:Text('Edit post')),
+         if(mine)const PopupMenuItem(value:'remove',child:Text('Delete')),
+         if(!mine)PopupMenuItem(value:'report',enabled:!s.hasReportedPost(p),child:Text(s.hasReportedPost(p)?'Reported':'Report post')),
+       ])]),
    if(p.originalAuthor!=null&&p.originalAuthor!.isNotEmpty)...[const SizedBox(height:8),Row(children:[const Icon(Icons.repeat_rounded,size:15,color:Pal.muted),const SizedBox(width:6),secondary('Reposted from ${p.originalAuthor}')])],
    const SizedBox(height:15),Text(p.text,style:const TextStyle(fontSize:16,height:1.5)),
    if(p.mediaUrl!=null&&p.mediaUrl!.isNotEmpty)...[const SizedBox(height:12),ClipRRect(borderRadius:BorderRadius.circular(14),child:Image.network(p.mediaUrl!,fit:BoxFit.cover,width:double.infinity,height:200,errorBuilder:(_,_,_)=>const SizedBox.shrink()))]
@@ -474,20 +570,24 @@ Widget memberTile(BuildContext ctx,TMember m){final s=TalaashScope.of(ctx);retur
 
 /// Profile completeness progress card; tap goes to Edit Profile.
 class ProfileCompletenessCard extends StatelessWidget {
-  const ProfileCompletenessCard({super.key, required this.percent, required this.onTap});
+  const ProfileCompletenessCard({super.key, required this.percent, required this.onTap, this.missingSteps = const []});
   final int percent;
   final VoidCallback onTap;
+
+  /// Sections still missing (store.profileMissingSteps), shown as
+  /// the next concrete steps instead of generic advice.
+  final List<String> missingSteps;
   @override
   Widget build(BuildContext context) {
-    if (percent >= 100) return const SizedBox.shrink();
+    final complete = percent >= 100;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(23),
       child: TCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const Icon(Icons.person_outline_rounded, color: Pal.tealDeep),
+          Icon(complete ? Icons.verified_outlined : Icons.person_outline_rounded, color: Pal.tealDeep),
           const SizedBox(width: 10),
-          Expanded(child: tTitle('Profile $percent% complete', size: 17)),
+          Expanded(child: tTitle(complete ? 'Profile 100% complete' : 'Profile $percent% complete', size: 17)),
           const Icon(Icons.chevron_right),
         ]),
         const SizedBox(height: 12),
@@ -499,7 +599,11 @@ class ProfileCompletenessCard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        secondary('Add a photo, about, skills and portfolio work so clients can trust and hire you.'),
+        secondary(complete
+            ? 'Every section is filled in. Keep it fresh as you learn and build.'
+            : missingSteps.isEmpty
+                ? 'Add a photo, about, skills and portfolio work so clients can trust and hire you.'
+                : 'Next: ${missingSteps.take(3).join(' · ')}${missingSteps.length > 3 ? ' · and ${missingSteps.length - 3} more' : ''}'),
       ])),
     );
   }

@@ -53,6 +53,7 @@ class FirebaseAuthDatasource {
     );
     final doc = await _db.collection('users').doc(cred.user!.uid).get();
     final data = doc.data();
+    await _enforceNotBanned(data);
     final role = await _effectiveRole(email, data?['role'] as String?);
     await _enforceStudentEmail(role, email);
     return {
@@ -74,6 +75,44 @@ class FirebaseAuthDatasource {
         code: 'student-email-required',
         message: AccessConfig.studentEmailError,
       );
+    }
+  }
+
+  /// Banned accounts never enter the app: an admin sets
+  /// users/{uid}.banned = true (with banReason), and every sign-in
+  /// path signs the user straight back out with a clear message.
+  /// firestore.rules independently blocks all writes from a banned
+  /// account, so bypassing this screen gains nothing.
+  Future<void> _enforceNotBanned(Map<String, dynamic>? profile) async {
+    if (AccessConfig.isBannedProfile(profile)) {
+      final reason = AccessConfig.banReasonOf(profile);
+      await signOut();
+      throw FirebaseAuthException(
+        code: 'account-banned',
+        message: reason.isEmpty
+            ? AccessConfig.bannedError
+            : '${AccessConfig.bannedError} Reason: $reason',
+      );
+    }
+  }
+
+  /// App-entry check for a restored session (splash): returns the
+  /// ban reason ('' when none was given) and signs the user out when
+  /// the current account is banned; returns null when not banned.
+  /// A profile that cannot be loaded does not lock anyone out here —
+  /// firestore.rules still blocks a banned account's writes.
+  Future<String?> currentBanReason() async {
+    final user = _auth.currentUser;
+    if (user == null) return null;
+    try {
+      final doc = await _db.collection('users').doc(user.uid).get();
+      final data = doc.data();
+      if (!AccessConfig.isBannedProfile(data)) return null;
+      final reason = AccessConfig.banReasonOf(data);
+      await signOut();
+      return reason;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -412,7 +451,10 @@ class FirebaseAuthDatasource {
   Future<Map<String, dynamic>> _socialResult(User user, String provider) async {
     final doc = await _db.collection('users').doc(user.uid).get();
     final data = doc.data();
-    final email = (data?['email'] as String?) ?? user.email ?? '';
+    // The AUTH email decides admin/student access — never the email
+    // stored on the profile document, which the user can edit.
+    final email = user.email ?? (data?['email'] as String?) ?? '';
+    if (data != null) await _enforceNotBanned(data);
     final role = await _effectiveRole(email, data?['role'] as String?);
     if (data != null) await _enforceStudentEmail(role, email);
     return {
@@ -436,6 +478,7 @@ class FirebaseAuthDatasource {
     }
     final ref = _db.collection('users').doc(user.uid);
     final existing = await ref.get();
+    if (existing.exists) await _enforceNotBanned(existing.data());
     final safeRole = role == 'client' ? 'client' : 'student';
     if (!AccessConfig.canRegisterAs(safeRole, user.email ?? '')) {
       await _auth.signOut();

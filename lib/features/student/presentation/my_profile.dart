@@ -69,6 +69,25 @@ class MyProfilePage extends StatelessWidget {
         ...children,
       ]));
 
+  /// One LinkedIn-style section (education / certificates /
+  /// achievements): real entries only, honest empty state otherwise.
+  Widget _entriesSection(BuildContext context, String title,
+      IconData icon, List<ProfileEntry> entries, String emptyText) {
+    return _section(title, [
+      if (entries.isEmpty)
+        secondary(emptyText)
+      else
+        for (final e in entries)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(icon, color: Pal.tealDeep),
+            title: Text(e.title,
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: e.subtitle.isEmpty ? null : Text(e.subtitle),
+          ),
+    ], action: 'Edit', onAction: () => Nav.go(context, 'edit_profile'));
+  }
+
   Widget _count(BuildContext context, String value, String label) => Expanded(
         child: Column(children: [
           Text(value, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: -.4)),
@@ -83,7 +102,7 @@ class MyProfilePage extends StatelessWidget {
     final skillList = s.skills.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
     final fallbackHeadline = skillList.isEmpty ? 'Student · Semester ${s.semester}' : skillList.take(3).join(' · ');
     final myGigs = s.gigs.where((g) => s.myGigs.contains(g) || g.owner == s.name).toList();
-    final myPosts = s.posts.where((p) => p.author == s.name).take(2).toList();
+    final myPosts = s.posts.where(s.isOwnPost).take(2).toList();
     final connections = s.members.where((m) => m.connected).length;
     // Counts live in their own small stats row below, never in the
     // header, and a zero count is simply not shown.
@@ -171,7 +190,7 @@ class MyProfilePage extends StatelessWidget {
         ]),
       ),
 
-      ProfileCompletenessCard(percent: s.profileCompleteness, onTap: () => Nav.go(context, 'edit_profile')),
+      ProfileCompletenessCard(percent: s.profileCompleteness, missingSteps: s.profileMissingSteps, onTap: () => Nav.go(context, 'edit_profile')),
 
       // ── About ─────────────────────────────────────────────────────
       _section('About', [
@@ -193,6 +212,17 @@ class MyProfilePage extends StatelessWidget {
         const SizedBox(height: 14),
         TButton('Skill endorsements', outline: true, icon: Icons.school_outlined, onTap: () => Nav.go(context, 'endorsements')),
       ]),
+
+      // ── Education / Certificates / Achievements ───────────────────
+      _entriesSection(context, 'Education', Icons.school_outlined,
+          s.education,
+          'Add your degree and university so clients know your background. Tap Edit to add it.'),
+      _entriesSection(context, 'Certificates',
+          Icons.workspace_premium_outlined, s.certificates,
+          'No certificates yet. Add courses or certifications you have completed.'),
+      _entriesSection(context, 'Achievements',
+          Icons.emoji_events_outlined, s.achievements,
+          'No achievements yet. Add hackathon wins, awards or society roles.'),
 
       // ── Gigs ──────────────────────────────────────────────────────
       _section('Gigs', [

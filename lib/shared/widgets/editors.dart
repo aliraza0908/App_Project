@@ -32,6 +32,10 @@ class _EntryEditorState extends State<EntryEditor> {
   final headline = TextEditingController(),
       university = TextEditingController(),
       location = TextEditingController();
+  // LinkedIn-style sections, one entry per line: "Title | Detail | Year".
+  final education = TextEditingController(),
+      certificates = TextEditingController(),
+      achievements = TextEditingController();
   bool photoRemoved = false;
   String category = 'Development';
   bool initialized = false;
@@ -131,6 +135,9 @@ class _EntryEditorState extends State<EntryEditor> {
     headline.dispose();
     university.dispose();
     location.dispose();
+    education.dispose();
+    certificates.dispose();
+    achievements.dispose();
     super.dispose();
   }
 
@@ -144,12 +151,28 @@ class _EntryEditorState extends State<EntryEditor> {
           ['Update', 'Photo', 'Project'].contains(widget.initialKind))
         kind = widget.initialKind!;
       if (mode == 'edit_profile') {
+        education.text = formatProfileEntries(s.education);
+        certificates.text = formatProfileEntries(s.certificates);
+        achievements.text = formatProfileEntries(s.achievements);
         MemberDirectory.fetchProfile(s.uid).then((doc) {
           if (!mounted || doc == null) return;
           setState(() {
             headline.text = doc['headline'] as String? ?? '';
             university.text = doc['university'] as String? ?? '';
             location.text = doc['location'] as String? ?? '';
+            // Store may not have loaded sections yet on first frame.
+            if (education.text.isEmpty) {
+              education.text =
+                  formatProfileEntries(profileEntriesFrom(doc['education']));
+            }
+            if (certificates.text.isEmpty) {
+              certificates.text = formatProfileEntries(
+                  profileEntriesFrom(doc['certificates']));
+            }
+            if (achievements.text.isEmpty) {
+              achievements.text = formatProfileEntries(
+                  profileEntriesFrom(doc['achievements']));
+            }
           });
         });
       }
@@ -315,6 +338,33 @@ class _EntryEditorState extends State<EntryEditor> {
                     hint: 'City, Pakistan',
                   ),
                   TInput(
+                    'Education (optional)',
+                    controller: education,
+                    maxLines: 3,
+                    icon: Icons.school_outlined,
+                    hint: 'BS Computer Science | COMSATS University | 2027',
+                    helper:
+                        'One entry per line: Degree | University | Year.',
+                  ),
+                  TInput(
+                    'Certificates (optional)',
+                    controller: certificates,
+                    maxLines: 3,
+                    icon: Icons.workspace_premium_outlined,
+                    hint: 'Flutter Development | Google | 2026',
+                    helper:
+                        'One entry per line: Certificate | Issuer | Year.',
+                  ),
+                  TInput(
+                    'Achievements (optional)',
+                    controller: achievements,
+                    maxLines: 3,
+                    icon: Icons.emoji_events_outlined,
+                    hint: 'Hackathon winner | TechVoyage Society | 2026',
+                    helper:
+                        'One entry per line: Achievement | Where | Year.',
+                  ),
+                  TInput(
                     'Semester',
                     controller: d,
                     keyboardType: TextInputType.number,
@@ -444,13 +494,17 @@ class _EntryEditorState extends State<EntryEditor> {
                         if (url == null) return;
                       }
                       if (!context.mounted) return;
-                      s.createPost(
+                      final postError = s.createPost(
                         a.text.trim(),
                         kind,
                         mediaBytes: mediaBytes,
                         mediaName: mediaName,
                         mediaUrl: url,
                       );
+                      if (postError != null) {
+                        toast(context, postError);
+                        return;
+                      }
                       toast(context, 'Post published');
                       Nav.replace(context, 'student_home');
                     } else if (isProfile) {
@@ -467,6 +521,11 @@ class _EntryEditorState extends State<EntryEditor> {
                         c.text.trim(),
                         int.parse(d.text),
                         nextPhotoUrl: url,
+                        nextEducation: parseProfileEntries(education.text),
+                        nextCertificates:
+                            parseProfileEntries(certificates.text),
+                        nextAchievements:
+                            parseProfileEntries(achievements.text),
                       );
                       await MemberDirectory.updateOwnProfile(s.uid, {
                         'headline': headline.text.trim(),

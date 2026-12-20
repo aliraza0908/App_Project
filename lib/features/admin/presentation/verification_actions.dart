@@ -4,6 +4,7 @@ import '../../../data/member_directory.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/guards.dart';
 import '../../../shared/widgets/pieces.dart';
+import 'admin_log.dart';
 
 /// Admin verification decision with confirmation. Rejecting asks for
 /// a reason, stored as verificationRejectionReason so the student
@@ -29,6 +30,12 @@ Future<void> decideVerification(
       await MemberDirectory.updateOwnProfile(member.uid, {
         'verificationRejectionReason': '',
       });
+      await AdminLog.record(
+        action: 'approve_verification',
+        targetType: 'user',
+        targetId: member.uid ?? '',
+        details: member.name,
+      );
       if (context.mounted) toast(context, '${member.name} is now verified');
     } catch (_) {
       if (context.mounted) {
@@ -87,6 +94,14 @@ Future<void> decideVerification(
         'verificationRejectionReason': reason,
       });
     }
+    await AdminLog.record(
+      action: member.verified
+          ? 'remove_verification'
+          : 'reject_verification',
+      targetType: 'user',
+      targetId: member.uid ?? '',
+      details: reason.isEmpty ? member.name : '${member.name} — $reason',
+    );
     if (context.mounted) {
       toast(
         context,

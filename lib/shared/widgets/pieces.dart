@@ -4,7 +4,6 @@ import '../../core/router.dart';
 import '../../data/store.dart';
 import 'media.dart';
 import 'search.dart';
-import 'hero_rings.dart';
 
 const space = SizedBox(height:16);
 Widget smallLabel(String value) => Padding(padding:const EdgeInsets.only(bottom:10),child:Row(mainAxisSize:MainAxisSize.min,children:[Container(width:20,height:3.5,decoration:BoxDecoration(gradient:Pal.goldGradient,borderRadius:BorderRadius.circular(2))),const SizedBox(width:8),Text(value.toUpperCase(),style:const TextStyle(fontSize:11,fontWeight:FontWeight.w800,color:Pal.tealDeep,letterSpacing:2.2))]));
@@ -200,7 +199,7 @@ class TPage extends StatelessWidget {
                       boxShadow: [BoxShadow(color: Pal.purple.withValues(alpha: .35), blurRadius: 28, offset: const Offset(0, 14))],
                     ),
                     child: Stack(children: [
-                      Positioned(right: -38, top: -34, child: Opacity(opacity: .55, child: HeroRings(size: 138))),
+                      Positioned(right: -34, top: -44, child: Container(width: 130, height: 130, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Pal.tealBright.withValues(alpha: .35), width: 16)))),
                       Positioned(right: 26, bottom: -8, child: Container(width: 12, height: 12, decoration: const BoxDecoration(gradient: Pal.goldGradient, shape: BoxShape.circle))),
                       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(mainAxisSize: MainAxisSize.min, children: [
@@ -212,7 +211,7 @@ class TPage extends StatelessWidget {
                         Text(title, style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: -1.3, height: 1.08)),
                         if (subtitle.isNotEmpty) ...[
                           const SizedBox(height: 10),
-                          Text(subtitle, style: const TextStyle(fontSize: 14.5, color: Color(0xFFC5BFCA), height: 1.5)),
+                          Text(subtitle, style: const TextStyle(fontSize: 14.5, color: Color(0xFFBFD3EA), height: 1.5)),
                         ],
                       ]),
                     ]),
@@ -378,12 +377,11 @@ class HeroBanner extends StatelessWidget {
       decoration:BoxDecoration(borderRadius:BorderRadius.circular(28),color:Pal.plumDeep),
       child:Stack(fit:StackFit.expand,children:[
         Image.asset('assets/images/hero.jpg',fit:BoxFit.cover),
-        const DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(colors:[Color(0xEB302B36),Color(0x993D2F45),Color(0x003D2F45)],stops:[0,.62,1]))),
-        Positioned(right:-18,bottom:-24,child:HeroRings(size:170)),
+        const DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(colors:[Color(0xEB050D1A),Color(0x990A2A52),Color(0x00065A5E)],stops:[0,.62,1]))),
         Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
           const Text('A NEW DAY. NEW POSSIBILITIES.',style:TextStyle(fontSize:10,color:Pal.tealBright,letterSpacing:2.2,fontWeight:FontWeight.bold)),
           SizedBox(width:255,child:Text(heading,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:29,fontWeight:FontWeight.w900,height:1.15,letterSpacing:-.5))),
-          SizedBox(width:255,child:Text(caption,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFE6DFEA),height:1.35,fontSize:13))),
+          SizedBox(width:255,child:Text(caption,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFD7E6F5),height:1.35,fontSize:13))),
           Align(alignment:Alignment.centerLeft,child:TButton(cta,onTap:onTap,icon:Icons.arrow_outward_rounded)),
         ])),
       ]),

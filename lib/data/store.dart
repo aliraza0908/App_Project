@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/utils.dart';
@@ -98,9 +99,17 @@ class TalaashStore extends ChangeNotifier {
 
   Future<void> submitReview(TApplication a, int rating, String text) async {
     final uid = _uid;
-    if (uid == null || a.docId == null) return;
+    if (uid == null) throw const PaymentException('Please sign in again.');
+    if (a.docId == null) {
+      throw const PaymentException('This application is not saved yet.');
+    }
+    if (a.status != 'Completed') {
+      throw const PaymentException('Reviews open after the work is Completed.');
+    }
     final reviewee = a.applicantId == uid ? a.ownerId : a.applicantId;
-    if (reviewee == null || reviewee.isEmpty) return;
+    if (reviewee == null || reviewee.isEmpty) {
+      throw const PaymentException('Could not find the other person to review.');
+    }
     await _reviewsRepo.submit(Review(
       id: '${a.docId}_$uid',
       applicationId: a.docId!,
@@ -126,6 +135,7 @@ class TalaashStore extends ChangeNotifier {
     TApplication a, {
     required String paymentMethod,
     required String tid,
+    required String payerNumber,
     Uint8List? screenshotBytes,
     String? screenshotName,
     void Function(double progress)? onProgress,
@@ -134,6 +144,21 @@ class TalaashStore extends ChangeNotifier {
     if (uid == null) throw const PaymentException('Please sign in again.');
     if (a.docId == null) {
       throw const PaymentException('This application is not saved yet. Please try again in a moment.');
+    }
+    if (a.amount <= 0) {
+      throw const PaymentException('This application has no valid amount to fund.');
+    }
+    if (a.status != 'Accepted') {
+      throw const PaymentException(
+          'Escrow can be funded only after the application is Accepted.');
+    }
+    if (payerIdFor(a) != uid) {
+      throw const PaymentException('Only the payer can fund this escrow.');
+    }
+    final cleanPayerNumber = normalizePkMobile(payerNumber);
+    if (cleanPayerNumber == null) {
+      throw const PaymentException(
+          'Enter the JazzCash/Easypaisa number you paid from (03XX-XXXXXXX).');
     }
     if (!manualPaymentMethods.containsKey(paymentMethod)) {
       throw const PaymentException('Please choose JazzCash or Easypaisa.');
@@ -146,6 +171,33 @@ class TalaashStore extends ChangeNotifier {
       throw PaymentException(
           'Payment cannot be submitted while it is ${paymentStatusLabel(a.paymentStatus).toLowerCase()}.');
     }
+    final cleanTid = tid.trim();
+    // Duplicate TID guard: (1) any application already visible to me,
+    // (2) a Firestore query for the same TID, (3) a create-only
+    // paymentTids/{tid} registry doc so a TID used by another user
+    // (whose application I cannot read) is still rejected.
+    if (applications.any((x) => x.docId != a.docId && x.tid == cleanTid)) {
+      throw const PaymentException(
+          'This Transaction ID (TID) was already used. Enter the TID from this payment only.');
+    }
+    final db = FirebaseFirestore.instance;
+    try {
+      final dup = await db
+          .collection('applications')
+          .where('tid', isEqualTo: cleanTid)
+          .limit(1)
+          .get();
+      if (dup.docs.any((d) => d.id != a.docId)) {
+        throw const PaymentException(
+            'This Transaction ID (TID) was already used. Enter the TID from this payment only.');
+      }
+    } on PaymentException {
+      rethrow;
+    } on FirebaseException catch (e) {
+      // A matching application owned by someone else is unreadable, so
+      // the query is denied; the registry doc below is the real guard.
+      if (e.code != 'permission-denied') rethrow;
+    }
     var screenshotUrl = '';
     if (screenshotBytes != null) {
       screenshotUrl = await mediaRepository.uploadPaymentScreenshot(
@@ -156,14 +208,41 @@ class TalaashStore extends ChangeNotifier {
         onProgress: onProgress,
       );
     }
-    await applicationRepository.submitManualPayment(
-      a.docId!,
-      paymentMethod: paymentMethod,
-      paymentNumber: manualPaymentNumber,
-      tid: tid.trim(),
-      screenshotUrl: screenshotUrl,
-      submittedBy: uid,
-    );
+    final tidRef = db.collection('paymentTids').doc(cleanTid);
+    try {
+      await tidRef.set({
+        'uid': uid,
+        'applicationId': a.docId,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied' || e.code == 'already-exists') {
+        throw const PaymentException(
+            'This Transaction ID (TID) was already used. Enter the TID from this payment only.');
+      }
+      rethrow;
+    }
+    try {
+      // One atomic write incl. the payer's own number (the repository
+      // method cannot carry payerNumber; rules validate every field).
+      await db.collection('applications').doc(a.docId!).update({
+        'paymentStatus': 'pending_verification',
+        'paymentMethod': paymentMethod,
+        'paymentNumber': manualPaymentNumber,
+        'payerNumber': cleanPayerNumber,
+        'tid': cleanTid,
+        'screenshotUrl': screenshotUrl,
+        'submittedBy': uid,
+        'submittedAt': FieldValue.serverTimestamp(),
+        'rejectionNote': '',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {
+      // Free the TID so the payer can retry the same real payment.
+      try { await tidRef.delete(); } catch (_) {}
+      rethrow;
+    }
+    payerNumberByApplication[a.docId!] = cleanPayerNumber;
     a.paymentStatus = 'pending_verification';
     a.paymentMethod = paymentMethod;
     a.paymentNumber = manualPaymentNumber;
@@ -172,10 +251,11 @@ class TalaashStore extends ChangeNotifier {
     a.submittedBy = uid;
     a.submittedAt = DateTime.now();
     a.rejectionNote = '';
-    if (a.applicantId != null && a.applicantId != uid) {
-      _notify(a.applicantId!,
+    final seller = sellerIdFor(a);
+    if (seller != null && seller != uid) {
+      _notify(seller,
           'Payment for ${a.targetTitle} was submitted and is pending verification',
-          route: '/my_applications');
+          route: '/payments_overview');
     }
     refresh();
   }
@@ -234,7 +314,15 @@ class TalaashStore extends ChangeNotifier {
   /// Manual payments can never be self-funded: 'funded' is reached
   /// only through admin verification (or the future Stripe gateway).
   Future<void> changePaymentStatus(TApplication a, String next) async {
-    if (a.docId == null) return;
+    if (a.docId == null) {
+      throw const PaymentException('This application is not saved yet.');
+    }
+    if (a.amount <= 0) {
+      throw const PaymentException('This application has no valid amount.');
+    }
+    if ((next == 'released' || next == 'refunded') && payerIdFor(a) != _uid) {
+      throw const PaymentException('Only the payer can release or refund this escrow.');
+    }
     if (!canTransitionPayment(a.paymentStatus, next)) {
       throw PaymentException('Cannot move payment from ${a.paymentStatus} to $next.');
     }
@@ -250,10 +338,32 @@ class TalaashStore extends ChangeNotifier {
       case 'refunded':
         await paymentGateway.refundEscrow(applicationId: a.docId!, amountPkr: a.amount);
     }
+    if (next == 'released') {
+      // Release creates the admin payout queue record on the same doc:
+      // payoutStatus='pending_payout' + seller + amount. An admin then
+      // transfers JazzCash/Easypaisa to the seller's saved payout
+      // number (users/{sellerId}/private/payout) and marks it paid.
+      final seller = sellerIdFor(a);
+      await FirebaseFirestore.instance
+          .collection('applications')
+          .doc(a.docId!)
+          .update({
+        'paymentStatus': 'released',
+        'payoutStatus': 'pending_payout',
+        'payoutSellerId': seller,
+        'payoutAmount': a.amount,
+        'payoutRequestedAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      payoutStatusByApplication[a.docId!] = 'pending_payout';
+    } else {
+      await applicationRepository.updatePaymentStatus(a.docId!, next);
+    }
     a.paymentStatus = next;
-    await applicationRepository.updatePaymentStatus(a.docId!, next);
-    if (a.applicantId != null && a.applicantId != _uid) {
-      _notify(a.applicantId!, 'Payment for ${a.targetTitle} is now $next');
+    final seller = sellerIdFor(a);
+    if (seller != null && seller != _uid) {
+      _notify(seller, 'Payment for ${a.targetTitle} is now $next',
+          route: '/payments_overview');
     }
     refresh();
   }
@@ -276,6 +386,75 @@ class TalaashStore extends ChangeNotifier {
   bool signedIn = false;
   /// True while the first Firestore streams are still arriving.
   bool loading = false;
+  /// Set when a Firestore stream/profile load fails, so screens can
+  /// show an error instead of a skeleton that never ends.
+  String? loadError;
+  /// Last background-write failure, surfaced instead of swallowed so
+  /// the UI never claims success for a write the server rejected.
+  String? lastWriteError;
+  /// Seller payout destination (private doc users/{uid}/private/payout).
+  String payoutNumber = '';
+  String payoutMethod = 'jazzcash';
+  /// application docId -> payoutStatus ('pending_payout' | 'paid').
+  final Map<String, String> payoutStatusByApplication = {};
+  /// application docId -> payer's own JazzCash/Easypaisa number.
+  final Map<String, String> payerNumberByApplication = {};
+
+  String? payerIdFor(TApplication a) => applicationPayerId(
+      targetType: a.targetType, applicantId: a.applicantId, ownerId: a.ownerId);
+  String? sellerIdFor(TApplication a) => applicationSellerId(
+      targetType: a.targetType, applicantId: a.applicantId, ownerId: a.ownerId);
+  bool isPayer(TApplication a) => _uid != null && payerIdFor(a) == _uid;
+  bool isSeller(TApplication a) => _uid != null && sellerIdFor(a) == _uid;
+
+  /// Payout state for the card: stored value when known, otherwise a
+  /// released escrow is by definition awaiting admin transfer.
+  String? payoutStatusFor(TApplication a) =>
+      payoutStatusByApplication[a.docId] ??
+      (a.paymentStatus == 'released' ? 'pending_payout' : null);
+
+  bool hasAppliedToGig(TGig g) =>
+      gigApplications.containsKey(g.id) ||
+      applications.any((a) =>
+          a.targetType == 'gig' &&
+          a.projectId == g.id &&
+          a.applicantId == _uid &&
+          a.status != 'Rejected' &&
+          a.status != 'Withdrawn');
+  bool hasAppliedToProject(TProject p) => applications.any((a) =>
+      a.targetType == 'project' &&
+      a.projectId == p.id &&
+      a.applicantId == _uid &&
+      a.status != 'Rejected' &&
+      a.status != 'Withdrawn');
+
+  /// Saves the seller payout destination to the private subcollection
+  /// (owner + admin read only; never on the public profile doc).
+  Future<void> savePayoutDetails(String number, String method) async {
+    final uid = _uid;
+    if (uid == null) throw const PaymentException('Please sign in again.');
+    if (!manualPaymentMethods.containsKey(method)) {
+      throw const PaymentException('Please choose JazzCash or Easypaisa.');
+    }
+    final clean = normalizePkMobile(number);
+    if (clean == null) {
+      throw const PaymentException(
+          'Enter a valid JazzCash/Easypaisa number (03XX-XXXXXXX).');
+    }
+    await FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .collection('private')
+        .doc('payout')
+        .set({
+      'payoutNumber': clean,
+      'payoutMethod': method,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    payoutNumber = clean;
+    payoutMethod = method;
+    refresh();
+  }
   /// 'system' | 'light' | 'dark' — persisted UI preference.
   String themeModeName = 'system';
   ThemeMode get themeMode => switch (themeModeName) {
@@ -396,7 +575,7 @@ class TalaashStore extends ChangeNotifier {
       // Preferences are optional; the app remains usable without them.
     }
     try {
-      _authSub ??= authRepository.authStateChanges().listen(_onAuthChanged, onError: (_) {});
+      _authSub ??= authRepository.authStateChanges().listen(_onAuthChanged, onError: (Object e) { loading = false; loadError = 'Sign-in state could not be loaded.'; notifyListeners(); });
     } catch (_) {
       // Firebase not initialized (e.g. widget tests): stay signed out.
     }
@@ -448,6 +627,9 @@ class TalaashStore extends ChangeNotifier {
     myProfileViews = 0; myEndorsements = 0; premiumUntil = null;
     _viewedProfilesToday.clear(); _viewedGigsSession.clear();
     _adminProductWatching = false;
+    loadError = null; lastWriteError = null;
+    payoutNumber = ''; payoutMethod = 'jazzcash';
+    payoutStatusByApplication.clear(); payerNumberByApplication.clear();
   }
 
   void _cancelSubs() {
@@ -458,7 +640,11 @@ class TalaashStore extends ChangeNotifier {
   }
 
   void _listen<T>(Stream<T> stream, void Function(T) onData) {
-    _subs.add(stream.listen(onData, onError: (_) {}));
+    _subs.add(stream.listen(onData, onError: (Object e) {
+      loading = false;
+      loadError = 'Could not load data. Check your connection and try again.';
+      notifyListeners();
+    }));
   }
 
   /// Subscribes to every real collection the views read. Each stream
@@ -678,6 +864,28 @@ class TalaashStore extends ChangeNotifier {
         .map((a) => MapEntry(a.projectId, a.message)));
     _applySellerLevels();
     notifyListeners();
+    unawaited(_refreshPayoutStatuses());
+  }
+
+  /// The Application entity does not carry payout fields, so read
+  /// them for released escrows directly (few docs, participants only).
+  Future<void> _refreshPayoutStatuses() async {
+    if (_uid == null) return;
+    for (final a in applications) {
+      if (a.docId == null || a.paymentStatus != 'released') continue;
+      if (payoutStatusByApplication.containsKey(a.docId)) continue;
+      try {
+        final doc = await FirebaseFirestore.instance
+            .collection('applications')
+            .doc(a.docId!)
+            .get();
+        final status = doc.data()?['payoutStatus'] as String?;
+        if (status != null) {
+          payoutStatusByApplication[a.docId!] = status;
+          notifyListeners();
+        }
+      } catch (_) {}
+    }
   }
 
   Future<void> _loadProfile(String uid) async {
@@ -702,13 +910,36 @@ class TalaashStore extends ChangeNotifier {
       premiumUntil = _timestampToDate(profile['premiumUntil']);
       if (role == 'admin') { _watchAdminPayments(); _watchAdminProduct(); }
       notifyListeners();
-    } catch (_) {}
+      unawaited(_loadPayout(uid));
+    } catch (_) {
+      loading = false;
+      loadError = 'Your profile could not be loaded.';
+      notifyListeners();
+    }
   }
 
   /// Admin-only stream of payments awaiting verification. Started
   /// after the profile confirms role == 'admin' (assigned manually in
   /// Firebase Console: users/{uid}.role = 'admin'); firestore.rules
   /// rejects this query for everyone else.
+  Future<void> _loadPayout(String uid) async {
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('private')
+          .doc('payout')
+          .get();
+      final data = doc.data();
+      if (data == null || _uid != uid) return;
+      payoutNumber = data['payoutNumber'] as String? ?? '';
+      payoutMethod = data['payoutMethod'] as String? ?? 'jazzcash';
+      notifyListeners();
+    } catch (_) {
+      // No payout doc yet (or rules not deployed): card prompts to add.
+    }
+  }
+
   void _watchAdminPayments() {
     if (_adminPaymentsWatching) return;
     _adminPaymentsWatching = true;
@@ -720,10 +951,21 @@ class TalaashStore extends ChangeNotifier {
     });
   }
 
-  /// Fire-and-forget remote write; Firestore queues it offline and the
-  /// hydration streams reconcile local state with the server result.
-  void _write(Future<void> future) {
-    unawaited(future.catchError((_) {}));
+  /// Background remote write. Failures are SURFACED via
+  /// [lastWriteError] (and the optimistic change rolled back when a
+  /// [rollback] is given) instead of swallowed, so the UI cannot keep
+  /// showing a success the server rejected.
+  void _write(Future<void> future, {void Function()? rollback}) {
+    unawaited(future.then((_) {
+      if (lastWriteError != null) {
+        lastWriteError = null;
+        notifyListeners();
+      }
+    }).catchError((Object e) {
+      rollback?.call();
+      lastWriteError = 'A change could not be saved: $e';
+      notifyListeners();
+    }));
   }
 
   @override
@@ -754,10 +996,12 @@ class TalaashStore extends ChangeNotifier {
     }
     refresh();
   }
-  TPost? post(int? id) { for (final p in posts) { if (p.id == id) return p; } return posts.isEmpty ? null : posts.first; }
-  TGig? gig(int? id) { for (final g in gigs) { if (g.id == id) return g; } return gigs.isEmpty ? null : gigs.first; }
-  TProject? project(int? id) { for (final p in projects) { if (p.id == id) return p; } return projects.isEmpty ? null : projects.first; }
-  TMember? member(int? id) { for (final m in members) { if (m.id == id) return m; } return members.isEmpty ? null : members.first; }
+  // Not-found returns null — never a wrong first item. Callers show
+  // an "unavailable" state instead of somebody else's content.
+  TPost? post(int? id) { for (final p in posts) { if (p.id == id) return p; } return null; }
+  TGig? gig(int? id) { for (final g in gigs) { if (g.id == id) return g; } return null; }
+  TProject? project(int? id) { for (final p in projects) { if (p.id == id) return p; } return null; }
+  TMember? member(int? id) { for (final m in members) { if (m.id == id) return m; } return null; }
 
   void createPost(String text, String kind, {Uint8List? mediaBytes, String? mediaName, String? mediaUrl}) {
     final local = TPost(nextId(), name, text, kind: kind, mediaBytes: mediaBytes, mediaName: mediaName, mediaUrl: mediaUrl, ownerId: _uid);
@@ -772,12 +1016,12 @@ class TalaashStore extends ChangeNotifier {
   }
   void toggleLike(TPost p) {
     p.liked = !p.liked; p.likes += p.liked ? 1 : -1;
-    if (p.docId != null && _uid != null) _write(_posts.setLiked(p.docId!, _uid!, p.liked));
+    if (p.docId != null && _uid != null) _write(_posts.setLiked(p.docId!, _uid!, p.liked), rollback: () { p.liked = !p.liked; p.likes += p.liked ? 1 : -1; });
     refresh();
   }
   void togglePostSave(TPost p) {
     p.saved = !p.saved;
-    if (p.docId != null && _uid != null) _write(_saved.setSaved(_uid!, 'post', p.docId!, p.saved));
+    if (p.docId != null && _uid != null) _write(_saved.setSaved(_uid!, 'post', p.docId!, p.saved), rollback: () => p.saved = !p.saved);
     refresh();
   }
   void deletePost(TPost p) {
@@ -811,7 +1055,8 @@ class TalaashStore extends ChangeNotifier {
     g.saved = !g.saved;
     g.savesCount += g.saved ? 1 : -1;
     if (g.docId != null && _uid != null) {
-      _write(_saved.setSaved(_uid!, 'gig', g.docId!, g.saved));
+      _write(_saved.setSaved(_uid!, 'gig', g.docId!, g.saved),
+          rollback: () { g.saved = !g.saved; g.savesCount += g.saved ? 1 : -1; });
       if (g.ownerId != _uid) _write(_product.recordGigSave(g.docId!, g.saved));
     }
     refresh();
@@ -846,37 +1091,65 @@ class TalaashStore extends ChangeNotifier {
     refresh();
   }
 
-  void apply(TProject p, String message) {
-    if (applications.any((a) => a.projectId == p.id && a.memberId == 0)) return;
+  Future<bool> apply(TProject p, String message) async {
+    if (p.ownerId != null && p.ownerId == _uid) {
+      lastWriteError = 'You cannot apply to your own project.';
+      notifyListeners();
+      return false;
+    }
+    if (hasAppliedToProject(p)) return false;
     final local = TApplication(p.id, 0, message, targetType: 'project', targetTitle: p.title, applicantId: _uid, ownerId: p.ownerId, applicantName: name, amount: p.budget);
     applications.add(local);
     final uid = _uid;
+    refresh();
     if (uid != null && p.docId != null) {
-      _write(ApplyToTarget(applicationRepository)(Application(
-        targetType: 'project', targetId: p.docId!, targetTitle: p.title,
-        applicantId: uid, applicantName: name, ownerId: p.ownerId ?? '',
-        message: message,
-        amount: p.budget,
-      )).then((id) { local.docId = id; }));
+      try {
+        local.docId = await ApplyToTarget(applicationRepository)(Application(
+          targetType: 'project', targetId: p.docId!, targetTitle: p.title,
+          applicantId: uid, applicantName: name, ownerId: p.ownerId ?? '',
+          message: message,
+          amount: p.budget,
+        ));
+      } catch (e) {
+        applications.remove(local);
+        lastWriteError = 'Application could not be submitted: $e';
+        refresh();
+        return false;
+      }
       _notify(uid, 'Application submitted for ${p.title}');
       if (p.ownerId != null && p.ownerId != uid) {
         _notify(p.ownerId!, '$name applied to ${p.title}', route: '/applications_received');
       }
     }
     refresh();
+    return true;
   }
-  void applyToGig(TGig gig, String proposal, {GigPackage? package}) {
+  Future<bool> applyToGig(TGig gig, String proposal, {GigPackage? package}) async {
+    if (gig.ownerId != null && gig.ownerId == _uid) {
+      lastWriteError = 'You cannot apply to your own gig.';
+      notifyListeners();
+      return false;
+    }
+    if (hasAppliedToGig(gig)) return false;
     gigApplications[gig.id] = proposal;
     final uid = _uid;
+    refresh();
     if (uid != null && gig.docId != null) {
-      _write(ApplyToTarget(applicationRepository)(Application(
-        targetType: 'gig', targetId: gig.docId!, targetTitle: gig.title,
-        applicantId: uid, applicantName: name, ownerId: gig.ownerId ?? '',
-        message: proposal,
-        amount: package?.price ?? gig.price,
-        packageName: package?.name ?? '',
-        packagePrice: package?.price ?? 0,
-      )));
+      try {
+        await ApplyToTarget(applicationRepository)(Application(
+          targetType: 'gig', targetId: gig.docId!, targetTitle: gig.title,
+          applicantId: uid, applicantName: name, ownerId: gig.ownerId ?? '',
+          message: proposal,
+          amount: package?.price ?? gig.price,
+          packageName: package?.name ?? '',
+          packagePrice: package?.price ?? 0,
+        ));
+      } catch (e) {
+        gigApplications.remove(gig.id);
+        lastWriteError = 'Application could not be submitted: $e';
+        refresh();
+        return false;
+      }
       gig.applicationsCount += 1;
       _write(_product.recordGigApplication(gig.docId!));
       _notify(uid, 'Applied to gig: ${gig.title}');
@@ -885,16 +1158,55 @@ class TalaashStore extends ChangeNotifier {
       }
     }
     refresh();
+    return true;
   }
-  void updateApplication(TApplication a, String status) {
+  /// Gated status change. Returns false (and changes nothing) for an
+  /// invalid transition or a rejected write — never fake success.
+  /// Owner decides Shortlisted/Accepted/Completed/Rejected; the
+  /// applicant may only Withdraw their own Pending/Shortlisted one.
+  Future<bool> updateApplication(TApplication a, String status) async {
+    if (!canTransitionApplicationStatus(a.status, status,
+        paymentStatus: a.paymentStatus)) {
+      lastWriteError = status == 'Completed'
+          ? 'Completed needs funded escrow first.'
+          : 'Application cannot move from ${a.status} to $status.';
+      notifyListeners();
+      return false;
+    }
+    final isWithdraw = status == 'Withdrawn';
+    if (isWithdraw ? a.applicantId != _uid : a.ownerId != _uid) {
+      // Local-only rows (no docId, tests) still update below.
+      if (a.docId != null) {
+        lastWriteError = isWithdraw
+            ? 'Only the applicant can withdraw this application.'
+            : 'Only the owner can change this application status.';
+        notifyListeners();
+        return false;
+      }
+    }
+    final previous = a.status;
     a.status = status;
+    refresh();
     if (a.docId != null) {
-      _write(UpdateApplicationStatus(applicationRepository)(a.docId!, status));
-      if (a.applicantId != null && a.applicantId != _uid) {
-        _notify(a.applicantId!, 'Your application for ${a.targetTitle} is $status', route: '/my_applications');
+      try {
+        await UpdateApplicationStatus(applicationRepository)(a.docId!, status);
+      } catch (e) {
+        a.status = previous;
+        lastWriteError = 'Status could not be saved: $e';
+        refresh();
+        return false;
+      }
+      final other = isWithdraw ? a.ownerId : a.applicantId;
+      if (other != null && other != _uid) {
+        _notify(other,
+            isWithdraw
+                ? '$name withdrew the application for ${a.targetTitle}'
+                : 'Your application for ${a.targetTitle} is $status',
+            route: isWithdraw ? '/applications_received' : '/my_applications');
       }
     }
     refresh();
+    return true;
   }
 
   /// Verification tick flow: user requests (submits ID details note),
@@ -946,7 +1258,7 @@ class TalaashStore extends ChangeNotifier {
   void toggleProjectSave(TProject p) {
     final saved = !savedProjects.contains(p.id);
     saved ? savedProjects.add(p.id) : savedProjects.remove(p.id);
-    if (p.docId != null && _uid != null) _write(_saved.setSaved(_uid!, 'project', p.docId!, saved));
+    if (p.docId != null && _uid != null) _write(_saved.setSaved(_uid!, 'project', p.docId!, saved), rollback: () { saved ? savedProjects.remove(p.id) : savedProjects.add(p.id); });
     refresh();
   }
 
@@ -1401,4 +1713,15 @@ class TalaashStore extends ChangeNotifier {
     if (_uid != null) _write(_notifications.markAllRead(_uid!));
     refresh();
   }
+}
+
+/// Normalizes a Pakistani mobile number to 03XXXXXXXXX, or null when
+/// it is not a plausible JazzCash/Easypaisa number.
+String? normalizePkMobile(String raw) {
+  var digits = raw.replaceAll(RegExp(r'[^0-9+]'), '');
+  if (digits.startsWith('+92')) digits = '0${digits.substring(3)}';
+  if (digits.startsWith('92') && digits.length == 12) {
+    digits = '0${digits.substring(2)}';
+  }
+  return RegExp(r'^03[0-9]{9}$').hasMatch(digits) ? digits : null;
 }

@@ -6,6 +6,7 @@ import '../../../core/theme.dart';
 import '../../../core/validators.dart';
 import '../../../data/store.dart';
 import '../domain/entities/gig.dart';
+import '../../../shared/widgets/guards.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../ai/smart_helper.dart';
 import '../../product/domain/product_logic.dart';
@@ -147,6 +148,11 @@ class _GigFormScreenState extends State<GigFormScreen> {
       _backToList();
     } on GigException catch (e) {
       if (mounted) toast(context, e.message);
+    } catch (e) {
+      if (mounted) {
+        toast(context,
+            'Could not save the gig. Check your connection and try again.');
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -250,16 +256,31 @@ class _GigFormScreenState extends State<GigFormScreen> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: OutlinedButton.icon(
-                    onPressed: _saving ? null : () {
-                      final store = TalaashScope.of(context);
-                      setState(() => _description.text = SmartHelper.gigDescription(
-                            title: _title.text,
-                            category: _category ?? '',
-                            existing: _description.text,
-                            skills: store.skills,
-                          ));
-                      toast(context, 'Smart draft added — edit it before saving');
-                    },
+                    onPressed: _saving
+                        ? null
+                        : () async {
+                            if (_description.text.trim().isNotEmpty) {
+                              final replace = await confirmAction(context,
+                                  title: 'Replace your description?',
+                                  message:
+                                      'The smart helper will overwrite the description you already wrote.',
+                                  confirmLabel: 'Replace it',
+                                  destructive: false);
+                              if (!replace || !mounted) return;
+                            }
+                            final store = TalaashScope.of(context);
+                            setState(() =>
+                                _description.text = SmartHelper.gigDescription(
+                                  title: _title.text,
+                                  category: _category ?? '',
+                                  existing: '',
+                                  skills: store.skills,
+                                ));
+                            if (mounted) {
+                              toast(context,
+                                  'Smart draft added — edit it before saving');
+                            }
+                          },
                     icon: const Icon(Icons.auto_awesome, size: 17),
                     label: const Text('Smart description helper (on-device)'),
                   ),
@@ -275,14 +296,36 @@ class _GigFormScreenState extends State<GigFormScreen> {
                 ),
                 const SizedBox(height: 6),
                 OutlinedButton.icon(
-                  onPressed: _saving ? null : () async {
-                    final file = await ImagePicker().pickImage(
-                        source: ImageSource.gallery, maxWidth: 1200, imageQuality: 75);
-                    if (file == null || !mounted) return;
-                    final bytes = await file.readAsBytes();
-                    if (!mounted) return;
-                    setState(() { _imageBytes = bytes; _imageName = file.name; });
-                  },
+                  onPressed: _saving
+                      ? null
+                      : () async {
+                          try {
+                            final file = await ImagePicker().pickImage(
+                                source: ImageSource.gallery,
+                                maxWidth: 1200,
+                                imageQuality: 75);
+                            if (file == null || !mounted) return;
+                            final size = await file.length();
+                            if (size > 5 * 1024 * 1024) {
+                              if (mounted) {
+                                toast(context,
+                                    'Choose an image smaller than 5 MB');
+                              }
+                              return;
+                            }
+                            final bytes = await file.readAsBytes();
+                            if (!mounted) return;
+                            setState(() {
+                              _imageBytes = bytes;
+                              _imageName = file.name;
+                            });
+                          } catch (e) {
+                            if (mounted) {
+                              toast(context,
+                                  'Could not select that image. Please try another one.');
+                            }
+                          }
+                        },
                   icon: const Icon(Icons.image_outlined),
                   label: Text(_imageName ?? ((widget.initial?.imageUrl.isNotEmpty ?? false) ? 'Change gig image' : 'Add gig image')),
                 ),

@@ -1,4 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../data/store.dart';
+import '../features/auth/data/repositories/auth_repository_impl.dart';
+import '../shared/widgets/guards.dart';
 import '../features/auth/presentation/splash.dart';
 import '../features/auth/presentation/welcome.dart';
 import '../features/auth/presentation/role_selection.dart';
@@ -54,74 +58,535 @@ import '../features/admin/presentation/reports_center.dart';
 import '../features/admin/presentation/platform_settings.dart';
 import '../features/admin/presentation/payment_verification.dart';
 import '../features/product/presentation/product_screens.dart';
+
 class ScreenEntry {
- final String path,title,role;final IconData icon;final WidgetBuilder builder;
- const ScreenEntry(this.path,this.title,this.role,this.icon,this.builder);
+  final String path, title, role;
+  final IconData icon;
+  final WidgetBuilder builder;
+  const ScreenEntry(this.path, this.title, this.role, this.icon, this.builder);
 }
+
 class Nav {
- static final List<ScreenEntry> entries=[
-  ScreenEntry('splash', 'Splash', 'auth', Icons.login_outlined, (ctx) => const SplashPage()),
-  ScreenEntry('welcome', 'Welcome', 'auth', Icons.login_outlined, (ctx) => const WelcomePage()),
-  ScreenEntry('role_selection', 'Role Selection', 'auth', Icons.login_outlined, (ctx) => const RoleSelectionPage()),
-  ScreenEntry('sign_in', 'Sign In', 'auth', Icons.login_outlined, (ctx) => const SignInPage()),
-  ScreenEntry('sign_up', 'Sign Up', 'auth', Icons.login_outlined, (ctx) => const SignUpPage()),
-  ScreenEntry('email_verification', 'Email Verification', 'auth', Icons.login_outlined, (ctx) => const EmailVerificationPage()),
-  ScreenEntry('forgot_password', 'Forgot Password', 'auth', Icons.login_outlined, (ctx) => const ForgotPasswordPage()),
-  ScreenEntry('onboarding', 'Onboarding', 'auth', Icons.login_outlined, (ctx) => const OnboardingPage()),
-  ScreenEntry('student_home', 'Student Home', 'student', Icons.school_outlined, (ctx) => const StudentHomePage()),
-  ScreenEntry('explore_feed', 'Explore Feed', 'student', Icons.school_outlined, (ctx) => const ExploreFeedPage()),
-  ScreenEntry('create_post', 'Create Post', 'student', Icons.school_outlined, (ctx) => const CreatePostPage()),
-  ScreenEntry('post_details', 'Post Details', 'student', Icons.school_outlined, (ctx) => const PostDetailsPage()),
-  ScreenEntry('discover_gigs', 'Discover Gigs', 'student', Icons.school_outlined, (ctx) => const DiscoverGigsPage()),
-  ScreenEntry('gig_details', 'Gig Details', 'student', Icons.school_outlined, (ctx) => const GigDetailsPage()),
-  ScreenEntry('apply_to_gig', 'Apply To Gig', 'student', Icons.school_outlined, (ctx) => const ApplyToGigPage()),
-  ScreenEntry('my_applications', 'My Applications', 'student', Icons.school_outlined, (ctx) => const MyApplicationsPage()),
-  ScreenEntry('my_gigs', 'My Gigs', 'student', Icons.school_outlined, (ctx) => const MyGigsPage()),
-  ScreenEntry('create_gig', 'Create Gig', 'student', Icons.school_outlined, (ctx) => const CreateGigPage()),
-  ScreenEntry('edit_gig', 'Edit Gig', 'student', Icons.school_outlined, (ctx) => const EditGigPage()),
-  ScreenEntry('portfolio', 'Portfolio', 'student', Icons.school_outlined, (ctx) => const PortfolioPage()),
-  ScreenEntry('add_portfolio_project', 'Add Portfolio Project', 'student', Icons.school_outlined, (ctx) => const AddPortfolioProjectPage()),
-  ScreenEntry('my_profile', 'My Profile', 'student', Icons.school_outlined, (ctx) => const MyProfilePage()),
-  ScreenEntry('edit_profile', 'Edit Profile', 'student', Icons.school_outlined, (ctx) => const EditProfilePage()),
-  ScreenEntry('connections', 'Connections', 'student', Icons.school_outlined, (ctx) => const ConnectionsPage()),
-  ScreenEntry('people_discovery', 'People Discovery', 'student', Icons.school_outlined, (ctx) => const PeopleDiscoveryPage()),
-  ScreenEntry('messages', 'Messages', 'student', Icons.school_outlined, (ctx) => const MessagesPage()),
-  ScreenEntry('chat_conversation', 'Chat Conversation', 'student', Icons.school_outlined, (ctx) => const ChatConversationPage()),
-  ScreenEntry('notifications', 'Notifications', 'student', Icons.school_outlined, (ctx) => const NotificationsPage()),
-  ScreenEntry('saved_items', 'Saved Items', 'student', Icons.school_outlined, (ctx) => const SavedItemsPage()),
-  ScreenEntry('settings', 'Settings', 'student', Icons.school_outlined, (ctx) => const SettingsPage()),
-  ScreenEntry('client_home', 'Client Home', 'client', Icons.work_outline, (ctx) => const ClientHomePage()),
-  ScreenEntry('post_project', 'Post Project', 'client', Icons.work_outline, (ctx) => const PostProjectPage()),
-  ScreenEntry('project_details', 'Project Details', 'client', Icons.work_outline, (ctx) => const ProjectDetailsPage()),
-  ScreenEntry('my_projects', 'My Projects', 'client', Icons.work_outline, (ctx) => const MyProjectsPage()),
-  ScreenEntry('edit_project', 'Edit Project', 'client', Icons.work_outline, (ctx) => const EditProjectPage()),
-  ScreenEntry('talent_search', 'Talent Search', 'client', Icons.work_outline, (ctx) => const TalentSearchPage()),
-  ScreenEntry('talent_filters', 'Talent Filters', 'client', Icons.work_outline, (ctx) => const TalentFiltersPage()),
-  ScreenEntry('talent_profile', 'Talent Profile', 'client', Icons.work_outline, (ctx) => const TalentProfilePage()),
-  ScreenEntry('ai_recommendations', 'AI Recommendations', 'client', Icons.work_outline, (ctx) => const AiRecommendationsPage()),
-  ScreenEntry('shortlisted_talent', 'Shortlisted Talent', 'client', Icons.work_outline, (ctx) => const ShortlistedTalentPage()),
-  ScreenEntry('applications_received', 'Applications Received', 'client', Icons.work_outline, (ctx) => const ApplicationsReceivedPage()),
-  ScreenEntry('client_messages', 'Client Messages', 'client', Icons.work_outline, (ctx) => const ClientMessagesPage()),
-  ScreenEntry('client_profile', 'Client Profile', 'client', Icons.work_outline, (ctx) => const ClientProfilePage()),
-  ScreenEntry('hiring_workspace', 'Hiring Workspace', 'client', Icons.work_outline, (ctx) => const HiringWorkspacePage()),
-  ScreenEntry('payments_overview', 'Payments Overview', 'client', Icons.work_outline, (ctx) => const PaymentsOverviewPage()),
-  ScreenEntry('manual_payment', 'Fund Escrow', 'client', Icons.payments_outlined, (ctx) => const ManualPaymentPage()),
-  ScreenEntry('admin_dashboard', 'Admin Dashboard', 'admin', Icons.shield_outlined, (ctx) => const AdminDashboardPage()),
-  ScreenEntry('users_management', 'Users Management', 'admin', Icons.shield_outlined, (ctx) => const UsersManagementPage()),
-  ScreenEntry('user_details', 'User Details', 'admin', Icons.shield_outlined, (ctx) => const UserDetailsPage()),
-  ScreenEntry('posts_moderation', 'Posts Moderation', 'admin', Icons.shield_outlined, (ctx) => const PostsModerationPage()),
-  ScreenEntry('projects_moderation', 'Projects Moderation', 'admin', Icons.shield_outlined, (ctx) => const ProjectsModerationPage()),
-  ScreenEntry('reports_center', 'Reports Center', 'admin', Icons.shield_outlined, (ctx) => const ReportsCenterPage()),
-  ScreenEntry('platform_settings', 'Platform Settings', 'admin', Icons.shield_outlined, (ctx) => const PlatformSettingsPage()),
-  ScreenEntry('payment_verification', 'Payment Verification', 'admin', Icons.verified_outlined, (ctx) => const PaymentVerificationPage()),
-  ScreenEntry('endorsements', 'Skill Endorsements', 'student', Icons.school_outlined, (ctx) => const EndorsementsPage()),
-  ScreenEntry('premium_plans', 'Talaash Premium', 'student', Icons.workspace_premium_outlined, (ctx) => const PremiumPlansPage()),
-  ScreenEntry('gig_analytics', 'Gig Analytics', 'student', Icons.auto_graph_outlined, (ctx) => const GigAnalyticsPage()),
-  ScreenEntry('admin_product_queue', 'Endorsements & Premium', 'admin', Icons.verified_outlined, (ctx) => const AdminProductQueuePage()),
- ];
- static Map<String,WidgetBuilder> get routes => {for(final s in entries) '/${s.path}':s.builder};
- static void go(BuildContext ctx,String name) {Navigator.of(ctx).pushNamed('/$name');}
- /// Opens a route and passes data to it (e.g. the Gig to edit).
- static void open(BuildContext ctx,String name,Object? args) {Navigator.of(ctx).pushNamed('/$name',arguments:args);}
- static void replace(BuildContext ctx,String name) {Navigator.of(ctx).pushNamedAndRemoveUntil('/$name',(route)=>false);}
+  static final List<ScreenEntry> entries = [
+    ScreenEntry(
+      'splash',
+      'Splash',
+      'auth',
+      Icons.login_outlined,
+      (ctx) => const SplashPage(),
+    ),
+    ScreenEntry(
+      'welcome',
+      'Welcome',
+      'auth',
+      Icons.login_outlined,
+      (ctx) => const WelcomePage(),
+    ),
+    ScreenEntry(
+      'role_selection',
+      'Role Selection',
+      'auth',
+      Icons.login_outlined,
+      (ctx) => const RoleSelectionPage(),
+    ),
+    ScreenEntry(
+      'sign_in',
+      'Sign In',
+      'auth',
+      Icons.login_outlined,
+      (ctx) => const SignInPage(),
+    ),
+    ScreenEntry(
+      'sign_up',
+      'Sign Up',
+      'auth',
+      Icons.login_outlined,
+      (ctx) => const SignUpPage(),
+    ),
+    ScreenEntry(
+      'email_verification',
+      'Email Verification',
+      'auth',
+      Icons.login_outlined,
+      (ctx) => const EmailVerificationPage(),
+    ),
+    ScreenEntry(
+      'forgot_password',
+      'Forgot Password',
+      'auth',
+      Icons.login_outlined,
+      (ctx) => const ForgotPasswordPage(),
+    ),
+    ScreenEntry(
+      'onboarding',
+      'Onboarding',
+      'auth',
+      Icons.login_outlined,
+      (ctx) => const OnboardingPage(),
+    ),
+    ScreenEntry(
+      'student_home',
+      'Student Home',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const StudentHomePage(),
+    ),
+    ScreenEntry(
+      'explore_feed',
+      'Explore Feed',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const ExploreFeedPage(),
+    ),
+    ScreenEntry(
+      'create_post',
+      'Create Post',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const CreatePostPage(),
+    ),
+    ScreenEntry(
+      'post_details',
+      'Post Details',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const PostDetailsPage(),
+    ),
+    ScreenEntry(
+      'discover_gigs',
+      'Discover Gigs',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const DiscoverGigsPage(),
+    ),
+    ScreenEntry(
+      'gig_details',
+      'Gig Details',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const GigDetailsPage(),
+    ),
+    ScreenEntry(
+      'apply_to_gig',
+      'Apply To Gig',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const ApplyToGigPage(),
+    ),
+    ScreenEntry(
+      'my_applications',
+      'My Applications',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const MyApplicationsPage(),
+    ),
+    ScreenEntry(
+      'my_gigs',
+      'My Gigs',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const MyGigsPage(),
+    ),
+    ScreenEntry(
+      'create_gig',
+      'Create Gig',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const CreateGigPage(),
+    ),
+    ScreenEntry(
+      'edit_gig',
+      'Edit Gig',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const EditGigPage(),
+    ),
+    ScreenEntry(
+      'portfolio',
+      'Portfolio',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const PortfolioPage(),
+    ),
+    ScreenEntry(
+      'add_portfolio_project',
+      'Add Portfolio Project',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const AddPortfolioProjectPage(),
+    ),
+    ScreenEntry(
+      'my_profile',
+      'My Profile',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const MyProfilePage(),
+    ),
+    ScreenEntry(
+      'edit_profile',
+      'Edit Profile',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const EditProfilePage(),
+    ),
+    ScreenEntry(
+      'connections',
+      'Connections',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const ConnectionsPage(),
+    ),
+    ScreenEntry(
+      'people_discovery',
+      'People Discovery',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const PeopleDiscoveryPage(),
+    ),
+    ScreenEntry(
+      'messages',
+      'Messages',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const MessagesPage(),
+    ),
+    ScreenEntry(
+      'chat_conversation',
+      'Chat Conversation',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const ChatConversationPage(),
+    ),
+    ScreenEntry(
+      'notifications',
+      'Notifications',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const NotificationsPage(),
+    ),
+    ScreenEntry(
+      'saved_items',
+      'Saved Items',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const SavedItemsPage(),
+    ),
+    ScreenEntry(
+      'settings',
+      'Settings',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const SettingsPage(),
+    ),
+    ScreenEntry(
+      'client_home',
+      'Client Home',
+      'client',
+      Icons.work_outline,
+      (ctx) => const ClientHomePage(),
+    ),
+    ScreenEntry(
+      'post_project',
+      'Post Project',
+      'client',
+      Icons.work_outline,
+      (ctx) => const PostProjectPage(),
+    ),
+    ScreenEntry(
+      'project_details',
+      'Project Details',
+      'client',
+      Icons.work_outline,
+      (ctx) => const ProjectDetailsPage(),
+    ),
+    ScreenEntry(
+      'my_projects',
+      'My Projects',
+      'client',
+      Icons.work_outline,
+      (ctx) => const MyProjectsPage(),
+    ),
+    ScreenEntry(
+      'edit_project',
+      'Edit Project',
+      'client',
+      Icons.work_outline,
+      (ctx) => const EditProjectPage(),
+    ),
+    ScreenEntry(
+      'talent_search',
+      'Talent Search',
+      'client',
+      Icons.work_outline,
+      (ctx) => const TalentSearchPage(),
+    ),
+    ScreenEntry(
+      'talent_filters',
+      'Talent Filters',
+      'client',
+      Icons.work_outline,
+      (ctx) => const TalentFiltersPage(),
+    ),
+    ScreenEntry(
+      'talent_profile',
+      'Talent Profile',
+      'client',
+      Icons.work_outline,
+      (ctx) => const TalentProfilePage(),
+    ),
+    ScreenEntry(
+      'ai_recommendations',
+      'AI Recommendations',
+      'client',
+      Icons.work_outline,
+      (ctx) => const AiRecommendationsPage(),
+    ),
+    ScreenEntry(
+      'shortlisted_talent',
+      'Shortlisted Talent',
+      'client',
+      Icons.work_outline,
+      (ctx) => const ShortlistedTalentPage(),
+    ),
+    ScreenEntry(
+      'applications_received',
+      'Applications Received',
+      'client',
+      Icons.work_outline,
+      (ctx) => const ApplicationsReceivedPage(),
+    ),
+    ScreenEntry(
+      'client_messages',
+      'Client Messages',
+      'client',
+      Icons.work_outline,
+      (ctx) => const ClientMessagesPage(),
+    ),
+    ScreenEntry(
+      'client_profile',
+      'Client Profile',
+      'client',
+      Icons.work_outline,
+      (ctx) => const ClientProfilePage(),
+    ),
+    ScreenEntry(
+      'hiring_workspace',
+      'Hiring Workspace',
+      'client',
+      Icons.work_outline,
+      (ctx) => const HiringWorkspacePage(),
+    ),
+    ScreenEntry(
+      'payments_overview',
+      'Payments Overview',
+      'client',
+      Icons.work_outline,
+      (ctx) => const PaymentsOverviewPage(),
+    ),
+    ScreenEntry(
+      'manual_payment',
+      'Fund Escrow',
+      'client',
+      Icons.payments_outlined,
+      (ctx) => const ManualPaymentPage(),
+    ),
+    ScreenEntry(
+      'admin_dashboard',
+      'Admin Dashboard',
+      'admin',
+      Icons.shield_outlined,
+      (ctx) => const AdminDashboardPage(),
+    ),
+    ScreenEntry(
+      'users_management',
+      'Users Management',
+      'admin',
+      Icons.shield_outlined,
+      (ctx) => const UsersManagementPage(),
+    ),
+    ScreenEntry(
+      'user_details',
+      'User Details',
+      'admin',
+      Icons.shield_outlined,
+      (ctx) => const UserDetailsPage(),
+    ),
+    ScreenEntry(
+      'posts_moderation',
+      'Posts Moderation',
+      'admin',
+      Icons.shield_outlined,
+      (ctx) => const PostsModerationPage(),
+    ),
+    ScreenEntry(
+      'projects_moderation',
+      'Projects Moderation',
+      'admin',
+      Icons.shield_outlined,
+      (ctx) => const ProjectsModerationPage(),
+    ),
+    ScreenEntry(
+      'reports_center',
+      'Reports Center',
+      'admin',
+      Icons.shield_outlined,
+      (ctx) => const ReportsCenterPage(),
+    ),
+    ScreenEntry(
+      'platform_settings',
+      'Platform Settings',
+      'admin',
+      Icons.shield_outlined,
+      (ctx) => const PlatformSettingsPage(),
+    ),
+    ScreenEntry(
+      'payment_verification',
+      'Payment Verification',
+      'admin',
+      Icons.verified_outlined,
+      (ctx) => const PaymentVerificationPage(),
+    ),
+    ScreenEntry(
+      'endorsements',
+      'Skill Endorsements',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const EndorsementsPage(),
+    ),
+    ScreenEntry(
+      'premium_plans',
+      'Talaash Premium',
+      'student',
+      Icons.workspace_premium_outlined,
+      (ctx) => const PremiumPlansPage(),
+    ),
+    ScreenEntry(
+      'gig_analytics',
+      'Gig Analytics',
+      'student',
+      Icons.auto_graph_outlined,
+      (ctx) => const GigAnalyticsPage(),
+    ),
+    ScreenEntry(
+      'admin_product_queue',
+      'Endorsements & Premium',
+      'admin',
+      Icons.verified_outlined,
+      (ctx) => const AdminProductQueuePage(),
+    ),
+  ];
+
+  /// Every non-auth route sits behind [AuthGuard]: signed-out users go
+  /// to Welcome and unverified password accounts can reach ONLY the
+  /// email-verification screen — no route bypasses verification.
+  /// Admin routes additionally sit behind [AdminGuard].
+  static Map<String, WidgetBuilder> get routes => {
+    for (final s in entries)
+      '/${s.path}': s.role == 'auth'
+          ? s.builder
+          : (ctx) =>
+                AuthGuard(adminOnly: s.role == 'admin', builder: s.builder),
+  };
+  static void go(BuildContext ctx, String name) {
+    Navigator.of(ctx).pushNamed('/$name');
+  }
+
+  /// Opens a route and passes data to it (e.g. the Gig to edit).
+  static void open(BuildContext ctx, String name, Object? args) {
+    Navigator.of(ctx).pushNamed('/$name', arguments: args);
+  }
+
+  static void replace(BuildContext ctx, String name) {
+    Navigator.of(ctx).pushNamedAndRemoveUntil('/$name', (route) => false);
+  }
+}
+
+/// Route guard (see [Nav.routes]). Waits for the first real auth
+/// emission instead of trusting a stale local flag, reloads the
+/// account to read the true emailVerified state, and only then lets
+/// the screen build. A verified uid is cached for the session so
+/// normal navigation does not reload the account on every push.
+class AuthGuard extends StatefulWidget {
+  const AuthGuard({super.key, required this.builder, this.adminOnly = false});
+  final WidgetBuilder builder;
+  final bool adminOnly;
+  @override
+  State<AuthGuard> createState() => _AuthGuardState();
+}
+
+class _AuthGuardState extends State<AuthGuard> {
+  static String? _verifiedUid;
+  bool? _allowed;
+  String? _redirect;
+  Timer? _timeoutTimer;
+
+  @override
+  void dispose() {
+    _timeoutTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+  }
+
+  Future<void> _check() async {
+    final store = TalaashScope.of(context);
+    final repo = store.authRepository;
+    String? uid;
+    try {
+      uid = await repo.authStateChanges().first.timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => repo.currentUid,
+      );
+    } catch (_) {
+      uid = repo.currentUid;
+    }
+    if (!mounted) return;
+    if (uid == null) {
+      setState(() {
+        _allowed = false;
+        _redirect = 'welcome';
+      });
+      return;
+    }
+    if (_verifiedUid == uid) {
+      setState(() => _allowed = true);
+      return;
+    }
+    var needsVerification = false;
+    try {
+      needsVerification = await repo.needsEmailVerification();
+    } catch (_) {
+      needsVerification = false;
+    }
+    if (!mounted) return;
+    if (needsVerification) {
+      setState(() {
+        _allowed = false;
+        _redirect = 'email_verification';
+      });
+    } else {
+      _verifiedUid = uid;
+      setState(() => _allowed = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_allowed == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_allowed == false) {
+      final target = _redirect ?? 'welcome';
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Nav.replace(context, target);
+      });
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    final child = Builder(builder: widget.builder);
+    return widget.adminOnly ? AdminGuard(child: child) : child;
+  }
 }

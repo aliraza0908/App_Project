@@ -142,6 +142,12 @@ service cloud.firestore {
                   && request.resource.data.route.size() <= 100));
       }
 
+      // Private payout destination (JazzCash/Easypaisa number):
+      // owner + admin only, never on the public profile document.
+      match /private/{docId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+
       // Portfolio is a showcase: signed-in read, owner write.
       match /portfolio/{itemId} {
         allow read: if signedIn();
@@ -218,8 +224,17 @@ service cloud.firestore {
       );
       allow create: if signedIn()
         && request.resource.data.applicantId == request.auth.uid
+        && request.resource.data.ownerId is string
+        && request.resource.data.ownerId.size() >= 1
+        && request.resource.data.ownerId != request.auth.uid
         && request.resource.data.status == 'Pending'
         && request.resource.data.targetType in ['gig', 'project']
+        && request.resource.data.targetId is string
+        && request.resource.data.targetId.size() >= 1
+        && request.resource.data.targetId.size() <= 200
+        && request.resource.data.amount is int
+        && request.resource.data.amount > 0
+        && request.resource.data.amount <= 10000000
         && request.resource.data.message is string
         && request.resource.data.message.size() >= 1
         && request.resource.data.message.size() <= 2000
@@ -231,43 +246,88 @@ service cloud.firestore {
             || (request.resource.data.packagePrice is int
                 && request.resource.data.packagePrice >= 0
                 && request.resource.data.packagePrice <= 500000));
-      // The owner (payer) decides application status, submits a
-      // manual JazzCash/Easypaisa payment for verification, and
-      // releases/refunds a funded escrow. The payer can NEVER set
-      // 'funded' directly — only an admin verifying the TID can.
+      // Roles: gig -> applicant is the buyer/payer, owner is seller.
+      // Project -> owner is the client/payer, applicant is seller.
+      // The target OWNER decides status through the gated flow
+      // Pending -> Shortlisted -> Accepted -> Completed (Completed
+      // only with funded/released escrow); Rejected is terminal.
       allow update: if signedIn()
         && resource.data.ownerId == request.auth.uid
+        && changedOnly(['status', 'updatedAt'])
         && (
-          // Status changes + release/refund of a funded escrow.
-          (changedOnly(['status', 'paymentStatus', 'updatedAt'])
-            && request.resource.data.status in ['Pending', 'Shortlisted', 'Accepted', 'Rejected', 'Completed']
-            && request.resource.data.get('paymentStatus', 'pending')
-                 in ['pending', 'pending_verification', 'funded', 'released', 'refunded']
-            && (request.resource.data.get('paymentStatus', 'pending')
-                  == resource.data.get('paymentStatus', 'pending')
-                || (resource.data.get('paymentStatus', 'pending') == 'funded'
-                    && request.resource.data.get('paymentStatus', 'pending')
-                         in ['released', 'refunded'])))
-          ||
-          // Manual payment submission: pending -> pending_verification
-          // with proof fields. Number/method/TID are validated here;
-          // the admin still checks the TID against the real account.
-          (resource.data.get('paymentStatus', 'pending') == 'pending'
-            && request.resource.data.paymentStatus == 'pending_verification'
-            && changedOnly(['paymentStatus', 'paymentMethod', 'paymentNumber',
-                            'tid', 'screenshotUrl', 'submittedBy',
-                            'submittedAt', 'rejectionNote', 'updatedAt'])
-            && request.resource.data.paymentMethod in ['jazzcash', 'easypaisa']
-            && request.resource.data.paymentNumber == '03336868936'
-            && request.resource.data.tid is string
-            && request.resource.data.tid.size() >= 6
-            && request.resource.data.tid.size() <= 30
-            && request.resource.data.submittedBy == request.auth.uid
-            && request.resource.data.submittedAt == request.time
-            && (!('screenshotUrl' in request.resource.data)
-                || (request.resource.data.screenshotUrl is string
-                    && request.resource.data.screenshotUrl.size() <= 1000)))
+          (resource.data.status == 'Pending'
+            && request.resource.data.status in ['Shortlisted', 'Rejected'])
+          || (resource.data.status == 'Shortlisted'
+            && request.resource.data.status in ['Accepted', 'Rejected'])
+          || (resource.data.status == 'Accepted'
+            && request.resource.data.status == 'Rejected'
+            && resource.data.get('paymentStatus', 'pending') == 'pending')
+          || (resource.data.status == 'Accepted'
+            && request.resource.data.status == 'Completed'
+            && resource.data.get('paymentStatus', 'pending')
+                 in ['funded', 'released'])
         );
+      // Applicant withdraws their own Pending/Shortlisted application.
+      allow update: if signedIn()
+        && resource.data.applicantId == request.auth.uid
+        && changedOnly(['status', 'updatedAt'])
+        && resource.data.status in ['Pending', 'Shortlisted']
+        && request.resource.data.status == 'Withdrawn';
+      // Payer submits a manual JazzCash/Easypaisa payment for
+      // verification, only after Accepted. The payer can NEVER set
+      // 'funded' directly — only an admin verifying the TID can.
+      // payerNumber is the payer's own number (verification/refunds).
+      allow update: if signedIn()
+        && ((resource.data.targetType == 'gig'
+              && resource.data.applicantId == request.auth.uid)
+            || (resource.data.targetType == 'project'
+              && resource.data.ownerId == request.auth.uid))
+        && resource.data.status == 'Accepted'
+        && resource.data.get('paymentStatus', 'pending') == 'pending'
+        && request.resource.data.paymentStatus == 'pending_verification'
+        && changedOnly(['paymentStatus', 'paymentMethod', 'paymentNumber',
+                        'payerNumber', 'tid', 'screenshotUrl', 'submittedBy',
+                        'submittedAt', 'rejectionNote', 'updatedAt'])
+        && request.resource.data.paymentMethod in ['jazzcash', 'easypaisa']
+        && request.resource.data.paymentNumber == '03336868936'
+        && request.resource.data.payerNumber is string
+        && request.resource.data.payerNumber.matches('03[0-9]{9}')
+        && request.resource.data.tid is string
+        && request.resource.data.tid.size() >= 6
+        && request.resource.data.tid.size() <= 30
+        && request.resource.data.submittedBy == request.auth.uid
+        && request.resource.data.submittedAt == request.time
+        && (!('screenshotUrl' in request.resource.data)
+            || (request.resource.data.screenshotUrl is string
+                && request.resource.data.screenshotUrl.size() <= 1000));
+      // Payer releases a funded escrow: creates the admin payout
+      // queue record (payoutStatus='pending_payout'). After this,
+      // payout fields are admin-only (below).
+      allow update: if signedIn()
+        && ((resource.data.targetType == 'gig'
+              && resource.data.applicantId == request.auth.uid)
+            || (resource.data.targetType == 'project'
+              && resource.data.ownerId == request.auth.uid))
+        && resource.data.get('paymentStatus', 'pending') == 'funded'
+        && request.resource.data.paymentStatus == 'released'
+        && changedOnly(['paymentStatus', 'payoutStatus', 'payoutSellerId',
+                        'payoutAmount', 'payoutRequestedAt', 'updatedAt'])
+        && request.resource.data.payoutStatus == 'pending_payout'
+        && request.resource.data.payoutAmount == resource.data.amount
+        && ((resource.data.targetType == 'gig'
+              && request.resource.data.payoutSellerId == resource.data.ownerId)
+            || (resource.data.targetType == 'project'
+              && request.resource.data.payoutSellerId == resource.data.applicantId))
+        && request.resource.data.payoutRequestedAt == request.time;
+      // Payer refunds a funded escrow instead of releasing it.
+      allow update: if signedIn()
+        && ((resource.data.targetType == 'gig'
+              && resource.data.applicantId == request.auth.uid)
+            || (resource.data.targetType == 'project'
+              && resource.data.ownerId == request.auth.uid))
+        && resource.data.get('paymentStatus', 'pending') == 'funded'
+        && request.resource.data.paymentStatus == 'refunded'
+        && changedOnly(['paymentStatus', 'updatedAt']);
       // Admin verification of a manual payment (role assigned manually
       // in Firebase Console: users/{uid}.role == 'admin').
       // Verify: pending_verification -> funded.
@@ -282,6 +342,20 @@ service cloud.firestore {
             || (request.resource.data.paymentStatus == 'pending'
                 && request.resource.data.rejectionNote is string
                 && request.resource.data.rejectionNote.size() <= 500));
+      // Admin payout queue: after transferring JazzCash/Easypaisa to
+      // the seller's private payout number, mark the payout paid.
+      // Payout fields are admin-only from here on.
+      allow update: if isAdmin()
+        && resource.data.get('paymentStatus', 'pending') == 'released'
+        && resource.data.get('payoutStatus', '') == 'pending_payout'
+        && changedOnly(['payoutStatus', 'payoutPaidAt', 'payoutPaidBy',
+                        'payoutTid', 'updatedAt'])
+        && request.resource.data.payoutStatus == 'paid'
+        && request.resource.data.payoutPaidBy == request.auth.uid
+        && request.resource.data.payoutPaidAt == request.time
+        && (!('payoutTid' in request.resource.data)
+            || (request.resource.data.payoutTid is string
+                && request.resource.data.payoutTid.size() <= 30));
       allow delete: if signedIn() && (
         resource.data.applicantId == request.auth.uid || isAdmin()
       );
@@ -457,6 +531,24 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+
+    // Duplicate-TID registry: doc id is the TID itself, create-only.
+    // A second submission with the same TID (any user) is denied
+    // because the doc already exists / cannot be overwritten.
+    match /paymentTids/{tid} {
+      allow read: if signedIn()
+        && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.applicationId is string
+        && tid.size() >= 6 && tid.size() <= 30;
+      allow update: if false;
+      // Owner may free their own TID after a failed submission so a
+      // genuine retry works; the applications query still blocks
+      // reusing a TID that already funded/submitted an application.
+      allow delete: if signedIn()
+        && (resource.data.uid == request.auth.uid || isAdmin());
+    }
 
     // Admin allowlist config: signed-in users may read it (the app
     // checks whether their email is listed); only an existing admin

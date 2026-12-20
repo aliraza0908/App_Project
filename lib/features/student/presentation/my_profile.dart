@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/router.dart';
 import '../../../core/theme.dart';
+import '../../../data/member_directory.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../product/presentation/product_screens.dart';
@@ -15,24 +16,51 @@ class MyProfilePage extends StatelessWidget {
   Future<void> _requestVerification(BuildContext context) async {
     final controller = TextEditingController();
     final store = TalaashScope.of(context);
+    String? error;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Request verification'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('Enter your university and student ID / registration number. An admin checks it before the tick is granted.'),
-          const SizedBox(height: 14),
-          TextField(controller: controller, decoration: const InputDecoration(labelText: 'University + student ID')),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Submit')),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: const Text('Request verification'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('Enter your university and student ID / registration number. An admin checks it before the tick is granted.'),
+            const SizedBox(height: 14),
+            TextField(
+              controller: controller,
+              decoration: InputDecoration(
+                labelText: 'University + student ID',
+                errorText: error,
+              ),
+              onChanged: (_) {
+                if (error != null) setState(() => error = null);
+              },
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () {
+                  if (controller.text.trim().isEmpty) {
+                    setState(() => error =
+                        'Enter your university and student ID so the admin can check it.');
+                    return;
+                  }
+                  Navigator.pop(ctx, true);
+                },
+                child: const Text('Submit')),
+          ],
+        ),
       ),
     );
-    if (ok != true || controller.text.trim().isEmpty) return;
-    await store.requestVerification(controller.text);
-    if (context.mounted) toast(context, 'Verification request sent to admin');
+    if (ok != true || !context.mounted) return;
+    try {
+      await store.requestVerification(controller.text);
+      if (context.mounted) toast(context, 'Verification request sent to admin');
+    } catch (_) {
+      if (context.mounted) {
+        toast(context, 'Could not send the request. Check your connection and try again.');
+      }
+    }
   }
 
   Widget _section(String title, List<Widget> children, {String? action, VoidCallback? onAction}) =>
@@ -53,7 +81,7 @@ class MyProfilePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = TalaashScope.of(context);
     final skillList = s.skills.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-    final headline = skillList.isEmpty ? 'Student · Semester ${s.semester}' : skillList.take(3).join(' · ');
+    final fallbackHeadline = skillList.isEmpty ? 'Student · Semester ${s.semester}' : skillList.take(3).join(' · ');
     final myGigs = s.gigs.where((g) => s.myGigs.contains(g) || g.owner == s.name).toList();
     final myPosts = s.posts.where((p) => p.author == s.name).take(2).toList();
     final connections = s.members.where((m) => m.connected).length;
@@ -104,7 +132,24 @@ class MyProfilePage extends StatelessWidget {
                     if (s.isPremium) ...[const SizedBox(width: 8), premiumBadge()],
                   ]),
                   const SizedBox(height: 4),
-                  Text(headline, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
+                  FutureBuilder<Map<String, dynamic>?>(
+                    future: MemberDirectory.fetchProfile(s.uid),
+                    builder: (context, snap) {
+                      final doc = snap.data;
+                      final realHeadline = (doc?['headline'] as String?)?.trim() ?? '';
+                      final university = (doc?['university'] as String?)?.trim() ?? '';
+                      final location = (doc?['location'] as String?)?.trim() ?? '';
+                      final place = [university, location].where((x) => x.isNotEmpty).join(' · ');
+                      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(realHeadline.isNotEmpty ? realHeadline : fallbackHeadline,
+                            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
+                        if (place.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(place, style: TextStyle(color: context.mutedColor, fontSize: 13.5)),
+                        ],
+                      ]);
+                    },
+                  ),
                   const SizedBox(height: 5),
                   Row(children: [
                     Icon(Icons.school_outlined, size: 16, color: context.mutedColor),
@@ -184,6 +229,8 @@ class MyProfilePage extends StatelessWidget {
               leading: const Icon(Icons.folder_special_outlined, color: Pal.tealDeep),
               title: Text(item, style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(s.portfolioDetails[item] ?? 'Portfolio project'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Nav.go(context, 'portfolio'),
             ),
       ], action: 'See all', onAction: () => Nav.go(context, 'portfolio')),
 
@@ -201,7 +248,7 @@ class MyProfilePage extends StatelessWidget {
               secondary('${s.myRatingCount} client reviews'),
             ]),
           ]),
-          for (final r in s.reviews.where((r) => r.reviewerName != s.name).take(3)) ...[
+          for (final r in s.reviews.where((r) => r.revieweeId == s.uid).take(3)) ...[
             const Divider(height: 26),
             Row(children: [
               avatar(r.reviewerName.isEmpty ? 'Client' : r.reviewerName, radius: 16),
@@ -238,11 +285,30 @@ class MyProfilePage extends StatelessWidget {
               ? 'Your profile is verified. The blue tick shows next to your name across Talaash.'
               : s.myVerificationStatus == 'pending'
                   ? 'Your verification request is with the admin. The tick appears here once approved.'
-                  : 'Submit your student ID details and an admin will verify your profile with a blue tick.')),
+                  : s.myVerificationStatus == 'rejected'
+                      ? 'Your last verification request was not approved. Check your details and submit again.'
+                      : 'Submit your student ID details and an admin will verify your profile with a blue tick.')),
         ]),
+        if (!s.myVerified && s.myVerificationStatus == 'rejected')
+          FutureBuilder<Map<String, dynamic>?>(
+            future: MemberDirectory.fetchProfile(s.uid),
+            builder: (context, snap) {
+              final reason = (snap.data?['verificationRejectionReason'] as String?)?.trim() ?? '';
+              if (reason.isEmpty) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: secondary('Admin note: $reason'),
+              );
+            },
+          ),
         if (!s.myVerified && s.myVerificationStatus != 'pending') ...[
           const SizedBox(height: 14),
-          TButton('Request verification', icon: Icons.badge_outlined, onTap: () => _requestVerification(context)),
+          TButton(
+              s.myVerificationStatus == 'rejected'
+                  ? 'Request verification again'
+                  : 'Request verification',
+              icon: Icons.badge_outlined,
+              onTap: () => _requestVerification(context)),
         ],
       ]),
       TCard(color: Pal.lilac, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -253,7 +319,7 @@ class MyProfilePage extends StatelessWidget {
           tag(s.isPremium ? 'ACTIVE' : 'PLANS'),
         ]),
         const SizedBox(height: 9),
-        secondary(s.isPremium ? 'Premium is active on your account.' : 'Priority matching, profile boost and lower escrow fees. Pay by JazzCash/Easypaisa; an admin verifies your TID before activation.'),
+        secondary(s.isPremium ? 'Premium is active on your account.' : 'Premium badge on your profile, gigs and talent search. Pay by JazzCash/Easypaisa; an admin verifies your TID before activation.'),
         const SizedBox(height: 14),
         TButton(s.isPremium ? 'View Premium' : 'See Premium plans', icon: Icons.workspace_premium_outlined, onTap: () => Nav.go(context, 'premium_plans')),
       ])),

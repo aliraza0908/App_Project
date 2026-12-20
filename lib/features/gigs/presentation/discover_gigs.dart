@@ -15,14 +15,29 @@ class DiscoverGigsPage extends StatefulWidget {
 }
 
 class _DiscoverGigsPageState extends State<DiscoverGigsPage> {
+  final _search = TextEditingController();
   String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _setQuery(String value) {
+    _search.text = value;
+    _search.selection = TextSelection.collapsed(offset: value.length);
+    setState(() => _query = value);
+  }
   int? _maxPrice;
   GigSort _sort = GigSort.newest;
 
   @override
   Widget build(BuildContext context) {
     final s = TalaashScope.of(context);
-    final visible = filterGigs(s.gigs,
+    // Own gigs are managed in My Gigs — never listed for discovery.
+    final discoverable = s.gigs.where((g) => g.ownerId != s.uid).toList();
+    final visible = filterGigs(discoverable,
         query: _query, category: s.category, maxPrice: _maxPrice, sort: _sort);
     return TPage(
       title: 'Find work that fits you.',
@@ -31,9 +46,17 @@ class _DiscoverGigsPageState extends State<DiscoverGigsPage> {
       children: [
         TCard(
           child: TextField(
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
+            controller: _search,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
               hintText: 'Search gigs by title, skill or seller',
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear search',
+                      icon: const Icon(Icons.clear),
+                      onPressed: () => _setQuery(''),
+                    ),
             ),
             onChanged: (v) => setState(() => _query = v),
           ),
@@ -50,7 +73,7 @@ class _DiscoverGigsPageState extends State<DiscoverGigsPage> {
           for (final suggestion in SmartHelper.searchSuggestions(_query))
             ActionChip(
               label: Text(suggestion),
-              onPressed: () => setState(() => _query = suggestion),
+              onPressed: () => _setQuery(suggestion),
             ),
         ]),
         const SizedBox(height: 12),
@@ -83,11 +106,11 @@ class _DiscoverGigsPageState extends State<DiscoverGigsPage> {
             onChanged: (v) => setState(() => _sort = v ?? GigSort.newest),
           ),
         ]),
-        if (s.skills.trim().isNotEmpty && s.gigs.isNotEmpty) ...[
+        if (s.skills.trim().isNotEmpty && discoverable.isNotEmpty) ...[
           sectionHeader('Smart matches for your skills'),
           TCard(color: Pal.lilac, child: secondary(
               'On-device matching against your profile skills (${s.skills}). Transparent and rule-based — no data leaves your phone.')),
-          for (final entry in (s.gigs
+          for (final entry in (discoverable
                   .map((g) => (gig: g, match: SmartHelper.matchScore(
                       gigText: '${g.title} ${g.category} ${g.description}', skills: s.skills)))
                   .where((e) => e.match.score > 0)
@@ -110,15 +133,17 @@ class _DiscoverGigsPageState extends State<DiscoverGigsPage> {
         if (!s.loading && visible.isEmpty)
           EmptyState(
             icon: Icons.search_off_rounded,
-            title: 'No gigs match',
-            message: 'Try another keyword, category or a wider budget.',
+            title: discoverable.isEmpty ? 'No gigs yet' : 'No gigs match',
+            message: discoverable.isEmpty
+                ? 'When students publish gigs, they will appear here. You can also publish your own below.'
+                : 'Try another keyword, category or a wider budget.',
             ctaLabel: 'Clear filters',
-            onCta: () => setState(() {
-              _query = '';
-              _maxPrice = null;
+            onCta: () {
+              _setQuery('');
+              setState(() => _maxPrice = null);
               s.category = 'All';
               s.refresh();
-            }),
+            },
           ),
         TButton('Create your own gig', icon: Icons.add, onTap: () => Nav.go(context, 'create_gig')),
       ],

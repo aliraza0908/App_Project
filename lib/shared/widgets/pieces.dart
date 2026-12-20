@@ -160,6 +160,14 @@ class TPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = TalaashScope.of(context);
+    // Signed-out and auth screens get no drawer/search/notifications:
+    // there is no account data behind them yet.
+    const authRoutes = {
+      '/splash', '/welcome', '/role_selection', '/sign_in', '/sign_up',
+      '/email_verification', '/forgot_password', '/onboarding',
+    };
+    final routeName = ModalRoute.of(context)?.settings.name;
+    final showChrome = store.signedIn && !authRoutes.contains(routeName);
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 66,
@@ -170,18 +178,20 @@ class TPage extends StatelessWidget {
           const Flexible(child: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text('talaash', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, letterSpacing: -.8, color: Colors.white))), Text('.', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, color: Pal.accentGold))])),
         ]),
         actions: [
-          ...actions,
-          IconButton(tooltip:'Search across Talaash',onPressed:()=>showSearch(context:context,delegate:TalaashSearch(store)),icon:const Icon(Icons.search_rounded)),
-          IconButton(
-            tooltip: 'Notifications',
-            onPressed: () => Nav.go(context, 'notifications'),
-            icon: const Icon(Icons.notifications_none_rounded),
-          ),
-          Builder(builder:(menuContext)=>IconButton(tooltip:'Account menu',onPressed:()=>Scaffold.of(menuContext).openDrawer(),icon:avatar(store.name.isEmpty?'Talaash':store.name,radius:17,photoUrl:store.photoUrl.isEmpty?null:store.photoUrl))),
-          const SizedBox(width: 6),
+          if (showChrome) ...[
+            ...actions,
+            IconButton(tooltip:'Search across Talaash',onPressed:()=>showSearch(context:context,delegate:TalaashSearch(store)),icon:const Icon(Icons.search_rounded)),
+            IconButton(
+              tooltip: 'Notifications',
+              onPressed: () => Nav.go(context, 'notifications'),
+              icon: const Icon(Icons.notifications_none_rounded),
+            ),
+            Builder(builder:(menuContext)=>IconButton(tooltip:'Account menu',onPressed:()=>Scaffold.of(menuContext).openDrawer(),icon:avatar(store.name.isEmpty?'Talaash':store.name,radius:17,photoUrl:store.photoUrl.isEmpty?null:store.photoUrl))),
+            const SizedBox(width: 6),
+          ],
         ],
       ),
-      drawer: _accountDrawer(context, store),
+      drawer: showChrome ? _accountDrawer(context, store) : null,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -217,6 +227,27 @@ class TPage extends StatelessWidget {
                     ]),
                   ),
                 ],
+                if (store.lastWriteError != null)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 16),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFDECEA),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFF5C6C0)),
+                    ),
+                    child: Row(children: [
+                      const Icon(Icons.error_outline_rounded, color: Color(0xFFB3261E), size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(store.lastWriteError!,
+                          style: const TextStyle(color: Color(0xFF7A1F1A), fontSize: 13.5))),
+                      IconButton(
+                        tooltip: 'Dismiss',
+                        icon: const Icon(Icons.close_rounded, size: 18, color: Color(0xFFB3261E)),
+                        onPressed: () { store.lastWriteError = null; store.refresh(); },
+                      ),
+                    ]),
+                  ),
                 ...children,
               ],
             ),
@@ -280,7 +311,6 @@ class TPage extends StatelessWidget {
       else (Icons.person_outline, 'My profile', 'my_profile'),
       if (store.role == 'student') ...[
         (Icons.work_outline, 'My gigs', 'my_gigs'),
-        (Icons.assignment_outlined, 'My applications', 'my_applications'),
         (Icons.folder_outlined, 'Portfolio', 'portfolio'),
         (Icons.bookmark_border, 'Saved items', 'saved_items'),
         (Icons.school_outlined, 'Skill endorsements', 'endorsements'),
@@ -289,7 +319,13 @@ class TPage extends StatelessWidget {
       ],
       if (store.role == 'client') ...[
         (Icons.work_outline, 'My projects', 'my_projects'),
-        (Icons.assignment_outlined, 'Applications received', 'applications_received'),
+      ],
+      // Both roles buy AND sell (gig buyer = applicant, project
+      // seller = applicant), so both get the full application +
+      // payments navigation regardless of their signup role.
+      if (store.role == 'student' || store.role == 'client') ...[
+        (Icons.inbox_outlined, 'Applications received', 'applications_received'),
+        (Icons.assignment_outlined, 'My applications', 'my_applications'),
         (Icons.payments_outlined, 'Payments', 'payments_overview'),
       ],
       if (store.role == 'admin') ...[
@@ -422,7 +458,7 @@ Widget gigTile(BuildContext ctx,TGig g){
    Row(children:[tag(g.category),const Spacer(),Container(padding:const EdgeInsets.symmetric(horizontal:11,vertical:6),decoration:BoxDecoration(gradient:Pal.goldGradient,borderRadius:BorderRadius.circular(999)),child:Text('PKR ${g.price}',style:const TextStyle(fontWeight:FontWeight.w900,color:Pal.plumDeep,fontSize:13)))]),
    const SizedBox(height:12),tTitle(g.title,size:19),const SizedBox(height:6),secondary(g.description),const SizedBox(height:13),
    Row(children:[avatar(g.owner,radius:16),const SizedBox(width:8),Expanded(child:Text(g.views>0?'${g.owner} · ${g.views} views':g.owner)),
-     IconButton(tooltip:'Save gig',onPressed:(){g.saved=!g.saved;s.refresh();},icon:Icon(g.saved?Icons.bookmark:Icons.bookmark_border)),
+     IconButton(tooltip:'Save gig',onPressed:()=>s.toggleGigSave(g),icon:Icon(g.saved?Icons.bookmark:Icons.bookmark_border)),
      TButton('View',onTap:(){s.activeGigId=g.id;Nav.go(ctx,'gig_details');},icon:Icons.arrow_forward)])]));
 }
 Widget projectTile(BuildContext ctx,TProject p){
@@ -486,10 +522,11 @@ Widget ratingStars(double average, {double size = 18}) => Row(
 /// horizontal cards on phones.
 class TeamSection extends StatelessWidget {
   const TeamSection({super.key});
+  // Names only — no CEO/Co-Founder titles.
   static const _team = [
-    ('assets/team/ch-aliraza.png', 'Ali Raza', 'CEO'),
-    ('assets/team/maheen-noor.png', 'Maheen Noor', 'Co-Founder'),
-    ('assets/team/amta-hafeez.png', 'Amta Hafeez', 'Co-Founder'),
+    ('assets/team/ch-aliraza.png', 'Ali Raza'),
+    ('assets/team/maheen-noor.png', 'Maheen Noor'),
+    ('assets/team/amta-hafeez.png', 'Amta Hafeez'),
   ];
   @override
   Widget build(BuildContext context) {
@@ -515,7 +552,6 @@ class TeamSection extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(member.$2, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                secondary(member.$3),
               ]),
             ),
         ];

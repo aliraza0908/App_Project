@@ -214,18 +214,20 @@ class PremiumPlan {
   final List<String> perks;
 }
 
+/// Perks list ONLY what the app actually does today: the Premium
+/// badge is rendered on the profile, talent search, member tiles and
+/// gig pages (premiumUntil on the user doc). Matching, analytics and
+/// escrow fees are NOT premium-gated or premium-weighted, so they are
+/// not advertised here.
 const premiumPlans = <PremiumPlan>[
   PremiumPlan('monthly', 'Premium Monthly', 999, 30, [
-    'Priority in smart matching',
     'Premium badge on your profile',
-    'Profile boost in talent search',
-    'Lower escrow fee on completed orders',
+    'Premium shown next to your name in talent search and on your gigs',
+    '30 days of Premium',
   ]),
   PremiumPlan('semester', 'Premium Semester', 2499, 120, [
     'Everything in Monthly',
-    '4 months for the price of 2.5',
-    'Featured in client recommendations',
-    'Early access to new features',
+    '120 days of Premium (4 months)',
   ]),
 ];
 
@@ -313,3 +315,51 @@ bool matchesSkills({
   final haystack = skillWords('$title $description $category');
   return mine.intersection(haystack).isNotEmpty;
 }
+
+// ---------------------------------------------------------------------
+// Application roles + status transitions
+// ---------------------------------------------------------------------
+
+/// Who pays escrow for an application. Gig: the applicant is the
+/// BUYER ordering the owner's gig, so the applicant pays. Project:
+/// the owner is the client who posted the project, so the owner pays
+/// the applicant (the student who will do the work).
+String? applicationPayerId({
+  required String targetType,
+  required String? applicantId,
+  required String? ownerId,
+}) =>
+    targetType == 'gig' ? applicantId : ownerId;
+
+/// Who receives the money on release (the seller): gig owner for a
+/// gig order, applicant for a project.
+String? applicationSellerId({
+  required String targetType,
+  required String? applicantId,
+  required String? ownerId,
+}) =>
+    targetType == 'gig' ? ownerId : applicantId;
+
+/// Gated application status flow:
+///   Pending -> Shortlisted -> Accepted -> Completed
+///   Pending/Shortlisted -> Rejected | Withdrawn (applicant withdraws)
+///   Accepted -> Rejected only while escrow is still unpaid.
+/// Completed requires escrow funded or released. Rejected, Withdrawn
+/// and Completed are terminal.
+bool canTransitionApplicationStatus(
+  String from,
+  String to, {
+  required String paymentStatus,
+}) =>
+    switch ((from, to)) {
+      ('Pending', 'Shortlisted') => true,
+      ('Pending', 'Rejected') => true,
+      ('Pending', 'Withdrawn') => true,
+      ('Shortlisted', 'Accepted') => true,
+      ('Shortlisted', 'Rejected') => true,
+      ('Shortlisted', 'Withdrawn') => true,
+      ('Accepted', 'Rejected') => paymentStatus == 'pending',
+      ('Accepted', 'Completed') =>
+        paymentStatus == 'funded' || paymentStatus == 'released',
+      _ => false,
+    };

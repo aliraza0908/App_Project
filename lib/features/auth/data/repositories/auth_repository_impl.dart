@@ -12,6 +12,7 @@ class AuthRepositoryImpl implements AuthRepository {
 
   @override
   String? get currentUid => _datasource.currentUid;
+  List<String> get providerIds => _datasource.providerIds;
   @override
   Stream<String?> authStateChanges() => _datasource.authStateChanges();
 
@@ -28,8 +29,17 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<void> signUp({required String name, required String email, required String password, required String role}) =>
-      _datasource.signUp(name: name, email: email, password: password, role: role);
+  Future<void> signUp({
+    required String name,
+    required String email,
+    required String password,
+    required String role,
+  }) => _datasource.signUp(
+    name: name,
+    email: email,
+    password: password,
+    role: role,
+  );
   @override
   Future<SocialSignInResult> signInWithGoogle() async =>
       _social(await _datasource.signInWithGoogle());
@@ -80,7 +90,8 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<void> sendReset(String email) => _datasource.sendReset(email);
   @override
-  Future<void> deleteAccount(String password) => _datasource.deleteAccount(password);
+  Future<void> deleteAccount(String password) =>
+      _datasource.deleteAccount(password);
   @override
   Future<void> signOut() => _datasource.signOut();
 
@@ -98,6 +109,13 @@ class AuthRepositoryImpl implements AuthRepository {
         case 'wrong-password':
         case 'invalid-credential':
           return 'Email or password is incorrect.';
+        case 'password-required':
+        case 'reauth-failed':
+        case 'reauth-unsupported':
+        case 'reauth-mismatch':
+          return error.message ?? 'Please sign in again and try once more.';
+        case 'requires-recent-login':
+          return 'For security, please sign out, sign in again, then try deleting the account.';
         case 'no-current-user':
           return error.message ?? 'Please sign in again and try once more.';
         case 'too-many-requests':
@@ -130,5 +148,25 @@ class AuthRepositoryImpl implements AuthRepository {
       return 'This sign-in option is not available on this device yet. Please use email sign-in for now.';
     }
     return 'Something went wrong. Please try again.';
+  }
+}
+
+
+/// Verification-gate helpers as an extension, so the domain interface
+/// (and test fakes implementing it) stay unchanged. Social-only
+/// accounts have no password to verify against; the gate applies to
+/// password accounts whose email is not verified yet.
+extension AuthRepositoryGate on AuthRepository {
+  List<String> get providerIds =>
+      this is AuthRepositoryImpl
+          ? (this as AuthRepositoryImpl).providerIds
+          : const [];
+
+  bool get hasPasswordProvider => providerIds.contains('password');
+
+  Future<bool> needsEmailVerification() async {
+    if (currentUid == null) return false;
+    if (!hasPasswordProvider) return false;
+    return !(await checkVerified());
   }
 }

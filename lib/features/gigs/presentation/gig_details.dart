@@ -84,11 +84,16 @@ class _GigDetailsPageState extends State<GigDetailsPage> {
         space,
         secondary('Consultation, milestone planning and deliverable handoff. Payment stays in escrow until you release it.'),
         space,
-        TButton('Apply with $_selectedPackage package', onTap: () {
-          s.applyProjectMode = false;
-          s.selectedGigPackage = _selectedPackage;
-          Nav.go(context, 'apply_to_gig');
-        }),
+        if (g.ownerId == s.uid)
+          secondary('This is your gig. Buyers apply here; manage it from My Gigs.')
+        else if (s.hasAppliedToGig(g))
+          secondary('You already applied to this gig. Track it in My Applications.')
+        else
+          TButton('Apply with $_selectedPackage package', onTap: () {
+            s.applyProjectMode = false;
+            s.selectedGigPackage = _selectedPackage;
+            Nav.go(context, 'apply_to_gig');
+          }),
       ])),
       if (g.ownerId == s.uid)
         TButton('Manage in My Gigs', outline: true, icon: Icons.edit_outlined,

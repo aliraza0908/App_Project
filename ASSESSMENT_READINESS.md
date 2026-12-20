@@ -1,3 +1,12 @@
+> **⚠️ HISTORICAL RECORD — MID-LAB ASSESSMENT ONLY.**
+> This file documents readiness for the **mid-lab (frontend) assessment**
+> at the time it was written (52 screens, frontend route). It is **not**
+> the final submission record and does not describe the current system
+> (58 screens, full Firebase backend, manual escrow, endorsements,
+> Premium). For the final submission see `docs/PROJECT_REPORT.md`,
+> `docs/SRS.md`, `docs/TESTING_REPORT.md` and `SCREEN_INVENTORY.md`.
+> Kept unchanged below for the assessment trail.
+
 # Talaash Mid Lab — Readiness against the teacher's instructions
 
 **Chosen route:** Option 1 (100% planned Frontend). Option 2 is not claimed.

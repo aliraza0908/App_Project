@@ -10,15 +10,24 @@ everything is read from Cloud Firestore in real time.
 
 ## Highlights
 
-- **52 screens** across three journeys: Student, Client, and Admin
+- **58 screens** across three journeys: Student, Client, and Admin
   (full list in [SCREEN_INVENTORY.md](SCREEN_INVENTORY.md)).
+- **Design:** December 2026 redesign — deep navy, electric teal and
+  gold, simple and clean. Profiles follow the LinkedIn structure with
+  a clean header, counts below it, and zero counts hidden.
 - **Authentication:** email/password with email verification and
-  password reset, plus Google sign-in. Apple sign-in is implemented in
-  code and needs an Apple Developer account and the Apple provider
-  enabled in Firebase Console before it can complete. First-time
-  social users choose Student or Client before their profile is
-  created; **admin is never self-selected** and is assigned only in
-  Firebase Console (`users/{uid}.role = 'admin'`).
+  password reset, plus Google and GitHub sign-in. Apple sign-in is
+  implemented in code and needs an Apple Developer account and the
+  Apple provider enabled in Firebase Console before it can complete.
+  First-time social users choose Student or Client before their
+  profile is created; **admin is never self-selected**.
+- **Verified students:** student accounts require a university email
+  (`.edu.pk` domain, lookalikes rejected) — enforced in app logic and
+  covered by tests. Clients may register with any email.
+- **Admin allowlist:** admin access is granted only to emails listed
+  in the Firestore document `config/admins` (`emails` array, managed
+  in Firebase Console) or accounts with `users/{uid}.role = 'admin'`.
+  The allowlist is enforced in both the app and `firestore.rules`.
 - **Media uploads:** images upload to Cloudinary (unsigned preset,
   configured in `lib/core/config/cloudinary_config.dart`).
 - **Manual escrow:** funding is handled via JazzCash/Easypaisa. The
@@ -78,7 +87,7 @@ Database → Rules and publish.
 ```
 lib/
   main.dart            # composition root (manual DI)
-  core/                # theme, router (52 routes), validators, utils
+  core/                # theme, router (58 routes), validators, utils
   features/
     auth/ gigs/ applications/ messages/
                        # full Clean Architecture:
@@ -96,8 +105,9 @@ The full explanation and data-flow diagram are in
 ## Data and security
 
 - Collections: `users`, `gigs`, `projects`, `posts`, `applications`
-  (+ `milestones`), `chats` (+ `messages`), `reports`,
-  `endorsements`, `follows`, `premiumSubscriptions`, and per-user
+  (+ `milestones`), `chats` (+ `messages`), `reviews`, `reports`,
+  `endorsements`, `follows`, `premiumSubscriptions`, `config`
+  (admin allowlist), and per-user
   subcollections (`gigs`, `notifications`, `portfolio`, `saved`,
   `relations`). The schema table is in ARCHITECTURE.md, Section 5.
 - `firestore.rules`: signed-in reads for public listings, owner-only
@@ -140,6 +150,16 @@ The full explanation and data-flow diagram are in
   Activation needs a merchant account, which only the account owner
   can open, plus a backend holding the merchant secret. Until then
   the manual TID escrow flow is the live payment path.
+
+## Documentation
+
+- [docs/PROJECT_REPORT.md](docs/PROJECT_REPORT.md) — final project report
+- [docs/SRS.md](docs/SRS.md) — requirements specification
+- [docs/USER_MANUAL.md](docs/USER_MANUAL.md) — student/client/admin guide
+- [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md) — 58 automated tests + manual cases
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — web deploy, rules, admin setup
+- [SCREEN_INVENTORY.md](SCREEN_INVENTORY.md) — all 58 routes
+- [PRIVACY_POLICY.md](PRIVACY_POLICY.md)
 
 ## Status and limitations
 

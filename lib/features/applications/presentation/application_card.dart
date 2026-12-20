@@ -4,10 +4,19 @@ import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../payments/domain/manual_payment.dart';
 import '../../payments/domain/payment_gateway.dart';
+import '../../product/domain/product_logic.dart';
 
 /// One application with status, escrow payment state and actions.
-/// Owner decides (shortlist/accept/complete, fund/release/refund);
-/// both sides can review once the work is Completed.
+///
+/// Roles depend on the target:
+/// - Gig: applicant is the BUYER (payer), gig owner is the seller.
+/// - Project: project owner is the client (payer), applicant is the
+///   seller who does the work.
+/// The target owner decides status (shortlist/accept/complete/reject)
+/// through the gated flow; only the payer funds/releases/refunds,
+/// and funding opens only once the application is Accepted. The
+/// applicant can withdraw while Pending/Shortlisted. Both sides can
+/// review once Completed.
 class ApplicationCard extends StatelessWidget {
   const ApplicationCard({super.key, required this.application, required this.isOwner});
   final TApplication application;
@@ -20,6 +29,10 @@ class ApplicationCard extends StatelessWidget {
     final title = a.targetTitle.isNotEmpty
         ? a.targetTitle
         : (s.project(a.projectId)?.title ?? 'Application');
+    final isPayer = s.isPayer(a);
+    final isSeller = s.isSeller(a);
+    final isApplicant = a.applicantId != null && a.applicantId == s.uid;
+    final payoutStatus = s.payoutStatusFor(a);
     return TCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         tTitle(title, size: 18),
@@ -36,6 +49,8 @@ class ApplicationCard extends StatelessWidget {
           if (a.amount > 0) tag('PKR ${a.amount}'),
           if (a.paymentMethod != null)
             tag(manualPaymentMethodLabel(a.paymentMethod)),
+          if (payoutStatus == 'pending_payout') tag('Payout pending'),
+          if (payoutStatus == 'paid') tag('Payout paid'),
         ]),
         if (a.paymentStatus == 'pending_verification') ...[
           const SizedBox(height: 8),
@@ -53,19 +68,60 @@ class ApplicationCard extends StatelessWidget {
         ],
         if (a.paymentStatus == 'funded') ...[
           const SizedBox(height: 8),
-          secondary('Escrow is funded. Release the payment when the work is complete.'),
+          secondary(isPayer
+              ? 'Escrow is funded. Release the payment when the work is complete.'
+              : 'Escrow is funded. The payer releases it when the work is complete.'),
+        ],
+        if (a.paymentStatus == 'released' && payoutStatus == 'pending_payout') ...[
+          const SizedBox(height: 8),
+          secondary(isSeller
+              ? 'Payment released. Our team will transfer PKR ${a.amount} to your saved JazzCash/Easypaisa payout number.'
+              : 'Payment released. Payout to the seller is pending with our team.'),
+          if (isSeller && s.payoutNumber.isEmpty) ...[
+            const SizedBox(height: 8),
+            TButton('Add payout number', icon: Icons.payments_outlined,
+                onTap: () => _payoutDialog(context)),
+          ],
+        ],
+        if (a.paymentStatus == 'released' && payoutStatus == 'paid') ...[
+          const SizedBox(height: 8),
+          secondary('Payout transferred to the seller.'),
         ],
         if (isOwner) ...[
           const SizedBox(height: 8),
           Wrap(spacing: 4, children: [
             for (final status in ['Shortlisted', 'Accepted', 'Completed', 'Rejected'])
-              TextButton(
-                onPressed: a.status == status ? null : () => s.updateApplication(a, status),
-                child: Text(status),
-              ),
+              if (canTransitionApplicationStatus(a.status, status,
+                  paymentStatus: a.paymentStatus))
+                TextButton(
+                  onPressed: () => _status(context, status),
+                  child: Text(status),
+                ),
           ]),
+          if (a.status == 'Accepted' && a.paymentStatus == 'pending')
+            secondary(a.targetType == 'gig'
+                ? 'Accepted. The buyer can now fund escrow.'
+                : 'Accepted. Fund escrow so the work can start safely.'),
+          if (a.status == 'Accepted' &&
+              a.paymentStatus != 'funded' &&
+              a.paymentStatus != 'released')
+            secondary('Completed unlocks after escrow is funded.'),
+        ],
+        if (isApplicant &&
+            canTransitionApplicationStatus(a.status, 'Withdrawn',
+                paymentStatus: a.paymentStatus)) ...[
+          const SizedBox(height: 4),
+          TextButton.icon(
+            onPressed: () => _status(context, 'Withdrawn'),
+            icon: const Icon(Icons.undo_rounded, size: 17),
+            label: const Text('Withdraw application'),
+          ),
+        ],
+        if (isPayer) ...[
+          const SizedBox(height: 4),
           Wrap(spacing: 4, children: [
-            if (canTransitionPayment(a.paymentStatus, 'pending_verification'))
+            if (a.status == 'Accepted' &&
+                canTransitionPayment(a.paymentStatus, 'pending_verification'))
               TextButton.icon(
                 onPressed: () => Nav.open(context, 'manual_payment', a),
                 icon: const Icon(Icons.lock_outline, size: 17),
@@ -98,11 +154,70 @@ class ApplicationCard extends StatelessWidget {
     );
   }
 
+  Future<void> _status(BuildContext context, String status) async {
+    final s = TalaashScope.of(context);
+    final ok = await s.updateApplication(application, status);
+    if (!context.mounted) return;
+    toast(context,
+        ok ? 'Application is now $status' : (s.lastWriteError ?? 'Could not update status.'));
+  }
+
   Future<void> _pay(BuildContext context, String next) async {
     final s = TalaashScope.of(context);
     try {
       await s.changePaymentStatus(application, next);
-      if (context.mounted) toast(context, 'Payment is now $next');
+      if (context.mounted) {
+        toast(context,
+            next == 'released'
+                ? 'Payment released. Payout to the seller is pending with our team.'
+                : 'Payment is now $next');
+      }
+    } catch (e) {
+      if (context.mounted) toast(context, '$e');
+    }
+  }
+
+  Future<void> _payoutDialog(BuildContext context) async {
+    final s = TalaashScope.of(context);
+    var method = s.payoutMethod;
+    final controller = TextEditingController(text: s.payoutNumber);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: const Text('Payout number'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            secondary('Where should our team send your payout? This number stays private.'),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, children: [
+              for (final entry in manualPaymentMethods.entries)
+                ChoiceChip(
+                  label: Text(entry.value),
+                  selected: method == entry.key,
+                  onSelected: (_) => setState(() => method = entry.key),
+                ),
+            ]),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                labelText: 'JazzCash / Easypaisa number',
+                hintText: '03XX-XXXXXXX',
+              ),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+          ],
+        ),
+      ),
+    );
+    if (saved != true || !context.mounted) return;
+    try {
+      await s.savePayoutDetails(controller.text.trim(), method);
+      if (context.mounted) toast(context, 'Payout number saved');
     } catch (e) {
       if (context.mounted) toast(context, '$e');
     }
@@ -144,7 +259,7 @@ class ApplicationCard extends StatelessWidget {
       await s.submitReview(application, rating, controller.text.trim());
       if (context.mounted) toast(context, 'Review submitted');
     } catch (e) {
-      if (context.mounted) toast(context, 'Could not submit review. Try again.');
+      if (context.mounted) toast(context, 'Could not submit review: $e');
     }
   }
 }

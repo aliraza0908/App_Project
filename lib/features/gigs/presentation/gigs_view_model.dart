@@ -24,6 +24,11 @@ class GigsViewModel extends ChangeNotifier {
   Future<void> updateGig(Gig gig) => _updateGig(gig);
   Future<void> deleteGig(String id) => _deleteGig(id);
 
+  /// Pause/resume straight from the My Gigs card. Paused gigs leave
+  /// the public discovery mirror (watchPublicGigs filters isActive).
+  Future<void> setGigActive(Gig gig, bool active) =>
+      _updateGig(gig.copyWith(isActive: active));
+
   static String friendlyMessage(Object error) =>
       GigFirestoreDatasource.friendlyMessage(error);
 }

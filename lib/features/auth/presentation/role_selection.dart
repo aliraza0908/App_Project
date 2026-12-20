@@ -22,7 +22,8 @@ class _RoleSelectionPageState extends State<RoleSelectionPage> {
     _selected ??= (s.role == 'client' || s.role == 'student') ? s.role : null;
     return TPage(
       title: 'How will you use Talaash?',
-      subtitle: 'Pick a path. You can grow into the other one later.',
+      subtitle:
+          'Pick a path to create your account. Your role is set at sign-up.',
       tag: 'ACCOUNT / ROLE',
       nav: false,
       children: [
@@ -46,8 +47,10 @@ class _RoleSelectionPageState extends State<RoleSelectionPage> {
           transitionBuilder: (child, animation) => FadeTransition(
             opacity: animation,
             child: SlideTransition(
-              position: Tween(begin: const Offset(0, .18), end: Offset.zero)
-                  .animate(animation),
+              position: Tween(
+                begin: const Offset(0, .18),
+                end: Offset.zero,
+              ).animate(animation),
               child: child,
             ),
           ),
@@ -62,7 +65,7 @@ class _RoleSelectionPageState extends State<RoleSelectionPage> {
               color: _selected == 'client' ? Pal.tealDeep : Pal.purple,
               onTap: () {
                 s.setRole(_selected ?? 'student');
-                Nav.go(context, 'sign_in');
+                Nav.go(context, 'sign_up');
               },
             ),
           ),
@@ -111,23 +114,27 @@ class _RoleSelectionPageState extends State<RoleSelectionPage> {
               onTap: () => setState(() => _selected = value),
               child: Padding(
                 padding: const EdgeInsets.all(20),
-                child: Row(children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 280),
-                    width: 54,
-                    height: 54,
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? Pal.olive.withValues(alpha: .22)
-                          : accent.withValues(alpha: .12),
-                      borderRadius: BorderRadius.circular(17),
+                child: Row(
+                  children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 280),
+                      width: 54,
+                      height: 54,
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? Pal.olive.withValues(alpha: .22)
+                            : accent.withValues(alpha: .12),
+                        borderRadius: BorderRadius.circular(17),
+                      ),
+                      child: Icon(
+                        icon,
+                        size: 28,
+                        color: selected ? Pal.tealDeep : accent,
+                      ),
                     ),
-                    child: Icon(icon,
-                        size: 28, color: selected ? Pal.tealDeep : accent),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           AnimatedDefaultTextStyle(
@@ -151,21 +158,29 @@ class _RoleSelectionPageState extends State<RoleSelectionPage> {
                             ),
                             child: Text(text),
                           ),
-                        ]),
-                  ),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    transitionBuilder: (child, animation) =>
-                        ScaleTransition(scale: animation, child: child),
-                    child: selected
-                        ? const Icon(Icons.check_circle_rounded,
-                            key: ValueKey('on'), color: Pal.olive, size: 26)
-                        : Icon(Icons.arrow_forward_ios,
-                            key: const ValueKey('off'),
-                            size: 17,
-                            color: context.mutedColor),
-                  ),
-                ]),
+                        ],
+                      ),
+                    ),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      transitionBuilder: (child, animation) =>
+                          ScaleTransition(scale: animation, child: child),
+                      child: selected
+                          ? const Icon(
+                              Icons.check_circle_rounded,
+                              key: ValueKey('on'),
+                              color: Pal.olive,
+                              size: 26,
+                            )
+                          : Icon(
+                              Icons.arrow_forward_ios,
+                              key: const ValueKey('off'),
+                              size: 17,
+                              color: context.mutedColor,
+                            ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

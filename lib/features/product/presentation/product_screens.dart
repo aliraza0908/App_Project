@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme.dart';
+import '../../../data/member_directory.dart';
 import '../../../data/store.dart';
+import '../../../shared/widgets/guards.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../payments/domain/manual_payment.dart';
 import '../domain/product_logic.dart';
@@ -67,36 +69,85 @@ class EndorsementsPage extends StatelessWidget {
     final s = TalaashScope.of(context);
     final skillController = TextEditingController();
     TMember? teacher;
+    String? error;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
           title: const Text('Request endorsement'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text(
-                'Ask a teacher or senior member to endorse one of your skills. Approved endorsements appear as badges on your profile.'),
-            const SizedBox(height: 14),
-            DropdownButtonFormField<TMember>(
-              decoration: const InputDecoration(labelText: 'Teacher / endorser'),
-              items: [
-                for (final m in s.members)
-                  DropdownMenuItem(value: m, child: Text(m.name)),
-              ],
-              onChanged: (v) => setState(() => teacher = v),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: skillController,
-              decoration: const InputDecoration(
-                  labelText: 'Skill', hintText: 'e.g. Flutter development'),
-            ),
-          ]),
+          content: StreamBuilder<Map<String, Map<String, dynamic>>>(
+            stream: MemberDirectory.watchProfiles(),
+            builder: (context, snap) {
+              final docs = snap.data ?? const {};
+              // Teachers/admins only — students cannot endorse.
+              final teachers = s.members
+                  .where((m) =>
+                      m.role == 'teacher' ||
+                      m.role == 'admin' ||
+                      isEndorserProfile(docs[m.uid]))
+                  .toList();
+              return Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text(
+                    'Ask a teacher to endorse one of your skills. Approved endorsements appear as badges on your profile.'),
+                const SizedBox(height: 14),
+                if (teachers.isEmpty)
+                  const Text(
+                      'No teacher accounts are on Talaash yet. Ask your teacher to join, then request an endorsement.')
+                else
+                  DropdownButtonFormField<TMember>(
+                    decoration:
+                        const InputDecoration(labelText: 'Teacher / endorser'),
+                    items: [
+                      for (final m in teachers)
+                        DropdownMenuItem(value: m, child: Text(m.name)),
+                    ],
+                    onChanged: (v) => setState(() {
+                      teacher = v;
+                      error = null;
+                    }),
+                  ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: skillController,
+                  decoration: InputDecoration(
+                      labelText: 'Skill',
+                      hintText: 'e.g. Flutter development',
+                      errorText: error),
+                  onChanged: (_) {
+                    if (error != null) setState(() => error = null);
+                  },
+                ),
+              ]);
+            },
+          ),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
                 child: const Text('Cancel')),
             FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
+                onPressed: () {
+                  final skill = skillController.text.trim();
+                  if (teacher == null) {
+                    setState(() => error = 'Choose a teacher first.');
+                    return;
+                  }
+                  if (skill.length < 2 || skill.length > 60) {
+                    setState(() =>
+                        error = 'Enter a skill (2–60 characters).');
+                    return;
+                  }
+                  final duplicate = s.endorsements.any((e) =>
+                      e.studentId == s.uid &&
+                      e.endorserId == teacher!.uid &&
+                      e.skill.trim().toLowerCase() == skill.toLowerCase() &&
+                      e.status != 'declined');
+                  if (duplicate) {
+                    setState(() => error =
+                        'You already have a ${s.endorsements.firstWhere((e) => e.endorserId == teacher!.uid && e.skill.trim().toLowerCase() == skill.toLowerCase()).status} request for this skill with ${teacher!.name}.');
+                    return;
+                  }
+                  Navigator.pop(ctx, true);
+                },
                 child: const Text('Send request')),
           ],
         ),
@@ -108,6 +159,19 @@ class EndorsementsPage extends StatelessWidget {
       if (context.mounted) toast(context, 'Endorsement request sent');
     } catch (e) {
       if (context.mounted) toast(context, e.toString());
+    }
+  }
+
+  Future<void> _decide(
+      BuildContext context, TEndorsement e, bool approve) async {
+    final s = TalaashScope.of(context);
+    try {
+      await s.decideEndorsement(e, approve);
+      if (context.mounted) {
+        toast(context, approve ? 'Skill endorsed' : 'Request declined');
+      }
+    } catch (err) {
+      if (context.mounted) toast(context, err.toString());
     }
   }
 
@@ -158,18 +222,12 @@ class EndorsementsPage extends StatelessWidget {
                 Row(children: [
                   Expanded(
                     child: TButton('Endorse', icon: Icons.verified_rounded,
-                        onTap: () async {
-                      await s.decideEndorsement(e, true);
-                      if (context.mounted) toast(context, 'Skill endorsed');
-                    }),
+                        onTap: () => _decide(context, e, true)),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: TButton('Decline', outline: true, icon: Icons.close,
-                        onTap: () async {
-                      await s.decideEndorsement(e, false);
-                      if (context.mounted) toast(context, 'Request declined');
-                    }),
+                        onTap: () => _decide(context, e, false)),
                   ),
                 ]),
               ]),
@@ -314,14 +372,34 @@ class PremiumPlansPage extends StatelessWidget {
                   return secondary(
                       'Payment submitted (TID ${sub.tid ?? ''}). Waiting for admin verification.');
                 }
-                return TButton(
-                  sub == null ? 'Choose ${plan.name}' : 'Pay PKR ${plan.pricePkr} now',
-                  icon: Icons.workspace_premium_outlined,
-                  onTap: () async {
-                    final started = sub ?? await s.startPremium(plan);
-                    if (ctx.mounted) await _pay(ctx, started);
-                  },
-                );
+                final rejected = sub != null &&
+                    sub.status == 'pending_payment' &&
+                    (sub.rejectionNote?.trim().isNotEmpty ?? false);
+                return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (rejected) ...[
+                        secondary(
+                            'Your last payment could not be verified: ${sub.rejectionNote}'),
+                        const SizedBox(height: 10),
+                      ],
+                      TButton(
+                        sub == null
+                            ? 'Choose ${plan.name}'
+                            : rejected
+                                ? 'Pay again — PKR ${plan.pricePkr}'
+                                : 'Pay PKR ${plan.pricePkr} now',
+                        icon: Icons.workspace_premium_outlined,
+                        onTap: () async {
+                          try {
+                            final started = sub ?? await s.startPremium(plan);
+                            if (ctx.mounted) await _pay(ctx, started);
+                          } catch (e) {
+                            if (ctx.mounted) toast(ctx, e.toString());
+                          }
+                        },
+                      ),
+                    ]);
               }),
             ]),
           ),
@@ -353,20 +431,31 @@ class GigAnalyticsPage extends StatelessWidget {
       subtitle: 'Real views, applications and saves from your gigs.',
       tag: 'STUDENT / ANALYTICS',
       children: [
-        Row(children: [
-          StatTile('$totalViews', 'Total views', icon: Icons.visibility_outlined),
-          const SizedBox(width: 8),
-          StatTile('$totalApps', 'Applications', icon: Icons.send_outlined),
-          const SizedBox(width: 8),
-          StatTile('$totalSaves', 'Saves', icon: Icons.bookmark_outline),
-        ]),
+        if (totalViews > 0 || totalApps > 0 || totalSaves > 0)
+          Row(children: [
+            if (totalViews > 0)
+              StatTile('$totalViews', 'Total views',
+                  icon: Icons.visibility_outlined),
+            if (totalViews > 0 && (totalApps > 0 || totalSaves > 0))
+              const SizedBox(width: 8),
+            if (totalApps > 0)
+              StatTile('$totalApps', 'Applications',
+                  icon: Icons.send_outlined),
+            if (totalApps > 0 && totalSaves > 0) const SizedBox(width: 8),
+            if (totalSaves > 0)
+              StatTile('$totalSaves', 'Saves', icon: Icons.bookmark_outline),
+          ]),
         const SizedBox(height: 4),
         Row(children: [
           sellerLevelBadge(s.mySellerLevel),
           const SizedBox(width: 8),
           Expanded(
-            child: secondary(
-                '${s.myCompletedOrders} completed orders · ${s.myRatingCount} reviews. Pro needs 10+ orders and 4.7+ rating.'),
+            child: secondary([
+              if (s.myCompletedOrders > 0)
+                '${s.myCompletedOrders} completed orders',
+              if (s.myRatingCount > 0) '${s.myRatingCount} reviews',
+              'Pro needs 10+ orders and 4.7+ rating.',
+            ].join(' · ')),
           ),
         ]),
         space,
@@ -433,16 +522,28 @@ class AdminProductQueuePage extends StatelessWidget {
                 Expanded(
                   child: TButton('Approve', icon: Icons.verified_rounded,
                       onTap: () async {
-                    await s.decideEndorsement(e, true);
-                    if (context.mounted) toast(context, 'Endorsement approved');
+                    try {
+                      await s.decideEndorsement(e, true);
+                      if (context.mounted) {
+                        toast(context, 'Endorsement approved');
+                      }
+                    } catch (err) {
+                      if (context.mounted) toast(context, err.toString());
+                    }
                   }),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: TButton('Decline', outline: true, icon: Icons.close,
                       onTap: () async {
-                    await s.decideEndorsement(e, false);
-                    if (context.mounted) toast(context, 'Endorsement declined');
+                    try {
+                      await s.decideEndorsement(e, false);
+                      if (context.mounted) {
+                        toast(context, 'Endorsement declined');
+                      }
+                    } catch (err) {
+                      if (context.mounted) toast(context, err.toString());
+                    }
                   }),
                 ),
               ]),
@@ -468,16 +569,65 @@ class AdminProductQueuePage extends StatelessWidget {
                 Expanded(
                   child: TButton('Verify & activate', icon: Icons.verified_rounded,
                       onTap: () async {
-                    await s.adminActivatePremium(sub);
-                    if (context.mounted) toast(context, 'Premium activated');
+                    final ok = await confirmAction(context,
+                        title: 'Activate Premium?',
+                        message:
+                            'Only confirm if PKR ${sub.amount} with TID ${sub.tid ?? '-'} is actually in the account.',
+                        confirmLabel: 'Verify & activate',
+                        destructive: false);
+                    if (!ok || !context.mounted) return;
+                    try {
+                      await s.adminActivatePremium(sub);
+                      if (context.mounted) {
+                        toast(context, 'Premium activated');
+                      }
+                    } catch (err) {
+                      if (context.mounted) toast(context, err.toString());
+                    }
                   }),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: TButton('Reject', outline: true, icon: Icons.close,
                       onTap: () async {
-                    await s.adminRejectPremium(sub, '');
-                    if (context.mounted) toast(context, 'Premium payment rejected');
+                    final controller = TextEditingController();
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('Reject Premium payment?'),
+                        content: Column(mainAxisSize: MainAxisSize.min, children: [
+                          const Text(
+                              'The student will see your note and can pay again.'),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: controller,
+                            maxLines: 3,
+                            decoration: const InputDecoration(
+                                labelText: 'Note for the student',
+                                hintText: 'e.g. TID does not match our records'),
+                          ),
+                        ]),
+                        actions: [
+                          TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text('Cancel')),
+                          FilledButton(
+                              style: FilledButton.styleFrom(
+                                  backgroundColor: Colors.red.shade600),
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: const Text('Reject payment')),
+                        ],
+                      ),
+                    );
+                    if (confirmed != true || !context.mounted) return;
+                    try {
+                      await s.adminRejectPremium(sub, controller.text);
+                      if (context.mounted) {
+                        toast(context, 'Premium payment rejected');
+                      }
+                    } catch (err) {
+                      if (context.mounted) toast(context, err.toString());
+                    }
                   }),
                 ),
               ]),
@@ -497,28 +647,58 @@ class MilestonesPanel extends StatelessWidget {
   Future<void> _propose(BuildContext context) async {
     final s = TalaashScope.of(context);
     final controller = TextEditingController();
+    String? error;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Propose milestone'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(
-              labelText: 'Milestone', hintText: 'e.g. First draft delivered'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: const Text('Propose milestone'),
+          content: TextField(
+            controller: controller,
+            decoration: InputDecoration(
+                labelText: 'Milestone',
+                hintText: 'e.g. First draft delivered',
+                errorText: error),
+            onChanged: (_) {
+              if (error != null) setState(() => error = null);
+            },
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () {
+                  if (controller.text.trim().isEmpty) {
+                    setState(() =>
+                        error = 'Give the milestone a title first.');
+                    return;
+                  }
+                  Navigator.pop(ctx, true);
+                },
+                child: const Text('Propose')),
+          ],
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Propose')),
-        ],
       ),
     );
     if (ok != true || !context.mounted) return;
-    await s.proposeMilestone(application, controller.text, otherUid);
-    if (context.mounted) toast(context, 'Milestone proposed');
+    try {
+      await s.proposeMilestone(application, controller.text, otherUid);
+      if (context.mounted) toast(context, 'Milestone proposed');
+    } catch (e) {
+      if (context.mounted) toast(context, e.toString());
+    }
+  }
+
+  Future<void> _setStatus(
+      BuildContext context, TMilestone m, String status) async {
+    final s = TalaashScope.of(context);
+    try {
+      await s.setMilestoneStatus(application, m, status);
+      if (context.mounted) toast(context, 'Milestone $status');
+    } catch (e) {
+      if (context.mounted) toast(context, e.toString());
+    }
   }
 
   @override
@@ -560,19 +740,19 @@ class MilestonesPanel extends StatelessWidget {
                 IconButton(
                   tooltip: 'Accept milestone',
                   icon: const Icon(Icons.check_rounded, color: Pal.olive),
-                  onPressed: () => s.setMilestoneStatus(application, m, 'accepted'),
+                  onPressed: () => _setStatus(context, m, 'accepted'),
                 ),
                 IconButton(
                   tooltip: 'Decline milestone',
                   icon: const Icon(Icons.close_rounded),
-                  onPressed: () => s.setMilestoneStatus(application, m, 'declined'),
+                  onPressed: () => _setStatus(context, m, 'declined'),
                 ),
               ],
               if (m.status == 'accepted')
                 IconButton(
                   tooltip: 'Mark completed',
                   icon: const Icon(Icons.done_all_rounded, color: Pal.olive),
-                  onPressed: () => s.setMilestoneStatus(application, m, 'completed'),
+                  onPressed: () => _setStatus(context, m, 'completed'),
                 ),
             ]),
           ),

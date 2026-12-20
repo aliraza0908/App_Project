@@ -14,8 +14,8 @@ class TalaashSearch extends SearchDelegate<void> {
   Widget _results(BuildContext context) {
     final q=query.trim().toLowerCase();
     if(q.isEmpty)return const Center(child:Padding(padding:EdgeInsets.all(30),child:Text('Try “Flutter”, “Design”, or “portfolio”.')));
-    final people=store.members.where((x)=>!x.blocked&&'${x.name} ${x.skill}'.toLowerCase().contains(q)).toList();
-    final gigs=store.gigs.where((x)=>'${x.title} ${x.category} ${x.description}'.toLowerCase().contains(q)).toList();
+    final people=store.members.where((x)=>!x.blocked&&x.discoverable&&(x.role.isEmpty||x.role=='student')&&'${x.name} ${x.skill}'.toLowerCase().contains(q)).toList();
+    final gigs=store.gigs.where((x)=>x.ownerId!=store.uid&&'${x.title} ${x.category} ${x.description}'.toLowerCase().contains(q)).toList();
     final projects=store.projects.where((x)=>'${x.title} ${x.category} ${x.description}'.toLowerCase().contains(q)).toList();
     final posts=store.posts.where((x)=>'${x.author} ${x.text}'.toLowerCase().contains(q)).toList();
     void open(String destination,int id) {

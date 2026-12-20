@@ -13,8 +13,8 @@ import '../../../../core/config/access_config.dart';
 /// and the users/{uid} profile document for authentication.
 class FirebaseAuthDatasource {
   FirebaseAuthDatasource({FirebaseAuth? auth, FirebaseFirestore? firestore})
-      : _authOverride = auth,
-        _dbOverride = firestore;
+    : _authOverride = auth,
+      _dbOverride = firestore;
   final FirebaseAuth? _authOverride;
   final FirebaseFirestore? _dbOverride;
   // Lazy getters: constructing the datasource never touches Firebase,
@@ -33,14 +33,35 @@ class FirebaseAuthDatasource {
   Stream<String?> authStateChanges() =>
       _auth.authStateChanges().map((user) => user?.uid);
 
+  List<String> get providerIds {
+    try {
+      return _auth.currentUser?.providerData
+              .map((p) => p.providerId)
+              .toList() ??
+          const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  bool get hasPasswordProvider => providerIds.contains('password');
+
   Future<Map<String, dynamic>> signIn(String email, String password) async {
-    final cred = await _auth.signInWithEmailAndPassword(email: email, password: password);
+    final cred = await _auth.signInWithEmailAndPassword(
+      email: email,
+      password: password,
+    );
     final doc = await _db.collection('users').doc(cred.user!.uid).get();
     final data = doc.data();
     final role = await _effectiveRole(email, data?['role'] as String?);
     await _enforceStudentEmail(role, email);
-    return {'uid': cred.user!.uid, 'email': email,
-      'emailVerified': cred.user!.emailVerified, ...?data, 'role': role};
+    return {
+      'uid': cred.user!.uid,
+      'email': email,
+      'emailVerified': cred.user!.emailVerified,
+      ...?data,
+      'role': role,
+    };
   }
 
   /// Student accounts are university-only: a student profile whose
@@ -68,7 +89,8 @@ class FirebaseAuthDatasource {
           .collection(AccessConfig.adminConfigCollection)
           .doc(AccessConfig.adminConfigDocument)
           .get();
-      final emails = (config.data()?[AccessConfig.adminEmailsField] as List?)
+      final emails =
+          (config.data()?[AccessConfig.adminEmailsField] as List?)
               ?.map((e) => '$e')
               .toList() ??
           const <String>[];
@@ -79,14 +101,22 @@ class FirebaseAuthDatasource {
     return storedRole;
   }
 
-  Future<void> signUp({required String name, required String email, required String password, required String role}) async {
+  Future<void> signUp({
+    required String name,
+    required String email,
+    required String password,
+    required String role,
+  }) async {
     if (!AccessConfig.canRegisterAs(role, email)) {
       throw FirebaseAuthException(
         code: 'student-email-required',
         message: AccessConfig.studentEmailError,
       );
     }
-    final cred = await _auth.createUserWithEmailAndPassword(email: email, password: password);
+    final cred = await _auth.createUserWithEmailAndPassword(
+      email: email,
+      password: password,
+    );
     final user = cred.user!;
     // Send the verification email FIRST, before any profile writes:
     // if a later write fails, the user must still receive the link
@@ -97,7 +127,9 @@ class FirebaseAuthDatasource {
     await _db.collection('users').doc(user.uid).set({
       'name': name,
       'email': email,
-      'role': role == 'client' ? 'client' : 'student', // admin is assigned only via Firebase Console
+      'role': role == 'client'
+          ? 'client'
+          : 'student', // admin is assigned only via Firebase Console
       'createdAt': FieldValue.serverTimestamp(),
     });
   }
@@ -108,13 +140,15 @@ class FirebaseAuthDatasource {
       // Never report success when nothing was sent.
       throw FirebaseAuthException(
         code: 'no-current-user',
-        message: 'Please sign in again so we can resend the verification email.',
+        message:
+            'Please sign in again so we can resend the verification email.',
       );
     }
     await user.reload();
     if (_auth.currentUser?.emailVerified ?? false) return;
     await _sendAuthEmail(
-        (settings) => _auth.currentUser!.sendEmailVerification(settings));
+      (settings) => _auth.currentUser!.sendEmailVerification(settings),
+    );
   }
 
   Future<bool> checkVerified() async {
@@ -135,7 +169,9 @@ class FirebaseAuthDatasource {
   /// the URL (domain not authorized yet), retries without it so the
   /// email ALWAYS goes out — a missing continue URL must never
   /// break password reset or verification.
-  Future<void> _sendAuthEmail(Future<void> Function(ActionCodeSettings?) send) async {
+  Future<void> _sendAuthEmail(
+    Future<void> Function(ActionCodeSettings?) send,
+  ) async {
     await _auth.setLanguageCode('en');
     try {
       await send(_actionSettings);
@@ -150,23 +186,47 @@ class FirebaseAuthDatasource {
     }
   }
 
-  Future<void> sendReset(String email) =>
-      _sendAuthEmail((settings) =>
-          _auth.sendPasswordResetEmail(email: email, actionCodeSettings: settings));
+  Future<void> sendReset(String email) => _sendAuthEmail(
+    (settings) => _auth.sendPasswordResetEmail(
+      email: email,
+      actionCodeSettings: settings,
+    ),
+  );
 
-  /// Deletes the account (Play Store requirement): re-authenticates with
-  /// the password, removes the profile document and its private
-  /// subcollections, then deletes the Firebase Auth user.
+  /// Deletes the account (Play Store requirement): re-authenticates
+  /// first — with the password for email accounts, or by re-running
+  /// the social provider flow for Google/Apple/GitHub accounts (they
+  /// have no password to type) — then removes the profile document
+  /// and its private subcollections, then deletes the Auth user.
   Future<void> deleteAccount(String password) async {
     final user = _auth.currentUser;
-    if (user == null || user.email == null) {
-      throw FirebaseAuthException(code: 'no-current-user');
+    if (user == null) {
+      throw FirebaseAuthException(
+        code: 'no-current-user',
+        message: 'Please sign in again and try once more.',
+      );
     }
-    await user.reauthenticateWithCredential(
-      EmailAuthProvider.credential(email: user.email!, password: password),
-    );
+    if (hasPasswordProvider) {
+      if (user.email == null || password.isEmpty) {
+        throw FirebaseAuthException(
+          code: 'password-required',
+          message: 'Enter your password to confirm account deletion.',
+        );
+      }
+      await user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: user.email!, password: password),
+      );
+    } else {
+      await _reauthenticateWithProvider(user);
+    }
     final uid = user.uid;
-    for (final sub in ['notifications', 'portfolio', 'saved', 'relations', 'gigs']) {
+    for (final sub in [
+      'notifications',
+      'portfolio',
+      'saved',
+      'relations',
+      'gigs',
+    ]) {
       final docs = await _db.collection('users').doc(uid).collection(sub).get();
       for (final doc in docs.docs) {
         await doc.reference.delete();
@@ -174,6 +234,70 @@ class FirebaseAuthDatasource {
     }
     await _db.collection('users').doc(uid).delete();
     await user.delete();
+  }
+
+  /// Re-auth for social accounts: fresh provider credential, checked
+  /// against the same uid so a different account can never confirm
+  /// deletion of this one.
+  Future<void> _reauthenticateWithProvider(User user) async {
+    final providers = providerIds;
+    try {
+      if (providers.contains('google.com')) {
+        if (kIsWeb) {
+          await user.reauthenticateWithPopup(GoogleAuthProvider());
+        } else {
+          if (!_googleReady) {
+            await GoogleSignIn.instance.initialize(
+              serverClientId: googleServerClientId,
+            );
+            _googleReady = true;
+          }
+          final account = await GoogleSignIn.instance.authenticate(
+            scopeHint: const ['email', 'profile'],
+          );
+          final idToken = account.authentication.idToken;
+          if (idToken == null) {
+            throw FirebaseAuthException(
+              code: 'reauth-failed',
+              message:
+                  'Could not confirm your Google account. Please sign out, sign in again, then delete the account.',
+            );
+          }
+          await user.reauthenticateWithCredential(
+            GoogleAuthProvider.credential(idToken: idToken),
+          );
+        }
+      } else if (providers.contains('apple.com')) {
+        await user.reauthenticateWithProvider(OAuthProvider('apple.com'));
+      } else if (providers.contains('github.com')) {
+        if (kIsWeb) {
+          await user.reauthenticateWithPopup(GithubAuthProvider());
+        } else {
+          await user.reauthenticateWithProvider(GithubAuthProvider());
+        }
+      } else {
+        throw FirebaseAuthException(
+          code: 'reauth-unsupported',
+          message:
+              'Please sign out, sign in again, then delete the account so we can confirm it is really you.',
+        );
+      }
+    } on FirebaseAuthException {
+      rethrow;
+    } catch (_) {
+      throw FirebaseAuthException(
+        code: 'reauth-failed',
+        message:
+            'Could not confirm your account. Please sign out, sign in again, then delete the account.',
+      );
+    }
+    if (_auth.currentUser?.uid != user.uid) {
+      throw FirebaseAuthException(
+        code: 'reauth-mismatch',
+        message:
+            'That was a different account. Sign in with the account you want to delete and try again.',
+      );
+    }
   }
 
   // ---- Google / Apple sign-in -------------------------------------
@@ -236,18 +360,17 @@ class FirebaseAuthDatasource {
         ],
         nonce: sha256.convert(utf8.encode(rawNonce)).toString(),
       );
-      final oauth = OAuthProvider('apple.com').credential(
-        idToken: apple.identityToken,
-        rawNonce: rawNonce,
-      );
+      final oauth = OAuthProvider(
+        'apple.com',
+      ).credential(idToken: apple.identityToken, rawNonce: rawNonce);
       cred = await _auth.signInWithCredential(oauth);
       // Apple only shares the name on the very first sign-in.
-      final fullName = [apple.givenName, apple.familyName]
-          .where((part) => part != null && part.isNotEmpty)
-          .join(' ');
+      final fullName = [
+        apple.givenName,
+        apple.familyName,
+      ].where((part) => part != null && part.isNotEmpty).join(' ');
       if (fullName.isNotEmpty &&
-          (cred.user!.displayName == null ||
-              cred.user!.displayName!.isEmpty)) {
+          (cred.user!.displayName == null || cred.user!.displayName!.isEmpty)) {
         await cred.user!.updateDisplayName(fullName);
       }
     } else if (kIsWeb) {
@@ -286,8 +409,7 @@ class FirebaseAuthDatasource {
   /// Existing profile -> straight in. No profile yet -> the UI asks the
   /// user to choose Student or Client, then [completeSocialSignUp]
   /// creates the document (same shape as email sign-up).
-  Future<Map<String, dynamic>> _socialResult(
-      User user, String provider) async {
+  Future<Map<String, dynamic>> _socialResult(User user, String provider) async {
     final doc = await _db.collection('users').doc(user.uid).get();
     final data = doc.data();
     final email = (data?['email'] as String?) ?? user.email ?? '';
@@ -332,7 +454,10 @@ class FirebaseAuthDatasource {
       });
     }
     final doc = await ref.get();
-    final effective = await _effectiveRole(user.email ?? '', doc.data()?['role'] as String?);
+    final effective = await _effectiveRole(
+      user.email ?? '',
+      doc.data()?['role'] as String?,
+    );
     return {
       'uid': user.uid,
       'email': user.email ?? '',
@@ -347,7 +472,9 @@ class FirebaseAuthDatasource {
         '0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._';
     final random = Random.secure();
     return List.generate(
-        length, (_) => charset[random.nextInt(charset.length)]).join();
+      length,
+      (_) => charset[random.nextInt(charset.length)],
+    ).join();
   }
 
   Future<void> signOut() async {

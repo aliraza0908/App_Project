@@ -25,10 +25,12 @@ class _ApplyToGigPageState extends State<ApplyToGigPage> {
       TCard(child:Form(key:form,child:Column(children:[
         if(pkg!=null)...[secondary('Package: ${pkg.name} · PKR ${pkg.price} · ${pkg.deliveryDays} days delivery'),const SizedBox(height:12)],
         TInput('Your proposal',controller:controller,maxLines:5,validator:requiredText),
-        SizedBox(width:double.infinity,child:TButton('Submit application',onTap:(){
+        SizedBox(width:double.infinity,child:TButton('Submit application',onTap:()async{
           if(!form.currentState!.validate())return;
-          if(forProject){s.apply(p!,controller.text.trim());}else{s.applyToGig(g!,controller.text.trim(),package:pkg);}
-          toast(context,'Application submitted');Nav.replace(context,'my_applications');
+          final ok=forProject?await s.apply(p!,controller.text.trim()):await s.applyToGig(g!,controller.text.trim(),package:pkg);
+          if(!context.mounted)return;
+          if(ok){toast(context,'Application submitted');Nav.replace(context,'my_applications');}
+          else{toast(context,s.lastWriteError??'Application could not be submitted. You may have already applied.');}
         }))
       ]))),TCard(color:Pal.lilac,child:secondary('Your application is sent to the owner and saved in My Applications.'))
     ]);

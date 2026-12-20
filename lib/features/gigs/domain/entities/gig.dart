@@ -47,6 +47,26 @@ class Gig {
   final int applicationsCount;
   final int savesCount;
 
+  Gig copyWith({bool? isActive}) => Gig(
+        id: id,
+        title: title,
+        category: category,
+        price: price,
+        deliveryDays: deliveryDays,
+        description: description,
+        contactEmail: contactEmail,
+        isActive: isActive ?? this.isActive,
+        imageUrl: imageUrl,
+        ownerId: ownerId,
+        ownerName: ownerName,
+        createdAt: createdAt,
+        updatedAt: updatedAt,
+        packages: packages,
+        views: views,
+        applicationsCount: applicationsCount,
+        savesCount: savesCount,
+      );
+
   List<GigPackage> get effectivePackages =>
       packages.length == 3 ? packages : defaultPackages(price, deliveryDays);
 

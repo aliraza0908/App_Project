@@ -23,13 +23,14 @@ List<TalentMatch> recommendTalent(TProject project,List<TMember> candidates) {
       'marketing'=>skill.contains('market')||skill.contains('brand'),
       _=>skill.contains(target),
     };
-    final affordable=person.rate<=budget;
+    final affordable=person.rate>0&&person.rate<=budget;
     final semesterFit=person.semester>=3;
     final explanations=<String>[
       if(isCategoryMatch)'Relevant ${project.category} skills',
       if(affordable)'Within your project budget',
       if(semesterFit)'Semester ${person.semester} experience',
-      if(!affordable)'Rate above current budget',
+      if(person.rate>0&&!affordable)'Rate above current budget',
+      if(person.rate<=0)'Rate not set',
     ];
     final score=20+(isCategoryMatch?45:0)+(affordable?25:0)+(semesterFit?10:0);
     matches.add(TalentMatch(person,score.clamp(0,100).toInt(),explanations));

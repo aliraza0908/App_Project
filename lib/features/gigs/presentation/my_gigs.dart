@@ -20,6 +20,7 @@ class _MyGigsPageState extends State<MyGigsPage> {
   String _query = '';
   String _category = 'All';
   String _status = 'All';
+  String? _busyGigId;
 
   @override
   void dispose() {
@@ -37,6 +38,23 @@ class _MyGigsPageState extends State<MyGigsPage> {
   }
 
   void _openEdit(Gig g) => Nav.open(context, 'edit_gig', g);
+
+  Future<void> _toggleActive(Gig g) async {
+    if (_busyGigId != null) return;
+    setState(() => _busyGigId = g.id);
+    try {
+      await _vm.setGigActive(g, !g.isActive);
+      if (mounted) {
+        toast(context, g.isActive ? 'Gig paused — hidden from clients' : 'Gig resumed — visible to clients');
+      }
+    } on GigException catch (e) {
+      if (mounted) toast(context, e.message);
+    } catch (_) {
+      if (mounted) toast(context, 'Could not update the gig. Please try again.');
+    } finally {
+      if (mounted) setState(() => _busyGigId = null);
+    }
+  }
 
   /// Asks for confirmation, then deletes. Returns true when deleted.
   Future<bool> _delete(Gig g) async {
@@ -198,13 +216,16 @@ class _MyGigsPageState extends State<MyGigsPage> {
                 onSelected: (v) {
                   if (v == 'edit') {
                     _openEdit(g);
+                  } else if (v == 'toggle') {
+                    _toggleActive(g);
                   } else {
                     _delete(g);
                   }
                 },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'edit', child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit'))),
-                  PopupMenuItem(value: 'delete', child: ListTile(leading: Icon(Icons.delete_outline, color: Colors.red), title: Text('Delete'))),
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'edit', child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit'))),
+                  PopupMenuItem(value: 'toggle', child: ListTile(leading: Icon(g.isActive ? Icons.pause_circle_outline : Icons.play_circle_outline), title: Text(g.isActive ? 'Pause gig' : 'Resume gig'))),
+                  const PopupMenuItem(value: 'delete', child: ListTile(leading: Icon(Icons.delete_outline, color: Colors.red), title: Text('Delete'))),
                 ],
               ),
             ]),
@@ -225,6 +246,17 @@ class _MyGigsPageState extends State<MyGigsPage> {
                 style: const TextStyle(fontSize: 12, color: Pal.muted),
               ),
             ]),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: _busyGigId == g.id ? null : () => _toggleActive(g),
+                icon: _busyGigId == g.id
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : Icon(g.isActive ? Icons.pause_circle_outline : Icons.play_circle_outline, size: 18),
+                label: Text(g.isActive ? 'Pause gig' : 'Resume gig'),
+              ),
+            ),
           ]),
         ),
       ),

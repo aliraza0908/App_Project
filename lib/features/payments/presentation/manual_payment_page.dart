@@ -14,8 +14,7 @@ import '../domain/manual_payment.dart';
 /// The payer sends the amount to the Talaash number, then submits the
 /// Transaction ID (TID) and an optional screenshot. The payment moves
 /// to "pending verification" until an admin confirms it, after which
-/// the escrow is funded. Card payments (Stripe) are shown as a
-/// disabled future option.
+/// the escrow is funded.
 class ManualPaymentPage extends StatefulWidget {
   const ManualPaymentPage({super.key});
 
@@ -26,6 +25,7 @@ class ManualPaymentPage extends StatefulWidget {
 class _ManualPaymentPageState extends State<ManualPaymentPage> {
   String _method = 'jazzcash';
   final _tidController = TextEditingController();
+  final _payerNumberController = TextEditingController();
   Uint8List? _screenshotBytes;
   String? _screenshotName;
   bool _submitting = false;
@@ -34,6 +34,7 @@ class _ManualPaymentPageState extends State<ManualPaymentPage> {
   @override
   void dispose() {
     _tidController.dispose();
+    _payerNumberController.dispose();
     super.dispose();
   }
 
@@ -55,6 +56,19 @@ class _ManualPaymentPageState extends State<ManualPaymentPage> {
       );
     }
     final a = application;
+    if (a.amount <= 0) {
+      return const TPage(
+        title: 'Fund escrow',
+        tag: 'CLIENT / PAYMENTS',
+        children: [
+          TCard(
+            child: Text(
+              'This application has no valid amount to fund. Please contact the other person or support.',
+            ),
+          ),
+        ],
+      );
+    }
     return TPage(
       title: 'Fund escrow',
       subtitle:
@@ -79,15 +93,6 @@ class _ManualPaymentPageState extends State<ManualPaymentPage> {
         sectionHeader('Choose a payment method'),
         for (final entry in manualPaymentMethods.entries)
           _methodCard(entry.key, entry.value),
-        const TCard(
-          child: ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.credit_card_outlined),
-            title: Text('Card payment (Stripe)'),
-            subtitle: Text('Coming soon — not available yet.'),
-            trailing: Chip(label: Text('Future')),
-          ),
-        ),
         sectionHeader('Payment details'),
         TCard(
           child: Column(
@@ -146,6 +151,17 @@ class _ManualPaymentPageState extends State<ManualPaymentPage> {
           ),
         ),
         sectionHeader('Submit payment proof'),
+        TextField(
+          controller: _payerNumberController,
+          enabled: !_submitting,
+          keyboardType: TextInputType.phone,
+          decoration: InputDecoration(
+            labelText: 'Your ${manualPaymentMethodLabel(_method)} number',
+            hintText: '03XX-XXXXXXX',
+            helperText: 'The number you sent the payment from. Required for verification and refunds.',
+          ),
+        ),
+        const SizedBox(height: 12),
         TextField(
           controller: _tidController,
           enabled: !_submitting,
@@ -264,6 +280,16 @@ class _ManualPaymentPageState extends State<ManualPaymentPage> {
   }
 
   Future<void> _submit(TApplication a) async {
+    if (a.amount <= 0) {
+      toast(context, 'This application has no valid amount to fund.');
+      return;
+    }
+    final payerNumber = _payerNumberController.text.trim();
+    if (normalizePkMobile(payerNumber) == null) {
+      toast(context,
+          'Enter the JazzCash/Easypaisa number you paid from (03XX-XXXXXXX).');
+      return;
+    }
     final tid = _tidController.text.trim();
     if (!isValidTid(tid)) {
       toast(
@@ -282,6 +308,7 @@ class _ManualPaymentPageState extends State<ManualPaymentPage> {
         a,
         paymentMethod: _method,
         tid: tid,
+        payerNumber: payerNumber,
         screenshotBytes: _screenshotBytes,
         screenshotName: _screenshotName,
         onProgress: (p) {

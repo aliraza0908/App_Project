@@ -16,7 +16,16 @@ class MessagesViewModel extends ChangeNotifier {
 
   void openThread(TChatThread thread) => _store.openChat(thread);
   void send(String text) => _store.sendMessage(text);
-  Future<void> startChatWith(TMember member) => _store.startChatWith(member);
+
+  /// True only when a chat actually opened for [member]. The store
+  /// swallows start errors, so success is verified against the
+  /// active chat instead of assuming navigation is safe.
+  Future<bool> startChatWith(TMember member) async {
+    if (member.uid == null) return false;
+    await _store.startChatWith(member);
+    return _store.activeChatId != null &&
+        _store.activeChatOtherUid == member.uid;
+  }
 
   @override
   void dispose() {

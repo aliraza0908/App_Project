@@ -1,107 +1,591 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'media.dart';
+import '../../data/member_directory.dart';
 import '../../data/store.dart';
+import 'guards.dart';
 import 'pieces.dart';
 import '../../core/router.dart';
 import '../../core/theme.dart';
 import '../../core/config/access_config.dart';
 
 class EntryEditor extends StatefulWidget {
-  const EntryEditor({super.key,required this.mode});final String mode;
-  @override State<EntryEditor> createState()=>_EntryEditorState();
+  const EntryEditor({super.key, required this.mode, this.initialKind});
+  final String mode;
+
+  /// Pre-selected post kind ('Photo' / 'Project') from home shortcuts.
+  final String? initialKind;
+  @override
+  State<EntryEditor> createState() => _EntryEditorState();
 }
+
 class _EntryEditorState extends State<EntryEditor> {
-  final keyForm=GlobalKey<FormState>();
-  final a=TextEditingController(), b=TextEditingController(), c=TextEditingController(), d=TextEditingController();
-  String category='Development';bool initialized=false;String kind='Update';
+  final keyForm = GlobalKey<FormState>();
+  final a = TextEditingController(),
+      b = TextEditingController(),
+      c = TextEditingController(),
+      d = TextEditingController();
+  // Edit-profile extras (headline / university / location live on the
+  // users/{uid} document; the store does not carry them).
+  final headline = TextEditingController(),
+      university = TextEditingController(),
+      location = TextEditingController();
+  bool photoRemoved = false;
+  String category = 'Development';
+  bool initialized = false;
+  String kind = 'Update';
   Uint8List? mediaBytes;
   String? mediaName;
-  bool uploading=false;
-  double uploadProgress=0;
-  final ImagePicker picker=ImagePicker();
+  bool uploading = false;
+  double uploadProgress = 0;
+  final ImagePicker picker = ImagePicker();
   Future<void> pickMedia(String type) async {
     try {
-      final XFile? file=type=='Video'
-          ? await picker.pickVideo(source:ImageSource.gallery,maxDuration:const Duration(minutes:3))
-          : await picker.pickImage(source:ImageSource.gallery,maxWidth:1200,imageQuality:75);
-      if(file==null||!mounted)return;
-      final size=await file.length();
-      if(size>20*1024*1024) {if(mounted)toast(context,'Choose a file smaller than 20 MB');return;}
-      final bytes=await file.readAsBytes();
-      if(!mounted)return;
-      setState(() {kind=type;mediaBytes=bytes;mediaName=file.name;});
+      final XFile? file = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1200,
+        imageQuality: 75,
+      );
+      if (file == null || !mounted) return;
+      final size = await file.length();
+      if (size > 5 * 1024 * 1024) {
+        if (mounted) toast(context, 'Choose an image smaller than 5 MB');
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        kind = type;
+        mediaBytes = bytes;
+        mediaName = file.name;
+      });
     } catch (error) {
-      if(mounted)toast(context,'Media selection unavailable: $error');
+      if (mounted) toast(context, 'Media selection unavailable: $error');
     }
   }
 
   Future<String?> uploadPicked(String folder) async {
-    if(mediaBytes==null||mediaName==null)return null;
-    final s=TalaashScope.of(context);
-    setState((){uploading=true;uploadProgress=0;});
-    try{
-      final url=await s.uploadImage(folder,mediaBytes!,mediaName!,
-          onProgress:(v){if(mounted)setState(()=>uploadProgress=v);});
+    if (mediaBytes == null || mediaName == null) return null;
+    final s = TalaashScope.of(context);
+    setState(() {
+      uploading = true;
+      uploadProgress = 0;
+    });
+    try {
+      final url = await s.uploadImage(
+        folder,
+        mediaBytes!,
+        mediaName!,
+        onProgress: (v) {
+          if (mounted) setState(() => uploadProgress = v);
+        },
+      );
       return url;
-    }catch(e){
-      if(mounted)toast(context,'$e');
+    } catch (e) {
+      if (mounted) toast(context, '$e');
       return null;
-    }finally{
-      if(mounted)setState(()=>uploading=false);
+    } finally {
+      if (mounted) setState(() => uploading = false);
     }
   }
-  Widget imagePickerRow(String label)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    const SizedBox(height:6),
-    SizedBox(width:double.infinity,child:OutlinedButton.icon(onPressed:uploading?null:()=>pickMedia('Photo'),
-      style:OutlinedButton.styleFrom(padding:const EdgeInsets.symmetric(vertical:16),side:const BorderSide(color:Pal.olive,width:1.4),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)),foregroundColor:Pal.tealDeep,textStyle:const TextStyle(fontWeight:FontWeight.w800)),
-      icon:const Icon(Icons.add_photo_alternate_outlined),label:Text(mediaName==null?label:'Change image'))),
-    SelectedMediaPreview(bytes:mediaBytes,name:mediaName),
-    if(uploading)...[LinearProgressIndicator(value:uploadProgress>0?uploadProgress:null),
-      const SizedBox(height:6),secondary('Uploading ${(uploadProgress*100).round()}%')],
-  ]);
-  @override void dispose(){a.dispose();b.dispose();c.dispose();d.dispose();super.dispose();}
-  @override Widget build(BuildContext context){final s=TalaashScope.of(context);final mode=widget.mode;
-  if(!initialized){initialized=true;
-  if(mode=='edit_gig'){final g=s.gig(s.activeGigId);if(g!=null){a.text=g.title;b.text='${g.price}';c.text=g.description;category=g.category;}}
-  if(mode=='edit_project'){final p=s.project(s.activeProjectId);if(p!=null){a.text=p.title;b.text='${p.budget}';c.text=p.description;category=p.category;}}
-  if(mode=='edit_profile'){a.text=s.name;b.text=s.about;c.text=s.skills;d.text='${s.semester}';}
-  }
-  final isPost=mode=='create_post', isPortfolio=mode=='add_portfolio_project',isProfile=mode=='edit_profile',isGig=mode.contains('gig'),isEdit=mode.startsWith('edit_');
-  final title={'create_post':'Create Post','create_gig':'Create Gig','edit_gig':'Edit Gig','post_project':'Post Project','edit_project':'Edit Project','edit_profile':'Edit Profile','add_portfolio_project':'Add Portfolio Project'}[mode]??'Create';
-  return TPage(title:title,tag:'CREATE / MANAGE',subtitle:'Complete the fields below. Changes are saved to your Talaash account.',children:[
-    TCard(child:Form(key:keyForm,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      if(isPost)...[
-        TInput('What have you been working on?',controller:a,validator:requiredText,maxLines:5,hint:'Share a win, a project or a question...'),
-        const Text('Type of update',style:TextStyle(fontSize:13.5,fontWeight:FontWeight.w800)),const SizedBox(height:10),
-        Wrap(spacing:9,children:[for(final k in ['Update','Photo','Video','Project'])ChoiceChip(label:Text(k),selected:kind==k,onSelected:(_){
-          if(k=='Photo'||k=='Video'){pickMedia(k);}else{setState(() {kind=k;mediaBytes=null;mediaName=null;});}
-        })]),
-        SelectedMediaPreview(bytes:mediaBytes,name:mediaName,video:kind=='Video'),
-        const SizedBox(height:12),secondary('Photos upload to your Talaash storage and appear in the feed.'),
-      ] else if(isProfile)...[
-        TInput('Full name',controller:a,validator:requiredText,icon:Icons.person_outline,hint:'Your full name'),TInput('About',controller:b,validator:requiredText,maxLines:3,helper:'Who you are, what you build, what you are looking for.'),TInput('Skills',controller:c,validator:requiredText,icon:Icons.bolt_outlined,hint:'Flutter, AI, Python',helper:'Separate skills with commas. Smart matching uses these.'),TInput('Semester',controller:d,keyboardType:TextInputType.number,icon:Icons.school_outlined,hint:'6',validator:(v){final n=int.tryParse(v??'');return n==null||n<1||n>12?'Enter semester 1–12':null;}),imagePickerRow('Add profile photo'),
-      ] else if(isPortfolio)...[
-        TInput('Project name',controller:a,validator:requiredText,icon:Icons.folder_special_outlined),TInput('Project description',controller:c,maxLines:3,validator:requiredText,helper:'What you built, tools used and the result.'),imagePickerRow('Add project image'),
-      ] else ...[
-        TInput(isGig?'Gig title':'Project title',controller:a,icon:Icons.title_rounded,hint:isGig?'I will build your Flutter app UI':'Need a landing page for my shop',helper:'Clear titles get more clicks.',validator:(v)=>v==null||v.trim().length<6?'Title must have at least 6 characters':null),
-        TInput(isGig?'Starting price (PKR)':'Budget (PKR)',controller:b,keyboardType:TextInputType.number,validator:positivePrice,icon:Icons.payments_outlined,hint:'15000'),
-        const Text('Category',style:TextStyle(fontSize:13.5,fontWeight:FontWeight.w800)),const SizedBox(height:8),
-        DropdownButtonFormField<String>(initialValue:category,decoration:const InputDecoration(prefixIcon:Icon(Icons.category_outlined,color:Pal.tealDeep,size:21)),items:[for(final v in ['Development','Design','AI & Data','Writing','Marketing'])DropdownMenuItem(value:v,child:Text(v))],onChanged:(v)=>setState(()=>category=v??category)),const SizedBox(height:15),
-        TInput('Detailed description',controller:c,maxLines:5,helper:'What is included, delivery time and what you need from the client.',validator:(v)=>v==null||v.trim().length<20?'Description must have at least 20 characters':null),
-      ],
-      const SizedBox(height:14),SizedBox(width:double.infinity,child:TButton(isEdit?'Save changes':'Publish',icon:Icons.check_rounded,onTap:()async{if(uploading||!keyForm.currentState!.validate())return;
-      if(isPost){if((kind=='Photo'||kind=='Video')&&mediaName==null){toast(context,'Select a $kind file before publishing');return;}String? url;if(kind=='Photo'){url=await uploadPicked('posts');if(url==null)return;}if(!context.mounted)return;s.createPost(a.text.trim(),kind,mediaBytes:mediaBytes,mediaName:mediaName,mediaUrl:url);toast(context,'Post published');Nav.replace(context,'student_home');}
-      else if(isProfile){String? url;if(mediaBytes!=null){url=await uploadPicked('profile');if(url==null)return;}if(!context.mounted)return;s.editProfile(a.text.trim(),b.text.trim(),c.text.trim(),int.parse(d.text),nextPhotoUrl:url);toast(context,'Profile saved');Navigator.pop(context);}
-      else if(isPortfolio){String url='';if(mediaBytes!=null){final uploaded=await uploadPicked('portfolio');if(uploaded==null)return;url=uploaded;}if(!context.mounted)return;s.addPortfolio(a.text.trim(),description:c.text.trim(),imageUrl:url);toast(context,'Portfolio updated');Nav.replace(context,'portfolio');}
-      else if(isGig){if(isEdit){final g=s.gig(s.activeGigId);if(g!=null)s.editGig(g,a.text.trim(),category,int.parse(b.text),c.text.trim());toast(context,'Gig updated');Nav.replace(context,'gig_details');}else{s.createGig(a.text.trim(),category,int.parse(b.text),c.text.trim());toast(context,'Gig published');Nav.replace(context,'my_gigs');}}
-      else{if(isEdit){final p=s.project(s.activeProjectId);if(p!=null)s.editProject(p,a.text.trim(),category,int.parse(b.text),c.text.trim());toast(context,'Project updated');Nav.replace(context,'project_details');}else{s.createProject(a.text.trim(),category,int.parse(b.text),c.text.trim());toast(context,'Project published');Nav.replace(context,'my_projects');}}
 
-      }))
-    ]))),
-    if(!isPost)TCard(color:Pal.lilac,child:Row(children:[const Icon(Icons.tips_and_updates_outlined,color:Pal.purple),const SizedBox(width:12),Expanded(child:secondary('Published content is saved to your account and visible to signed-in Talaash users.'))]))
-  ]);
+  Widget imagePickerRow(String label) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: 6),
+      SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          onPressed: uploading ? null : () => pickMedia('Photo'),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            side: const BorderSide(color: Pal.olive, width: 1.4),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            foregroundColor: Pal.tealDeep,
+            textStyle: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+          icon: const Icon(Icons.add_photo_alternate_outlined),
+          label: Text(mediaName == null ? label : 'Change image'),
+        ),
+      ),
+      SelectedMediaPreview(bytes: mediaBytes, name: mediaName),
+      if (uploading) ...[
+        LinearProgressIndicator(
+          value: uploadProgress > 0 ? uploadProgress : null,
+        ),
+        const SizedBox(height: 6),
+        secondary('Uploading ${(uploadProgress * 100).round()}%'),
+      ],
+    ],
+  );
+  @override
+  void dispose() {
+    a.dispose();
+    b.dispose();
+    c.dispose();
+    d.dispose();
+    headline.dispose();
+    university.dispose();
+    location.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = TalaashScope.of(context);
+    final mode = widget.mode;
+    if (!initialized) {
+      initialized = true;
+      if (widget.initialKind != null &&
+          ['Update', 'Photo', 'Project'].contains(widget.initialKind))
+        kind = widget.initialKind!;
+      if (mode == 'edit_profile') {
+        MemberDirectory.fetchProfile(s.uid).then((doc) {
+          if (!mounted || doc == null) return;
+          setState(() {
+            headline.text = doc['headline'] as String? ?? '';
+            university.text = doc['university'] as String? ?? '';
+            location.text = doc['location'] as String? ?? '';
+          });
+        });
+      }
+      if (mode == 'edit_gig') {
+        final g = s.gig(s.activeGigId);
+        if (g != null) {
+          a.text = g.title;
+          b.text = '${g.price}';
+          c.text = g.description;
+          category = g.category;
+        }
+      }
+      if (mode == 'edit_project') {
+        final p = s.project(s.activeProjectId);
+        if (p != null) {
+          a.text = p.title;
+          b.text = '${p.budget}';
+          c.text = p.description;
+          category = p.category;
+        }
+      }
+      if (mode == 'edit_profile') {
+        a.text = s.name;
+        b.text = s.about;
+        c.text = s.skills;
+        d.text = '${s.semester}';
+      }
+    }
+    final isPost = mode == 'create_post',
+        isPortfolio = mode == 'add_portfolio_project',
+        isProfile = mode == 'edit_profile',
+        isGig = mode.contains('gig'),
+        isEdit = mode.startsWith('edit_');
+    final title =
+        {
+          'create_post': 'Create Post',
+          'create_gig': 'Create Gig',
+          'edit_gig': 'Edit Gig',
+          'post_project': 'Post Project',
+          'edit_project': 'Edit Project',
+          'edit_profile': 'Edit Profile',
+          'add_portfolio_project': 'Add Portfolio Project',
+        }[mode] ??
+        'Create';
+    if (mode == 'edit_project') {
+      final p = s.projects.where((x) => x.id == s.activeProjectId).firstOrNull;
+      if (p == null || p.ownerId != s.uid) {
+        return TPage(
+          title: 'Edit Project',
+          tag: 'CLIENT / PROJECTS',
+          subtitle: 'Only the project owner can edit this brief.',
+          children: [
+            TCard(
+              child: secondary(
+                p == null
+                    ? 'This project could not be found.'
+                    : 'This project belongs to another client, so it cannot be edited from your account.',
+              ),
+            ),
+            TButton(
+              'Back to my projects',
+              icon: Icons.work_outline,
+              onTap: () => Nav.replace(context, 'my_projects'),
+            ),
+          ],
+        );
+      }
+    }
+    return TPage(
+      title: title,
+      tag: 'CREATE / MANAGE',
+      subtitle:
+          'Complete the fields below. Changes are saved to your Talaash account.',
+      children: [
+        TCard(
+          child: Form(
+            key: keyForm,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (isPost) ...[
+                  TInput(
+                    'What have you been working on?',
+                    controller: a,
+                    validator: requiredText,
+                    maxLines: 5,
+                    hint: 'Share a win, a project or a question...',
+                  ),
+                  const Text(
+                    'Type of update',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 9,
+                    children: [
+                      for (final k in ['Update', 'Photo', 'Project'])
+                        ChoiceChip(
+                          label: Text(k),
+                          selected: kind == k,
+                          onSelected: (_) {
+                            if (k == 'Photo') {
+                              pickMedia(k);
+                            } else {
+                              setState(() {
+                                kind = k;
+                                mediaBytes = null;
+                                mediaName = null;
+                              });
+                            }
+                          },
+                        ),
+                    ],
+                  ),
+                  SelectedMediaPreview(bytes: mediaBytes, name: mediaName),
+                  const SizedBox(height: 12),
+                  secondary(
+                    'Photos upload to your Talaash storage and appear in the feed.',
+                  ),
+                ] else if (isProfile) ...[
+                  TInput(
+                    'Full name',
+                    controller: a,
+                    validator: requiredText,
+                    icon: Icons.person_outline,
+                    hint: 'Your full name',
+                  ),
+                  TInput(
+                    'Headline',
+                    controller: headline,
+                    icon: Icons.badge_outlined,
+                    hint: 'Flutter developer · AI enthusiast',
+                    helper: 'Shown under your name, LinkedIn-style. Optional.',
+                  ),
+                  TInput(
+                    'About (optional)',
+                    controller: b,
+                    maxLines: 3,
+                    helper:
+                        'Who you are, what you build, what you are looking for.',
+                  ),
+                  TInput(
+                    'Skills (optional)',
+                    controller: c,
+                    icon: Icons.bolt_outlined,
+                    hint: 'Flutter, AI, Python',
+                    helper:
+                        'Separate skills with commas. Smart matching uses these.',
+                  ),
+                  TInput(
+                    'University (optional)',
+                    controller: university,
+                    icon: Icons.account_balance_outlined,
+                    hint: 'Your university name',
+                  ),
+                  TInput(
+                    'Location (optional)',
+                    controller: location,
+                    icon: Icons.location_on_outlined,
+                    hint: 'City, Pakistan',
+                  ),
+                  TInput(
+                    'Semester',
+                    controller: d,
+                    keyboardType: TextInputType.number,
+                    icon: Icons.school_outlined,
+                    hint: '6',
+                    validator: (v) {
+                      final n = int.tryParse(v ?? '');
+                      return n == null || n < 1 || n > 12
+                          ? 'Enter semester 1–12'
+                          : null;
+                    },
+                  ),
+                  if (s.photoUrl.isNotEmpty &&
+                      !photoRemoved &&
+                      mediaBytes == null)
+                    Row(
+                      children: [
+                        avatar(s.name, radius: 26, photoUrl: s.photoUrl),
+                        const SizedBox(width: 12),
+                        Expanded(child: secondary('Current profile photo')),
+                        TextButton.icon(
+                          onPressed: () => setState(() => photoRemoved = true),
+                          icon: const Icon(Icons.delete_outline),
+                          label: const Text('Remove photo'),
+                        ),
+                      ],
+                    ),
+                  if (photoRemoved)
+                    secondary('Photo will be removed when you save.'),
+                  imagePickerRow(
+                    s.photoUrl.isEmpty || photoRemoved
+                        ? 'Add profile photo'
+                        : 'Change profile photo',
+                  ),
+                ] else if (isPortfolio) ...[
+                  TInput(
+                    'Project name',
+                    controller: a,
+                    validator: requiredText,
+                    icon: Icons.folder_special_outlined,
+                  ),
+                  TInput(
+                    'Project description',
+                    controller: c,
+                    maxLines: 3,
+                    validator: requiredText,
+                    helper: 'What you built, tools used and the result.',
+                  ),
+                  imagePickerRow('Add project image'),
+                ] else ...[
+                  TInput(
+                    isGig ? 'Gig title' : 'Project title',
+                    controller: a,
+                    icon: Icons.title_rounded,
+                    hint: isGig
+                        ? 'I will build your Flutter app UI'
+                        : 'Need a landing page for my shop',
+                    helper: 'Clear titles get more clicks.',
+                    validator: (v) => v == null || v.trim().length < 6
+                        ? 'Title must have at least 6 characters'
+                        : null,
+                  ),
+                  TInput(
+                    isGig ? 'Starting price (PKR)' : 'Budget (PKR)',
+                    controller: b,
+                    keyboardType: TextInputType.number,
+                    validator: positivePrice,
+                    icon: Icons.payments_outlined,
+                    hint: '15000',
+                  ),
+                  const Text(
+                    'Category',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    initialValue: category,
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(
+                        Icons.category_outlined,
+                        color: Pal.tealDeep,
+                        size: 21,
+                      ),
+                    ),
+                    items: [
+                      for (final v in [
+                        'Development',
+                        'Design',
+                        'AI & Data',
+                        'Writing',
+                        'Marketing',
+                      ])
+                        DropdownMenuItem(value: v, child: Text(v)),
+                    ],
+                    onChanged: (v) => setState(() => category = v ?? category),
+                  ),
+                  const SizedBox(height: 15),
+                  TInput(
+                    'Detailed description',
+                    controller: c,
+                    maxLines: 5,
+                    helper:
+                        'What is included, delivery time and what you need from the client.',
+                    validator: (v) => v == null || v.trim().length < 20
+                        ? 'Description must have at least 20 characters'
+                        : null,
+                  ),
+                ],
+                const SizedBox(height: 14),
+                LoadingButton(
+                  label: isEdit ? 'Save changes' : 'Publish',
+                  icon: Icons.check_rounded,
+                  busy: uploading,
+                  onTap: () async {
+                    if (uploading || !keyForm.currentState!.validate()) return;
+                    if (isPost) {
+                      if (kind == 'Photo' && mediaName == null) {
+                        toast(context, 'Select a photo before publishing');
+                        return;
+                      }
+                      String? url;
+                      if (kind == 'Photo') {
+                        url = await uploadPicked('posts');
+                        if (url == null) return;
+                      }
+                      if (!context.mounted) return;
+                      s.createPost(
+                        a.text.trim(),
+                        kind,
+                        mediaBytes: mediaBytes,
+                        mediaName: mediaName,
+                        mediaUrl: url,
+                      );
+                      toast(context, 'Post published');
+                      Nav.replace(context, 'student_home');
+                    } else if (isProfile) {
+                      String? url;
+                      if (mediaBytes != null) {
+                        url = await uploadPicked('profile');
+                        if (url == null) return;
+                      }
+                      if (!context.mounted) return;
+                      if (photoRemoved && url == null) s.photoUrl = '';
+                      s.editProfile(
+                        a.text.trim(),
+                        b.text.trim(),
+                        c.text.trim(),
+                        int.parse(d.text),
+                        nextPhotoUrl: url,
+                      );
+                      await MemberDirectory.updateOwnProfile(s.uid, {
+                        'headline': headline.text.trim(),
+                        'university': university.text.trim(),
+                        'location': location.text.trim(),
+                        if (photoRemoved && url == null) 'photoUrl': '',
+                      });
+                      if (!context.mounted) return;
+                      toast(context, 'Profile saved');
+                      Navigator.pop(context);
+                    } else if (isPortfolio) {
+                      final duplicate = s.portfolio.any(
+                        (item) =>
+                            item.trim().toLowerCase() ==
+                            a.text.trim().toLowerCase(),
+                      );
+                      if (duplicate) {
+                        final replace = await confirmAction(
+                          context,
+                          title: 'Project already in portfolio',
+                          message:
+                              '"${a.text.trim()}" is already in your portfolio. Saving again will replace its description and image. Continue?',
+                          confirmLabel: 'Replace it',
+                          destructive: false,
+                        );
+                        if (!replace || !context.mounted) return;
+                      }
+                      String url = '';
+                      if (mediaBytes != null) {
+                        final uploaded = await uploadPicked('portfolio');
+                        if (uploaded == null) return;
+                        url = uploaded;
+                      }
+                      if (!context.mounted) return;
+                      s.addPortfolio(
+                        a.text.trim(),
+                        description: c.text.trim(),
+                        imageUrl: url,
+                      );
+                      toast(context, 'Portfolio updated');
+                      Nav.replace(context, 'portfolio');
+                    } else if (isGig) {
+                      if (isEdit) {
+                        final g = s.gig(s.activeGigId);
+                        if (g != null)
+                          s.editGig(
+                            g,
+                            a.text.trim(),
+                            category,
+                            int.parse(b.text),
+                            c.text.trim(),
+                          );
+                        toast(context, 'Gig updated');
+                        Nav.replace(context, 'gig_details');
+                      } else {
+                        s.createGig(
+                          a.text.trim(),
+                          category,
+                          int.parse(b.text),
+                          c.text.trim(),
+                        );
+                        toast(context, 'Gig published');
+                        Nav.replace(context, 'my_gigs');
+                      }
+                    } else {
+                      if (isEdit) {
+                        final p = s.projects
+                            .where((x) => x.id == s.activeProjectId)
+                            .firstOrNull;
+                        if (p == null || p.ownerId != s.uid) {
+                          toast(
+                            context,
+                            'Only the project owner can edit this project',
+                          );
+                          return;
+                        }
+                        s.editProject(
+                          p,
+                          a.text.trim(),
+                          category,
+                          int.parse(b.text),
+                          c.text.trim(),
+                        );
+                        toast(context, 'Project updated');
+                        Nav.replace(context, 'project_details');
+                      } else {
+                        s.createProject(
+                          a.text.trim(),
+                          category,
+                          int.parse(b.text),
+                          c.text.trim(),
+                        );
+                        toast(context, 'Project published');
+                        Nav.replace(context, 'my_projects');
+                      }
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (!isPost)
+          TCard(
+            color: Pal.lilac,
+            child: Row(
+              children: [
+                const Icon(Icons.tips_and_updates_outlined, color: Pal.purple),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: secondary(
+                    'Published content is saved to your account and visible to signed-in Talaash users.',
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
   }
 }
 
@@ -120,9 +604,35 @@ class _AuthEditorState extends State<AuthEditor> {
       fullName = TextEditingController();
   bool hidden = true;
   bool resetSent = false;
+  int _resendCooldown = 0;
+  int _resetCooldown = 0;
+  Timer? _cooldownTimer;
+
+  void _startCooldown({required bool resend}) {
+    setState(() {
+      if (resend) {
+        _resendCooldown = 60;
+      } else {
+        _resetCooldown = 60;
+      }
+    });
+    _cooldownTimer?.cancel();
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      setState(() {
+        if (_resendCooldown > 0) _resendCooldown--;
+        if (_resetCooldown > 0) _resetCooldown--;
+      });
+      if (_resendCooldown == 0 && _resetCooldown == 0) timer.cancel();
+    });
+  }
 
   @override
   void dispose() {
+    _cooldownTimer?.cancel();
     email.dispose();
     password.dispose();
     confirmPassword.dispose();
@@ -145,18 +655,22 @@ class _AuthEditorState extends State<AuthEditor> {
         s.email = email.text.trim();
         s.role = user.role;
         if (!user.emailVerified) {
-          toast(context, 'Please verify your email to continue. We can resend the link.');
+          toast(
+            context,
+            'Please verify your email to continue. We can resend the link.',
+          );
           Nav.go(context, 'email_verification');
           return;
         }
         s.login(email.text.trim(), user.role);
         Nav.replace(
-            context,
-            user.role == 'client'
-                ? 'client_home'
-                : user.role == 'admin'
-                    ? 'admin_dashboard'
-                    : 'student_home');
+          context,
+          user.role == 'client'
+              ? 'client_home'
+              : user.role == 'admin'
+              ? 'admin_dashboard'
+              : 'student_home',
+        );
         break;
       case 'sign_up':
         final ok = await vm.signUp(
@@ -181,9 +695,21 @@ class _AuthEditorState extends State<AuthEditor> {
         if (ok) {
           s.signedIn = true;
           s.refresh();
-          Nav.replace(context, 'onboarding');
+          Nav.replace(
+            context,
+            !s.onboardingSeen
+                ? 'onboarding'
+                : s.role == 'client'
+                ? 'client_home'
+                : s.role == 'admin'
+                ? 'admin_dashboard'
+                : 'student_home',
+          );
         } else {
-          toast(context, 'Email not verified yet. Check your inbox and spam folder.');
+          toast(
+            context,
+            'Email not verified yet. Check your inbox and spam folder.',
+          );
         }
         break;
       default:
@@ -191,20 +717,20 @@ class _AuthEditorState extends State<AuthEditor> {
         if (!mounted) return;
         if (ok) {
           setState(() => resetSent = true);
+          _startCooldown(resend: false);
         } else {
           toast(context, vm.error ?? 'Could not send reset link');
         }
     }
   }
 
-
   Future<void> socialSignIn(TalaashStore s, {required String provider}) async {
     final vm = TalaashScope.auth(context);
     final result = provider == 'google'
         ? await vm.signInWithGoogle()
         : provider == 'github'
-            ? await vm.signInWithGitHub()
-            : await vm.signInWithApple();
+        ? await vm.signInWithGitHub()
+        : await vm.signInWithApple();
     if (!mounted) return;
     if (result == null) {
       toast(context, vm.error ?? 'Sign-in failed. Please try again.');
@@ -218,23 +744,46 @@ class _AuthEditorState extends State<AuthEditor> {
         barrierDismissible: false,
         builder: (dialogContext) => AlertDialog(
           backgroundColor: Pal.bg,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text('How will you use Talaash?',
-              style: TextStyle(color: Pal.purple, fontWeight: FontWeight.w700)),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            ListTile(
-              leading: const Icon(Icons.school_outlined, color: Pal.olive, size: 30),
-              title: const Text('Student', style: TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: const Text('Showcase skills and find projects'),
-              onTap: () => Navigator.pop(dialogContext, 'student'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.business_center_outlined, color: Pal.olive, size: 30),
-              title: const Text('Client', style: TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: const Text('Hire emerging talent for your ideas'),
-              onTap: () => Navigator.pop(dialogContext, 'client'),
-            ),
-          ]),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Text(
+            'How will you use Talaash?',
+            style: TextStyle(color: Pal.purple, fontWeight: FontWeight.w700),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(
+                  Icons.school_outlined,
+                  color: Pal.olive,
+                  size: 30,
+                ),
+                title: const Text(
+                  'Student',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text(
+                  'Showcase skills and find projects. Student accounts require a university email (.edu.pk) — if this account uses another email, choose Client or sign in with your university email.',
+                ),
+                onTap: () => Navigator.pop(dialogContext, 'student'),
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.business_center_outlined,
+                  color: Pal.olive,
+                  size: 30,
+                ),
+                title: const Text(
+                  'Client',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text('Hire emerging talent for your ideas'),
+                onTap: () => Navigator.pop(dialogContext, 'client'),
+              ),
+            ],
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
@@ -253,7 +802,10 @@ class _AuthEditorState extends State<AuthEditor> {
       isNew = true;
       if (!mounted) return;
       if (user == null) {
-        toast(context, vm.error ?? 'Could not finish sign-up. Please try again.');
+        toast(
+          context,
+          vm.error ?? 'Could not finish sign-up. Please try again.',
+        );
         return;
       }
     }
@@ -263,39 +815,45 @@ class _AuthEditorState extends State<AuthEditor> {
     s.role = signedInUser.role;
     s.login(signedInUser.email, signedInUser.role);
     Nav.replace(
-        context,
-        isNew
-            ? 'onboarding'
-            : signedInUser.role == 'client'
-                ? 'client_home'
-                : signedInUser.role == 'admin'
-                    ? 'admin_dashboard'
-                    : 'student_home');
+      context,
+      isNew
+          ? 'onboarding'
+          : signedInUser.role == 'client'
+          ? 'client_home'
+          : signedInUser.role == 'admin'
+          ? 'admin_dashboard'
+          : 'student_home',
+    );
   }
 
   Widget socialButton({
     required String label,
     required Widget mark,
-    required VoidCallback onTap,
-  }) =>
-      SizedBox(
-        width: double.infinity,
-        height: 52,
-        child: OutlinedButton(
-          onPressed: onTap,
-          style: OutlinedButton.styleFrom(
-            backgroundColor: context.surfaceColor,
-            foregroundColor: context.inkColor,
-            side: BorderSide(color: context.lineColor),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+    required VoidCallback? onTap,
+  }) => SizedBox(
+    width: double.infinity,
+    height: 52,
+    child: OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        backgroundColor: context.surfaceColor,
+        foregroundColor: context.inkColor,
+        side: BorderSide(color: context.lineColor),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          mark,
+          const SizedBox(width: 12),
+          Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
           ),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            mark,
-            const SizedBox(width: 12),
-            Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-          ]),
-        ),
-      );
+        ],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -339,190 +897,335 @@ class _AuthEditorState extends State<AuthEditor> {
               color: Pal.lilac,
               borderRadius: BorderRadius.circular(16),
             ),
-            child: Row(children: [
-              for (final (label, route, active) in [
-                ('Create account', 'sign_up', signup),
-                ('Log in', 'sign_in', signin),
-              ])
-                Expanded(
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 280),
-                    curve: Curves.easeOutCubic,
-                    decoration: BoxDecoration(
-                      color: active ? Pal.purple : Colors.transparent,
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: active
-                          ? [BoxShadow(color: Pal.purple.withValues(alpha: .32), blurRadius: 14, offset: const Offset(0, 6))]
-                          : null,
-                    ),
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
+            child: Row(
+              children: [
+                for (final (label, route, active) in [
+                  ('Create account', 'sign_up', signup),
+                  ('Log in', 'sign_in', signin),
+                ])
+                  Expanded(
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 280),
+                      curve: Curves.easeOutCubic,
+                      decoration: BoxDecoration(
+                        color: active ? Pal.purple : Colors.transparent,
                         borderRadius: BorderRadius.circular(12),
-                        onTap: active ? null : () => Nav.replace(context, route),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                          child: AnimatedDefaultTextStyle(
-                            duration: const Duration(milliseconds: 240),
-                            style: TextStyle(
-                              fontFamily: 'Roboto',
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w800,
-                              color: active ? Colors.white : Pal.purple,
+                        boxShadow: active
+                            ? [
+                                BoxShadow(
+                                  color: Pal.purple.withValues(alpha: .32),
+                                  blurRadius: 14,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: active
+                              ? null
+                              : () => Nav.replace(context, route),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            child: AnimatedDefaultTextStyle(
+                              duration: const Duration(milliseconds: 240),
+                              style: TextStyle(
+                                fontFamily: 'Roboto',
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                                color: active ? Colors.white : Pal.purple,
+                              ),
+                              child: Text(label, textAlign: TextAlign.center),
                             ),
-                            child: Text(label, textAlign: TextAlign.center),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ]),
+              ],
+            ),
           ),
         ],
         if (resetSent) ...[
           TCard(
             color: Pal.lilac,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                const Icon(Icons.mark_email_read_outlined, color: Pal.tealDeep, size: 26),
-                const SizedBox(width: 11),
-                Expanded(child: tTitle('Reset link sent', size: 19)),
-              ]),
-              const SizedBox(height: 9),
-              secondary('If an account exists for ${email.text.trim()}, a password reset link has been sent. Open the email, tap the link and choose a new password. If it does not arrive in a few minutes, check your spam folder, then tap Send again.'),
-              const SizedBox(height: 14),
-              TButton('Back to sign in', icon: Icons.login_rounded, onTap: () => Nav.go(context, 'sign_in')),
-            ]),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.mark_email_read_outlined,
+                      color: Pal.tealDeep,
+                      size: 26,
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(child: tTitle('Reset link sent', size: 19)),
+                  ],
+                ),
+                const SizedBox(height: 9),
+                secondary(
+                  'If an account exists for ${email.text.trim()}, a password reset link has been sent. Open the email, tap the link and choose a new password. If it does not arrive in a few minutes, check your spam folder, then tap Send again.',
+                ),
+                const SizedBox(height: 14),
+                ListenableBuilder(
+                  listenable: TalaashScope.auth(context),
+                  builder: (context, _) => LoadingButton(
+                    label: _resetCooldown > 0
+                        ? 'Send again in ${_resetCooldown}s'
+                        : 'Send reset link again',
+                    icon: Icons.mark_email_unread_outlined,
+                    outline: true,
+                    busy: TalaashScope.auth(context).loading,
+                    onTap: _resetCooldown > 0 ? null : () => submit(s),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TButton(
+                  'Back to sign in',
+                  icon: Icons.login_rounded,
+                  onTap: () => Nav.go(context, 'sign_in'),
+                ),
+              ],
+            ),
           ),
         ],
-        TCard(
-          child: Form(
-            key: form,
-            child: Column(children: [
-              if (signup)
-                TInput('Full name', controller: fullName, validator: requiredText, icon: Icons.person_outline, hint: 'Your full name'),
-              if (!verify)
-                TInput('Email address',
-                    controller: email,
-                    keyboardType: TextInputType.emailAddress, icon: Icons.mail_outline_rounded, hint: 'you@example.com',
-                    helper: signup && s.role == 'student'
-                        ? 'Students must register with their university email (.edu.pk)'
-                        : null,
-                    validator: (v) {
-                      final text = (v ?? '').trim();
-                      if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(text)) {
-                        return 'Enter a valid email address';
-                      }
-                      if (signup && !AccessConfig.canRegisterAs(s.role, text)) {
-                        return AccessConfig.studentEmailError;
-                      }
-                      return null;
-                    }),
-              if (signin || signup)
-                TInput('Password', hint: 'Minimum 8 characters', icon: Icons.lock_outline_rounded,
-                    controller: password,
-                    obscure: hidden,
-                    validator: (v) => (v ?? '').length >= 8
-                        ? null
-                        : 'Password must have 8+ characters'),
-              if (signup)
-                TInput('Confirm password', icon: Icons.lock_outline_rounded, hint: 'Repeat your password',
-                    controller: confirmPassword,
-                    obscure: hidden,
-                    validator: (v) =>
-                    v == password.text ? null : 'Passwords do not match'),
-              if (signin || signup)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    onPressed: () => setState(() => hidden = !hidden),
-                    icon: Icon(hidden
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined),
-                    label: Text(hidden ? 'Show password' : 'Hide password'),
+        if (!resetSent)
+          TCard(
+            child: Form(
+              key: form,
+              child: Column(
+                children: [
+                  if (signup) ...[
+                    Row(
+                      children: [
+                        Chip(
+                          avatar: Icon(
+                            s.role == 'client'
+                                ? Icons.business_center_outlined
+                                : Icons.school_outlined,
+                            size: 18,
+                          ),
+                          label: Text(
+                            s.role == 'client'
+                                ? 'Signing up as Client'
+                                : 'Signing up as Student',
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton(
+                          onPressed: () => Nav.go(context, 'role_selection'),
+                          child: const Text('Change role'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  if (signup)
+                    TInput(
+                      'Full name',
+                      controller: fullName,
+                      validator: requiredText,
+                      icon: Icons.person_outline,
+                      hint: 'Your full name',
+                    ),
+                  if (!verify)
+                    TInput(
+                      'Email address',
+                      controller: email,
+                      keyboardType: TextInputType.emailAddress,
+                      icon: Icons.mail_outline_rounded,
+                      hint: 'you@example.com',
+                      helper: signup && s.role == 'student'
+                          ? 'Students must register with their university email (.edu.pk)'
+                          : null,
+                      validator: (v) {
+                        final text = (v ?? '').trim();
+                        if (!RegExp(
+                          r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+                        ).hasMatch(text)) {
+                          return 'Enter a valid email address';
+                        }
+                        if (signup &&
+                            !AccessConfig.canRegisterAs(s.role, text)) {
+                          return AccessConfig.studentEmailError;
+                        }
+                        return null;
+                      },
+                    ),
+                  if (signin || signup)
+                    TInput(
+                      'Password',
+                      hint: signup ? 'Minimum 8 characters' : 'Your password',
+                      icon: Icons.lock_outline_rounded,
+                      controller: password,
+                      obscure: hidden,
+                      validator: (v) {
+                        if ((v ?? '').isEmpty) return 'Enter your password';
+                        // Length rule applies to NEW passwords only —
+                        // existing accounts sign in as they are.
+                        if (signup && (v ?? '').length < 8) {
+                          return 'Password must have 8+ characters';
+                        }
+                        return null;
+                      },
+                    ),
+                  if (signup)
+                    TInput(
+                      'Confirm password',
+                      icon: Icons.lock_outline_rounded,
+                      hint: 'Repeat your password',
+                      controller: confirmPassword,
+                      obscure: hidden,
+                      validator: (v) =>
+                          v == password.text ? null : 'Passwords do not match',
+                    ),
+                  if (signin || signup)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () => setState(() => hidden = !hidden),
+                        icon: Icon(
+                          hidden
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                        ),
+                        label: Text(hidden ? 'Show password' : 'Hide password'),
+                      ),
+                    ),
+                  const SizedBox(height: 7),
+                  ListenableBuilder(
+                    listenable: TalaashScope.auth(context),
+                    builder: (context, _) => LoadingButton(
+                      label: label,
+                      busy: TalaashScope.auth(context).loading,
+                      onTap: () => submit(s),
+                    ),
                   ),
-                ),
-              const SizedBox(height: 7),
-              SizedBox(
-                width: double.infinity,
-                child: ListenableBuilder(
-                  listenable: TalaashScope.auth(context),
-                  builder: (context, _) => TButton(
-                    TalaashScope.auth(context).loading ? 'Please wait...' : label,
-                    onTap: () => submit(s),
-                  ),
-                ),
+                  if (verify) ...[
+                    const SizedBox(height: 8),
+                    ListenableBuilder(
+                      listenable: TalaashScope.auth(context),
+                      builder: (context, _) => LoadingButton(
+                        label: _resendCooldown > 0
+                            ? 'Resend available in ${_resendCooldown}s'
+                            : 'Resend verification email',
+                        icon: Icons.mark_email_unread_outlined,
+                        outline: true,
+                        busy: TalaashScope.auth(context).loading,
+                        onTap: _resendCooldown > 0
+                            ? null
+                            : () async {
+                                final vm = TalaashScope.auth(context);
+                                final ok = await vm.resendVerification();
+                                if (!mounted) return;
+                                if (ok) _startCooldown(resend: true);
+                                toast(
+                                  context,
+                                  ok
+                                      ? 'Verification email sent again.'
+                                      : (vm.error ??
+                                            'Could not resend the email'),
+                                );
+                              },
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () async {
+                        final vm = TalaashScope.auth(context);
+                        await vm.signOut();
+                        if (!mounted) return;
+                        s.signedIn = false;
+                        s.refresh();
+                        Nav.replace(context, 'sign_in');
+                      },
+                      icon: const Icon(Icons.swap_horiz_rounded),
+                      label: const Text('Sign out / use a different account'),
+                    ),
+                  ],
+                ],
               ),
-              if (verify)
-                TextButton(
-                  onPressed: () async {
-                    final vm = TalaashScope.auth(context);
-                    final ok = await vm.resendVerification();
-                    if (mounted) {
-                      toast(context, ok ? 'Verification email sent again.' : (vm.error ?? 'Could not resend the email'));
-                    }
-                  },
-                  child: const Text('Resend verification email'),
-                ),
-            ]),
+            ),
           ),
-        ),
         if (signin || signup) ...[
           const SizedBox(height: 18),
-          Row(children: [
-            Expanded(child: Divider(color: context.lineColor)),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text('or continue with',
-                  style: TextStyle(color: context.mutedColor, fontSize: 13)),
-            ),
-            Expanded(child: Divider(color: context.lineColor)),
-          ]),
+          Row(
+            children: [
+              Expanded(child: Divider(color: context.lineColor)),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(
+                  'or continue with',
+                  style: TextStyle(color: context.mutedColor, fontSize: 13),
+                ),
+              ),
+              Expanded(child: Divider(color: context.lineColor)),
+            ],
+          ),
           const SizedBox(height: 16),
           ListenableBuilder(
             listenable: TalaashScope.auth(context),
             builder: (context, _) {
               final busy = TalaashScope.auth(context).loading;
-              return Column(children: [
-                socialButton(
-                  label: 'Continue with Google',
-                  mark: const Text('G',
+              return Column(
+                children: [
+                  socialButton(
+                    label: 'Continue with Google',
+                    mark: const Text(
+                      'G',
                       style: TextStyle(
-                          color: Color(0xFF4285F4),
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800)),
-                  onTap: busy ? () {} : () => socialSignIn(s, provider: 'google'),
-                ),
-                const SizedBox(height: 12),
-                socialButton(
-                  label: 'Continue with GitHub',
-                  mark: Icon(Icons.code_rounded, color: context.inkColor, size: 24),
-                  onTap: busy ? () {} : () => socialSignIn(s, provider: 'github'),
-                ),
-                const SizedBox(height: 12),
-                socialButton(
-                  label: 'Continue with Apple',
-                  mark: Icon(Icons.apple, color: context.inkColor, size: 24),
-                  onTap: busy ? () {} : () => socialSignIn(s, provider: 'apple'),
-                ),
-              ]);
+                        color: Color(0xFF4285F4),
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    onTap: busy
+                        ? null
+                        : () => socialSignIn(s, provider: 'google'),
+                  ),
+                  const SizedBox(height: 12),
+                  socialButton(
+                    label: 'Continue with GitHub',
+                    mark: Icon(
+                      Icons.code_rounded,
+                      color: context.inkColor,
+                      size: 24,
+                    ),
+                    onTap: busy
+                        ? null
+                        : () => socialSignIn(s, provider: 'github'),
+                  ),
+                  const SizedBox(height: 12),
+                  socialButton(
+                    label: 'Continue with Apple',
+                    mark: Icon(Icons.apple, color: context.inkColor, size: 24),
+                    onTap: busy
+                        ? null
+                        : () => socialSignIn(s, provider: 'apple'),
+                  ),
+                ],
+              );
             },
           ),
           const SizedBox(height: 8),
         ],
         if (signin) ...[
           TextButton(
-              onPressed: () => Nav.go(context, 'forgot_password'),
-              child: const Text('Forgot password?')),
+            onPressed: () => Nav.go(context, 'forgot_password'),
+            child: const Text('Forgot password?'),
+          ),
           TextButton(
-              onPressed: () => Nav.go(context, 'sign_up'),
-              child: const Text('New here? Create an account')),
+            onPressed: () => Nav.go(context, 'sign_up'),
+            child: const Text('New here? Create an account'),
+          ),
         ],
         if (signup)
           TextButton(
-              onPressed: () => Nav.go(context, 'sign_in'),
-              child: const Text('Already registered? Sign in')),
+            onPressed: () => Nav.go(context, 'sign_in'),
+            child: const Text('Already registered? Sign in'),
+          ),
       ],
     );
   }

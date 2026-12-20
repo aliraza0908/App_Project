@@ -6,7 +6,7 @@ notifications all run on **real data** — there is no demo or seed
 content. A new account starts with empty lists and empty states, and
 everything is read from Cloud Firestore in real time.
 
-**Live web demo:** https://talaash-app-amber.vercel.app
+**Live web demo:** https://aliraza0908.github.io/App_Project/
 
 ## Highlights
 

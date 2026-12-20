@@ -1,7 +1,7 @@
 # Talaash — Student Talent Marketplace
 ## Final Year Project Report
 
-**Live system:** https://talaash-app-amber.vercel.app
+**Live system:** https://aliraza0908.github.io/App_Project/
 **Platforms:** Android and Web (single Flutter codebase)
 **Backend:** Firebase (`talaash-79c42`) — Authentication, Cloud
 Firestore, Cloud Messaging; Cloudinary for media

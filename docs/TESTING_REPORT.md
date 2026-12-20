@@ -2,7 +2,7 @@
 
 **Date:** December 2026
 **Build under test:** Flutter app (Android + Web), Firebase project
-`talaash-79c42`, live web build https://talaash-app-amber.vercel.app
+`talaash-79c42`, live web build https://aliraza0908.github.io/App_Project/
 
 ## 1. Automated tests
 

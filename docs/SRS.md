@@ -3,7 +3,7 @@
 **Project:** Talaash — Student Talent Marketplace
 **Version:** 1.0 (Final Year Project submission)
 **Date:** December 2026
-**Live web build:** https://talaash-app-amber.vercel.app
+**Live web build:** https://aliraza0908.github.io/App_Project/
 **Backend:** Firebase project `talaash-79c42` (Authentication, Cloud Firestore, Cloud Messaging)
 
 ---
@@ -160,7 +160,7 @@ anonymous peers.
   presentation screens for student, client, admin). Manual dependency
   injection in `main.dart`.
 - **NFR-4 Platforms.** One Flutter codebase for Android and Web. The web
-  build is deployed at https://talaash-app-amber.vercel.app.
+  build is deployed at https://aliraza0908.github.io/App_Project/.
 - **NFR-5 Usability.** Consistent design system (deep navy, electric
   teal, gold), professional English throughout the app, form validation
   with clear error messages, loading/empty/error states on lists.

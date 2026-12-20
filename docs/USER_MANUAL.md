@@ -4,7 +4,7 @@ Talaash connects university students with clients who need freelance
 services. Students publish gigs and build a verified profile; clients
 post projects and hire with escrow-protected payments.
 
-**Use it on the web:** https://talaash-app-amber.vercel.app
+**Use it on the web:** https://aliraza0908.github.io/App_Project/
 The same account works on Android and Web.
 
 ---

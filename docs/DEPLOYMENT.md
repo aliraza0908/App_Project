@@ -1,6 +1,6 @@
 # Talaash — Deployment Guide
 
-**Live web build:** https://talaash-app-amber.vercel.app
+**Live web build:** https://aliraza0908.github.io/App_Project/
 **Firebase project:** `talaash-79c42`
 **Repository:** App_Project (Flutter, Android + Web)
 
@@ -31,7 +31,7 @@ flutter run -d chrome   # Web
 ## 3. Web deployment (Vercel)
 
 The production web build is hosted on Vercel at
-https://talaash-app-amber.vercel.app.
+https://aliraza0908.github.io/App_Project/.
 
 ```powershell
 flutter build web --release
@@ -159,7 +159,7 @@ runs on Android devices/emulators today via `flutter run`.
 
 | Resource | URL |
 |---|---|
-| Web app (production) | https://talaash-app-amber.vercel.app |
+| Web app (production) | https://aliraza0908.github.io/App_Project/ |
 | Firebase project | `talaash-79c42` (Firebase Console) |
 | Privacy policy | `PRIVACY_POLICY.md` in this repository |
 | User manual | `docs/USER_MANUAL.md` |

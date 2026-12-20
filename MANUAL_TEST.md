@@ -1,6 +1,6 @@
 # Talaash — Manual Test Walkthrough (current flows)
 
-Run against the live web build (https://talaash-app-amber.vercel.app)
+Run against the live web build (https://aliraza0908.github.io/App_Project/)
 and/or Android (`flutter run`). First run `flutter analyze` and
 `flutter test` (58 automated tests). Use three real accounts: a
 **student** (`.edu.pk` email), a **client** (any email), and an

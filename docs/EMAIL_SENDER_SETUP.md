@@ -50,7 +50,7 @@ ours; Option A is the real "our own email" route.
 ## Notes
 
 - The app already sends auth emails with a continue URL back to
-  https://talaash-app-amber.vercel.app, with an automatic fallback
+  https://aliraza0908.github.io/App_Project/, with an automatic fallback
   if that domain is ever removed from Authorized domains
   (Authentication -> Settings -> Authorized domains), so reset and
   verification emails always go out.

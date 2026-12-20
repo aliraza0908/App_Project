@@ -161,7 +161,7 @@ class FirebaseAuthDatasource {
   /// Firebase Console -> Authentication -> Settings -> Authorized
   /// domains (talaash-app-amber.vercel.app was added 15 Dec 2026).
   static final ActionCodeSettings _actionSettings = ActionCodeSettings(
-    url: 'https://talaash-app-amber.vercel.app',
+    url: 'https://aliraza0908.github.io/App_Project/',
     handleCodeInApp: false,
   );
 

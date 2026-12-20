@@ -12,7 +12,7 @@ Widget tTitle(String value,{double size=22})=>Text(value,style:TextStyle(fontSiz
 Widget secondary(String value)=>Builder(builder:(ctx)=>Text(value,style:TextStyle(fontSize:14,color:ctx.mutedColor,height:1.5)));
 void toast(BuildContext ctx,String message){ScaffoldMessenger.of(ctx).hideCurrentSnackBar();ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text(message),behavior:SnackBarBehavior.floating));}
 class TCard extends StatelessWidget { const TCard({super.key,required this.child,this.color=Pal.card,this.padding=20});final Widget child;final Color color;final double padding;
- @override Widget build(BuildContext ctx)=>Container(margin:const EdgeInsets.only(bottom:16),padding:EdgeInsets.all(padding),decoration:BoxDecoration(gradient:color==Pal.card?LinearGradient(colors:ctx.isDark?[Pal.darkCard,const Color(0xFF3A3342)]:[Colors.white,const Color(0xFFFBF8F2)],begin:Alignment.topLeft,end:Alignment.bottomRight):null,color:color==Pal.card?null:(color==Pal.lilac?ctx.lilacColor:color),borderRadius:BorderRadius.circular(22),border:Border.all(color:ctx.isDark?Pal.darkLine:const Color(0xFFD9D4CC)),boxShadow:Pal.softShadow(ctx.isDark)),child:Material(color:Colors.transparent,child:child));
+ @override Widget build(BuildContext ctx)=>Container(margin:const EdgeInsets.only(bottom:16),padding:EdgeInsets.all(padding),decoration:BoxDecoration(gradient:color==Pal.card?LinearGradient(colors:ctx.isDark?[Pal.darkCard,const Color(0xFF0A2748)]:[Colors.white,const Color(0xFFF2F7FC)],begin:Alignment.topLeft,end:Alignment.bottomRight):null,color:color==Pal.card?null:(color==Pal.lilac?ctx.lilacColor:color),borderRadius:BorderRadius.circular(22),border:Border.all(color:ctx.isDark?Pal.darkLine:const Color(0xFFCFE3F2)),boxShadow:Pal.softShadow(ctx.isDark)),child:Material(color:Colors.transparent,child:child));
 }
 
 /// Talaash mark v3: deep navy rounded square, electric teal search
@@ -63,9 +63,8 @@ Future<void> confirmSignOut(BuildContext context) async {
   store.refresh();
   navigator.pushNamedAndRemoveUntil('/welcome', (route) => false);
 }
-/// Website button behaviour: plum pill that lifts and shifts to
-/// lavender-deep on hover/press, scaling to .95 while pressed —
-/// the same feel as talaash.microx.tech.
+/// Primary action: teal gradient pill with navy ink text that lifts
+/// and brightens on hover/press, scaling slightly while pressed.
 class TButton extends StatefulWidget {
   const TButton(this.text, {super.key, required this.onTap, this.icon, this.outline = false, this.color = Pal.purple});
   final String text;
@@ -82,14 +81,9 @@ class _TButtonState extends State<TButton> {
 
   @override
   Widget build(BuildContext ctx) {
-    final dark = ctx.isDark;
-    final base = widget.color == Pal.purple ? (dark ? Pal.accentGold : Pal.purple) : widget.color;
-    final activeColor = widget.color == Pal.purple
-        ? (dark ? const Color(0xFFE2D5A5) : Pal.plumSoft) // lavender-deep on press
-        : Color.lerp(widget.color, Colors.white, .18)!;
-    final fg = widget.outline
-        ? ctx.inkColor
-        : (dark && widget.color == Pal.purple ? Pal.plumDeep : Colors.white);
+    final isPrimary = widget.color == Pal.purple;
+    final base = isPrimary ? Pal.olive : widget.color;
+    final fg = widget.outline ? ctx.inkColor : Pal.plumDeep;
     return MouseRegion(
       onEnter: (_) => setState(() => _active = true),
       onExit: (_) => setState(() => _active = false),
@@ -102,10 +96,17 @@ class _TButtonState extends State<TButton> {
           curve: Curves.easeOut,
           transform: Matrix4.translationValues(0, _active ? -2 : 0, 0),
           decoration: BoxDecoration(
-            color: widget.outline ? ctx.surfaceColor : (_active ? activeColor : base),
+            gradient: widget.outline
+                ? null
+                : (isPrimary
+                    ? (_active
+                        ? const LinearGradient(colors: [Pal.olive, Pal.tealBright], begin: Alignment.topLeft, end: Alignment.bottomRight)
+                        : Pal.oliveGradient)
+                    : LinearGradient(colors: [Color.lerp(base, Colors.white, _active ? .18 : 0)!, base.withValues(alpha: .82)])),
+            color: widget.outline ? ctx.surfaceColor : null,
             borderRadius: BorderRadius.circular(999),
             border: widget.outline
-                ? Border.all(color: _active ? Pal.purple : ctx.lineColor, width: _active ? 1.6 : 1)
+                ? Border.all(color: _active ? Pal.olive : ctx.lineColor, width: _active ? 1.6 : 1)
                 : null,
             boxShadow: widget.outline
                 ? null
@@ -124,7 +125,7 @@ class _TButtonState extends State<TButton> {
                 child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
                   Icon(widget.icon ?? Icons.arrow_forward_rounded, size: 18, color: fg),
                   const SizedBox(width: 9),
-                  Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(widget.text, maxLines: 1, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: fg)))),
+                  Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(widget.text, maxLines: 1, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: fg)))),
                 ]),
               ),
             ),
@@ -146,27 +147,6 @@ class TInput extends StatelessWidget {const TInput(this.label,{super.key,this.co
 }
 String? requiredText(String? s)=>s==null||s.trim().isEmpty?'This field is required':null;
 String? positivePrice(String? s){final value=int.tryParse((s??'').trim());return value==null||value<=0?'Enter an amount greater than 0':null;}
-/// Faint graph-paper grid like the website background.
-class _GridPainter extends CustomPainter {
-  const _GridPainter(this.dark);
-  final bool dark;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = (dark ? Colors.white : Pal.purple).withValues(alpha: .045)
-      ..strokeWidth = 1;
-    const step = 28.0;
-    for (var x = step; x < size.width; x += step) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
-    }
-    for (var y = step; y < size.height; y += step) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
-    }
-  }
-  @override
-  bool shouldRepaint(_GridPainter old) => old.dark != dark;
-}
-
 class TPage extends StatelessWidget {
   const TPage({
     super.key, required this.title, required this.children,
@@ -203,9 +183,7 @@ class TPage extends StatelessWidget {
         ],
       ),
       drawer: _accountDrawer(context, store),
-      body: Stack(children: [
-        Positioned.fill(child: CustomPaint(painter: _GridPainter(context.isDark))),
-        SafeArea(
+      body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 900),
@@ -246,7 +224,6 @@ class TPage extends StatelessWidget {
           ),
         ),
       ),
-      ]),
       bottomNavigationBar: nav && store.signedIn
           ? SafeArea(
               top: false,
@@ -278,9 +255,9 @@ class TPage extends StatelessWidget {
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(item.$3, color: selected ? Pal.plumDeep : const Color(0xFFB8ADBF), size: 22),
+                                  Icon(item.$3, color: selected ? Pal.plumDeep : const Color(0xFF93A7C4), size: 22),
                                   const SizedBox(height: 2),
-                                  Text(item.$1, style: TextStyle(fontSize: 10.5, fontWeight: selected ? FontWeight.w900 : FontWeight.w600, color: selected ? Pal.plumDeep : const Color(0xFFB8ADBF))),
+                                  Text(item.$1, style: TextStyle(fontSize: 10.5, fontWeight: selected ? FontWeight.w900 : FontWeight.w600, color: selected ? Pal.plumDeep : const Color(0xFF93A7C4))),
                                 ],
                               ),
                             ),
@@ -407,7 +384,7 @@ class HeroBanner extends StatelessWidget {
           const Text('A NEW DAY. NEW POSSIBILITIES.',style:TextStyle(fontSize:10,color:Pal.tealBright,letterSpacing:2.2,fontWeight:FontWeight.bold)),
           SizedBox(width:255,child:Text(heading,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:29,fontWeight:FontWeight.w900,height:1.15,letterSpacing:-.5))),
           SizedBox(width:255,child:Text(caption,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFE6DFEA),height:1.35,fontSize:13))),
-          Align(alignment:Alignment.centerLeft,child:TButton(cta,onTap:onTap,icon:Icons.arrow_outward_rounded,color:Pal.olive)),
+          Align(alignment:Alignment.centerLeft,child:TButton(cta,onTap:onTap,icon:Icons.arrow_outward_rounded)),
         ])),
       ]),
     ),

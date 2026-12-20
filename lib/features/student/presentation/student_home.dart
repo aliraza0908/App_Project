@@ -7,7 +7,7 @@ class StudentHomePage extends StatelessWidget {
   const StudentHomePage({super.key});
   @override Widget build(BuildContext context) {
     final s=TalaashScope.of(context);
-    return TPage(title:'Good to see you, ${s.name}.',subtitle:'A little more possible, every day.',tag:'STUDENT / HOME',children:[
+    return TPage(title:'Good to see you, ${s.name}.',subtitle:'Your next opportunity starts here.',tag:'STUDENT / HOME',children:[
  HeroBanner(heading:'Your next opportunity starts right here.',caption:'Put your skills to work and meet people who appreciate them.',cta:'Explore projects',onTap:()=>Nav.go(context,'discover_gigs')),
  if(s.posts.where((p)=>p.author==s.name).isNotEmpty||s.portfolio.isNotEmpty)Row(children:[
   if(s.posts.where((p)=>p.author==s.name).isNotEmpty)StatTile('${s.posts.where((p)=>p.author==s.name).length}','Your posts',icon:Icons.article_outlined),

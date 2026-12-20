@@ -305,9 +305,9 @@ class _AuthEditorState extends State<AuthEditor> {
         signin = mode == 'sign_in',
         verify = mode == 'email_verification';
     final title = signin
-        ? 'Welcome back.'
+        ? 'Welcome back'
         : signup
-        ? "Let's get you in."
+        ? 'Create your account'
         : verify
         ? 'Verify email'
         : 'Reset your password';
@@ -321,9 +321,9 @@ class _AuthEditorState extends State<AuthEditor> {
     return TPage(
       title: title,
       subtitle: signin
-          ? 'Use your email and password to continue.'
+          ? 'Sign in to access your work and network.'
           : signup
-          ? 'Build a profile people can remember.'
+          ? 'Choose your future with a student-first community.'
           : verify
           ? 'We sent a verification link to ${s.email}. Open the email, tap the link, then come back here and tap the button below. If you do not see it within a few minutes, check spam/promotions or resend below.'
           : 'Enter the email you signed up with and we will send you a reset link. Please also check your spam folder.',
@@ -331,12 +331,12 @@ class _AuthEditorState extends State<AuthEditor> {
       nav: false,
       children: [
         if (signin || signup) ...[
-          // Website auth toggle: selected side fills plum, smooth slide.
+          // Auth toggle: selected side fills navy, smooth slide.
           Container(
             margin: const EdgeInsets.only(bottom: 16),
             padding: const EdgeInsets.all(5),
             decoration: BoxDecoration(
-              color: const Color(0xFFEFEBE4),
+              color: Pal.lilac,
               borderRadius: BorderRadius.circular(16),
             ),
             child: Row(children: [

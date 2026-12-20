@@ -4,8 +4,8 @@ import '../../../core/theme.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 
-/// Role select with the website's button behaviour: tapping a role
-/// smoothly fills it plum (student) / sage (client), lifts it, and
+/// Role select: tapping a role smoothly fills it with a teal tint
+/// (student navy / client teal accent), lifts it, and
 /// the Continue button changes with the selection.
 class RoleSelectionPage extends StatefulWidget {
   const RoleSelectionPage({super.key});
@@ -90,7 +90,7 @@ class _RoleSelectionPageState extends State<RoleSelectionPage> {
           curve: Curves.easeOutCubic,
           transform: Matrix4.translationValues(0, selected ? -3 : 0, 0),
           decoration: BoxDecoration(
-            color: selected ? const Color(0xFFEFF6EA) : context.surfaceColor,
+            color: selected ? Pal.lilac : context.surfaceColor,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
               color: selected ? Pal.olive : context.lineColor,

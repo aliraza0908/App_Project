@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
 
-/// The website hero's 3D scene, recreated natively: two interlocking
-/// rings (lavender + sage) floating and slowly turning in perspective
-/// around a cream core, with a tan spark. Pure transform + painter —
+/// 3D orbital rings in the navy/teal/gold identity: two interlocking
+/// rings (electric teal + gold) floating and slowly turning in
+/// perspective around a navy core. Pure transform + painter —
 /// no heavy 3D package, and it stops when animations are disabled.
 class HeroRings extends StatefulWidget {
   const HeroRings({super.key, this.size = 220, this.labels = false});
@@ -65,12 +65,12 @@ class _HeroRingsState extends State<HeroRings>
                   ),
                 ),
               ),
-              // Cream core.
+              // Navy core.
               Container(
-                width: widget.size * 0.20,
-                height: widget.size * 0.20,
+                width: widget.size * 0.13,
+                height: widget.size * 0.13,
                 decoration: const BoxDecoration(
-                  color: Color(0xFFF6F3EE),
+                  color: Pal.purple,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -78,20 +78,20 @@ class _HeroRingsState extends State<HeroRings>
                 angle: t,
                 tiltX: 0.55 + math.sin(t * 0.7) * 0.22,
                 tiltZ: 0.58,
-                color: const Color(0xFFA78BCA), // website lavender
+                color: Pal.olive, // electric teal
               ),
               _ring(
                 angle: -t * 0.82,
                 tiltX: -0.45 + math.cos(t * 0.6) * 0.25,
                 tiltZ: -0.62,
-                color: const Color(0xFF86B06C), // website sage
+                color: Pal.accentGold, // gold
               ),
               if (widget.labels) ...[
                 _label('YOUR SKILLS', Offset(-widget.size * .34, -widget.size * .30 + math.sin(t * 1.1) * 5)),
                 _label('YOUR PEOPLE', Offset(widget.size * .34, -widget.size * .12 + math.cos(t) * 5)),
                 _label('YOUR NEXT CHAPTER', Offset(0, widget.size * .40 + math.sin(t * .9 + 1) * 5)),
               ],
-              // Tan spark orbiting the rings.
+              // Gold spark orbiting the rings.
               Transform.translate(
                 offset: Offset(
                   math.cos(t * 1.3) * widget.size * 0.40,
@@ -152,13 +152,6 @@ class _HeroRingsState extends State<HeroRings>
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           border: Border.all(color: color, width: widget.size * 0.062),
-          boxShadow: [
-            BoxShadow(
-              color: color.withValues(alpha: .45),
-              blurRadius: widget.size * 0.06,
-              offset: Offset(0, widget.size * 0.03),
-            ),
-          ],
         ),
       ),
     );

@@ -305,9 +305,9 @@ class _AuthEditorState extends State<AuthEditor> {
         signin = mode == 'sign_in',
         verify = mode == 'email_verification';
     final title = signin
-        ? 'Welcome back'
+        ? 'Welcome back.'
         : signup
-        ? 'Create your account'
+        ? "Let's get you in."
         : verify
         ? 'Verify email'
         : 'Reset your password';
@@ -321,15 +321,65 @@ class _AuthEditorState extends State<AuthEditor> {
     return TPage(
       title: title,
       subtitle: signin
-          ? 'Sign in to access your work and network.'
+          ? 'Use your email and password to continue.'
           : signup
-          ? 'Choose your future with a student-first community.'
+          ? 'Build a profile people can remember.'
           : verify
           ? 'We sent a verification link to ${s.email}. Open the email, tap the link, then come back here and tap the button below. If you do not see it within a few minutes, check spam/promotions or resend below.'
           : 'Enter the email you signed up with and we will send you a reset link. Please also check your spam folder.',
       tag: 'TALAASH / ACCOUNT',
       nav: false,
       children: [
+        if (signin || signup) ...[
+          // Website auth toggle: selected side fills plum, smooth slide.
+          Container(
+            margin: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEFEBE4),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(children: [
+              for (final (label, route, active) in [
+                ('Create account', 'sign_up', signup),
+                ('Log in', 'sign_in', signin),
+              ])
+                Expanded(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeOutCubic,
+                    decoration: BoxDecoration(
+                      color: active ? Pal.purple : Colors.transparent,
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: active
+                          ? [BoxShadow(color: Pal.purple.withValues(alpha: .32), blurRadius: 14, offset: const Offset(0, 6))]
+                          : null,
+                    ),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: active ? null : () => Nav.replace(context, route),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          child: AnimatedDefaultTextStyle(
+                            duration: const Duration(milliseconds: 240),
+                            style: TextStyle(
+                              fontFamily: 'Roboto',
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                              color: active ? Colors.white : Pal.purple,
+                            ),
+                            child: Text(label, textAlign: TextAlign.center),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+        ],
         if (resetSent) ...[
           TCard(
             color: Pal.lilac,

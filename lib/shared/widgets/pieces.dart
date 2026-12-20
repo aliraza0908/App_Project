@@ -4,6 +4,7 @@ import '../../core/router.dart';
 import '../../data/store.dart';
 import 'media.dart';
 import 'search.dart';
+import 'hero_rings.dart';
 
 const space = SizedBox(height:16);
 Widget smallLabel(String value) => Padding(padding:const EdgeInsets.only(bottom:10),child:Row(mainAxisSize:MainAxisSize.min,children:[Container(width:20,height:3.5,decoration:BoxDecoration(gradient:Pal.goldGradient,borderRadius:BorderRadius.circular(2))),const SizedBox(width:8),Text(value.toUpperCase(),style:const TextStyle(fontSize:11,fontWeight:FontWeight.w800,color:Pal.tealDeep,letterSpacing:2.2))]));
@@ -11,7 +12,7 @@ Widget tTitle(String value,{double size=22})=>Text(value,style:TextStyle(fontSiz
 Widget secondary(String value)=>Builder(builder:(ctx)=>Text(value,style:TextStyle(fontSize:14,color:ctx.mutedColor,height:1.5)));
 void toast(BuildContext ctx,String message){ScaffoldMessenger.of(ctx).hideCurrentSnackBar();ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text(message),behavior:SnackBarBehavior.floating));}
 class TCard extends StatelessWidget { const TCard({super.key,required this.child,this.color=Pal.card,this.padding=20});final Widget child;final Color color;final double padding;
- @override Widget build(BuildContext ctx)=>Container(margin:const EdgeInsets.only(bottom:16),padding:EdgeInsets.all(padding),decoration:BoxDecoration(gradient:color==Pal.card?LinearGradient(colors:ctx.isDark?[Pal.darkCard,const Color(0xFF0A2748)]:[Colors.white,const Color(0xFFF2F7FC)],begin:Alignment.topLeft,end:Alignment.bottomRight):null,color:color==Pal.card?null:(color==Pal.lilac?ctx.lilacColor:color),borderRadius:BorderRadius.circular(22),border:Border.all(color:ctx.isDark?Pal.darkLine:const Color(0xFFCFE3F2)),boxShadow:Pal.softShadow(ctx.isDark)),child:Material(color:Colors.transparent,child:child));
+ @override Widget build(BuildContext ctx)=>Container(margin:const EdgeInsets.only(bottom:16),padding:EdgeInsets.all(padding),decoration:BoxDecoration(gradient:color==Pal.card?LinearGradient(colors:ctx.isDark?[Pal.darkCard,const Color(0xFF3A3342)]:[Colors.white,const Color(0xFFFBF8F2)],begin:Alignment.topLeft,end:Alignment.bottomRight):null,color:color==Pal.card?null:(color==Pal.lilac?ctx.lilacColor:color),borderRadius:BorderRadius.circular(22),border:Border.all(color:ctx.isDark?Pal.darkLine:const Color(0xFFD9D4CC)),boxShadow:Pal.softShadow(ctx.isDark)),child:Material(color:Colors.transparent,child:child));
 }
 
 /// Talaash mark v3: deep navy rounded square, electric teal search
@@ -62,34 +63,76 @@ Future<void> confirmSignOut(BuildContext context) async {
   store.refresh();
   navigator.pushNamedAndRemoveUntil('/welcome', (route) => false);
 }
-class TButton extends StatelessWidget {const TButton(this.text,{super.key,required this.onTap,this.icon,this.outline=false,this.color=Pal.purple});final String text;final VoidCallback onTap;final IconData? icon;final bool outline;final Color color;
- @override Widget build(BuildContext ctx){
-  final fg = outline ? ctx.inkColor : Pal.plumDeep;
-  return Material(
-    color: Colors.transparent,
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: outline ? null : (color == Pal.purple ? Pal.oliveGradient : LinearGradient(colors: [color, color.withValues(alpha: .82)])),
-          color: outline ? ctx.surfaceColor : null,
-          borderRadius: BorderRadius.circular(999),
-          border: outline ? Border.all(color: ctx.lineColor) : null,
-          boxShadow: outline ? null : [BoxShadow(color: Pal.olive.withValues(alpha: .38), blurRadius: 18, offset: const Offset(0, 8))],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 18),
-          child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(icon ?? Icons.arrow_forward_rounded, size: 18, color: fg),
-            const SizedBox(width: 9),
-            Flexible(child: Text(text, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: fg))),
-          ]),
+/// Website button behaviour: plum pill that lifts and shifts to
+/// lavender-deep on hover/press, scaling to .95 while pressed —
+/// the same feel as talaash.microx.tech.
+class TButton extends StatefulWidget {
+  const TButton(this.text, {super.key, required this.onTap, this.icon, this.outline = false, this.color = Pal.purple});
+  final String text;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final bool outline;
+  final Color color;
+  @override
+  State<TButton> createState() => _TButtonState();
+}
+
+class _TButtonState extends State<TButton> {
+  bool _active = false;
+
+  @override
+  Widget build(BuildContext ctx) {
+    final dark = ctx.isDark;
+    final base = widget.color == Pal.purple ? (dark ? Pal.accentGold : Pal.purple) : widget.color;
+    final activeColor = widget.color == Pal.purple
+        ? (dark ? const Color(0xFFE2D5A5) : Pal.plumSoft) // lavender-deep on press
+        : Color.lerp(widget.color, Colors.white, .18)!;
+    final fg = widget.outline
+        ? ctx.inkColor
+        : (dark && widget.color == Pal.purple ? Pal.plumDeep : Colors.white);
+    return MouseRegion(
+      onEnter: (_) => setState(() => _active = true),
+      onExit: (_) => setState(() => _active = false),
+      child: AnimatedScale(
+        scale: _active ? .97 : 1,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOut,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+          transform: Matrix4.translationValues(0, _active ? -2 : 0, 0),
+          decoration: BoxDecoration(
+            color: widget.outline ? ctx.surfaceColor : (_active ? activeColor : base),
+            borderRadius: BorderRadius.circular(999),
+            border: widget.outline
+                ? Border.all(color: _active ? Pal.purple : ctx.lineColor, width: _active ? 1.6 : 1)
+                : null,
+            boxShadow: widget.outline
+                ? null
+                : [BoxShadow(color: base.withValues(alpha: _active ? .42 : .28), blurRadius: _active ? 22 : 16, offset: Offset(0, _active ? 10 : 7))],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: widget.onTap,
+              onTapDown: (_) => setState(() => _active = true),
+              onTapUp: (_) => setState(() => _active = false),
+              onTapCancel: () => setState(() => _active = false),
+              borderRadius: BorderRadius.circular(999),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 14),
+                child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(widget.icon ?? Icons.arrow_forward_rounded, size: 18, color: fg),
+                  const SizedBox(width: 9),
+                  Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(widget.text, maxLines: 1, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: fg)))),
+                ]),
+              ),
+            ),
+          ),
         ),
       ),
-    ),
-  );
- }
+    );
+  }
 }
 /// Premium input used by every form in the app: bold label above,
 /// roomy field, teal focus ring (theme), helper text under.
@@ -103,6 +146,27 @@ class TInput extends StatelessWidget {const TInput(this.label,{super.key,this.co
 }
 String? requiredText(String? s)=>s==null||s.trim().isEmpty?'This field is required':null;
 String? positivePrice(String? s){final value=int.tryParse((s??'').trim());return value==null||value<=0?'Enter an amount greater than 0':null;}
+/// Faint graph-paper grid like the website background.
+class _GridPainter extends CustomPainter {
+  const _GridPainter(this.dark);
+  final bool dark;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = (dark ? Colors.white : Pal.purple).withValues(alpha: .045)
+      ..strokeWidth = 1;
+    const step = 28.0;
+    for (var x = step; x < size.width; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+    }
+    for (var y = step; y < size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
+  }
+  @override
+  bool shouldRepaint(_GridPainter old) => old.dark != dark;
+}
+
 class TPage extends StatelessWidget {
   const TPage({
     super.key, required this.title, required this.children,
@@ -139,7 +203,9 @@ class TPage extends StatelessWidget {
         ],
       ),
       drawer: _accountDrawer(context, store),
-      body: SafeArea(
+      body: Stack(children: [
+        Positioned.fill(child: CustomPaint(painter: _GridPainter(context.isDark))),
+        SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 900),
@@ -156,7 +222,7 @@ class TPage extends StatelessWidget {
                       boxShadow: [BoxShadow(color: Pal.purple.withValues(alpha: .35), blurRadius: 28, offset: const Offset(0, 14))],
                     ),
                     child: Stack(children: [
-                      Positioned(right: -34, top: -44, child: Container(width: 130, height: 130, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Pal.tealBright.withValues(alpha: .35), width: 16)))),
+                      Positioned(right: -38, top: -34, child: Opacity(opacity: .55, child: HeroRings(size: 138))),
                       Positioned(right: 26, bottom: -8, child: Container(width: 12, height: 12, decoration: const BoxDecoration(gradient: Pal.goldGradient, shape: BoxShape.circle))),
                       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(mainAxisSize: MainAxisSize.min, children: [
@@ -168,7 +234,7 @@ class TPage extends StatelessWidget {
                         Text(title, style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: -1.3, height: 1.08)),
                         if (subtitle.isNotEmpty) ...[
                           const SizedBox(height: 10),
-                          Text(subtitle, style: const TextStyle(fontSize: 14.5, color: Color(0xFFBFD3EA), height: 1.5)),
+                          Text(subtitle, style: const TextStyle(fontSize: 14.5, color: Color(0xFFC5BFCA), height: 1.5)),
                         ],
                       ]),
                     ]),
@@ -180,6 +246,7 @@ class TPage extends StatelessWidget {
           ),
         ),
       ),
+      ]),
       bottomNavigationBar: nav && store.signedIn
           ? SafeArea(
               top: false,
@@ -211,9 +278,9 @@ class TPage extends StatelessWidget {
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(item.$3, color: selected ? Pal.plumDeep : const Color(0xFF93A7C4), size: 22),
+                                  Icon(item.$3, color: selected ? Pal.plumDeep : const Color(0xFFB8ADBF), size: 22),
                                   const SizedBox(height: 2),
-                                  Text(item.$1, style: TextStyle(fontSize: 10.5, fontWeight: selected ? FontWeight.w900 : FontWeight.w600, color: selected ? Pal.plumDeep : const Color(0xFF93A7C4))),
+                                  Text(item.$1, style: TextStyle(fontSize: 10.5, fontWeight: selected ? FontWeight.w900 : FontWeight.w600, color: selected ? Pal.plumDeep : const Color(0xFFB8ADBF))),
                                 ],
                               ),
                             ),
@@ -273,7 +340,7 @@ class TPage extends StatelessWidget {
                 Text(store.name.isEmpty ? 'Talaash user' : store.name,
                     style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Colors.white)),
                 if (store.email.isNotEmpty)
-                  Text(store.email, style: const TextStyle(fontSize: 13, color: Color(0xFFBFD3EA))),
+                  Text(store.email, style: const TextStyle(fontSize: 13, color: Color(0xFFC5BFCA))),
                 const SizedBox(height: 4),
                 Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(gradient: Pal.goldGradient, borderRadius: BorderRadius.circular(999)), child: Text(roleLabel, style: const TextStyle(fontSize: 11, color: Pal.plumDeep, fontWeight: FontWeight.w800))),
               ])),
@@ -323,7 +390,7 @@ class TPage extends StatelessWidget {
     ];
   }
 }
-class StatTile extends StatelessWidget {const StatTile(this.value,this.label,{super.key,this.icon=Icons.auto_graph});final String value,label;final IconData icon; @override Widget build(BuildContext ctx)=>Expanded(child:Container(margin:const EdgeInsets.only(bottom:16),padding:const EdgeInsets.all(20),decoration:BoxDecoration(gradient:Pal.heroGradient,borderRadius:BorderRadius.circular(22),boxShadow:Pal.softShadow(ctx.isDark)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(icon,color:Pal.tealBright),const SizedBox(height:10),Text(value,style:const TextStyle(fontSize:24,fontWeight:FontWeight.w900,color:Colors.white,letterSpacing:-.6)),Text(label,style:const TextStyle(fontSize:13,color:Color(0xFFBFD3EA)))])));}
+class StatTile extends StatelessWidget {const StatTile(this.value,this.label,{super.key,this.icon=Icons.auto_graph});final String value,label;final IconData icon; @override Widget build(BuildContext ctx)=>Expanded(child:Container(margin:const EdgeInsets.only(bottom:16),padding:const EdgeInsets.all(20),decoration:BoxDecoration(gradient:Pal.heroGradient,borderRadius:BorderRadius.circular(22),boxShadow:Pal.softShadow(ctx.isDark)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(icon,color:Pal.tealBright),const SizedBox(height:10),Text(value,style:const TextStyle(fontSize:24,fontWeight:FontWeight.w900,color:Colors.white,letterSpacing:-.6)),Text(label,style:const TextStyle(fontSize:13,color:Color(0xFFC5BFCA)))])));}
 class HeroBanner extends StatelessWidget {
   const HeroBanner({super.key,required this.heading,required this.caption,required this.cta,required this.onTap});
   final String heading,caption,cta;final VoidCallback onTap;
@@ -334,12 +401,13 @@ class HeroBanner extends StatelessWidget {
       decoration:BoxDecoration(borderRadius:BorderRadius.circular(28),color:Pal.plumDeep),
       child:Stack(fit:StackFit.expand,children:[
         Image.asset('assets/images/hero.jpg',fit:BoxFit.cover),
-        const DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(colors:[Color(0xEB050D1A),Color(0x990A2A52),Color(0x00065A5E)],stops:[0,.62,1]))),
+        const DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(colors:[Color(0xEB302B36),Color(0x993D2F45),Color(0x003D2F45)],stops:[0,.62,1]))),
+        Positioned(right:-18,bottom:-24,child:HeroRings(size:170)),
         Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
           const Text('A NEW DAY. NEW POSSIBILITIES.',style:TextStyle(fontSize:10,color:Pal.tealBright,letterSpacing:2.2,fontWeight:FontWeight.bold)),
           SizedBox(width:255,child:Text(heading,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:29,fontWeight:FontWeight.w900,height:1.15,letterSpacing:-.5))),
-          SizedBox(width:255,child:Text(caption,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFD7E6F5),height:1.35,fontSize:13))),
-          Align(alignment:Alignment.centerLeft,child:TButton(cta,onTap:onTap,icon:Icons.arrow_outward_rounded)),
+          SizedBox(width:255,child:Text(caption,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFE6DFEA),height:1.35,fontSize:13))),
+          Align(alignment:Alignment.centerLeft,child:TButton(cta,onTap:onTap,icon:Icons.arrow_outward_rounded,color:Pal.olive)),
         ])),
       ]),
     ),
@@ -378,7 +446,7 @@ Widget gigTile(BuildContext ctx,TGig g){
    NetworkCover(category:g.category,height:138,imageUrl:g.imageUrl),const SizedBox(height:13),
    Row(children:[tag(g.category),const Spacer(),Container(padding:const EdgeInsets.symmetric(horizontal:11,vertical:6),decoration:BoxDecoration(gradient:Pal.goldGradient,borderRadius:BorderRadius.circular(999)),child:Text('PKR ${g.price}',style:const TextStyle(fontWeight:FontWeight.w900,color:Pal.plumDeep,fontSize:13)))]),
    const SizedBox(height:12),tTitle(g.title,size:19),const SizedBox(height:6),secondary(g.description),const SizedBox(height:13),
-   Row(children:[avatar(g.owner,radius:16),const SizedBox(width:8),Expanded(child:Text('${g.owner} · ${g.views} views')),
+   Row(children:[avatar(g.owner,radius:16),const SizedBox(width:8),Expanded(child:Text(g.views>0?'${g.owner} · ${g.views} views':g.owner)),
      IconButton(tooltip:'Save gig',onPressed:(){g.saved=!g.saved;s.refresh();},icon:Icon(g.saved?Icons.bookmark:Icons.bookmark_border)),
      TButton('View',onTap:(){s.activeGigId=g.id;Nav.go(ctx,'gig_details');},icon:Icons.arrow_forward)])]));
 }
@@ -391,7 +459,7 @@ Widget projectTile(BuildContext ctx,TProject p){
      IconButton(tooltip:'Save project',onPressed:()=>s.toggleProjectSave(p),icon:Icon(s.savedProjects.contains(p.id)?Icons.bookmark:Icons.bookmark_outline)),
      TButton('Details',onTap:(){s.activeProjectId=p.id;Nav.go(ctx,'project_details');},icon:Icons.chevron_right)])]));
 }
-Widget memberTile(BuildContext ctx,TMember m){final s=TalaashScope.of(ctx);return TCard(child:Row(children:[avatar(m.name,photoUrl:m.photoUrl),const SizedBox(width:13),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(mainAxisSize:MainAxisSize.min,children:[Flexible(child:Text(m.name,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold))),if(m.verified)...[const SizedBox(width:5),verifiedTick()]]),secondary('${m.skill} · Semester ${m.semester} · ${m.sellerLevel.label}${m.premium?' · Premium':''} · ${m.followers} followers'),if(m.ratingCount>0)Row(children:[ratingStars(m.ratingAverage,size:15),const SizedBox(width:6),Text('${m.ratingAverage.toStringAsFixed(1)} (${m.ratingCount})',style:const TextStyle(fontSize:12))]),Text('From PKR ${m.rate}',style:const TextStyle(fontSize:12.5,color:Pal.tealDeep,fontWeight:FontWeight.w800))])),IconButton(onPressed:(){s.activeMemberId=m.id;Nav.go(ctx,'talent_profile');},icon:const Icon(Icons.chevron_right))]));}
+Widget memberTile(BuildContext ctx,TMember m){final s=TalaashScope.of(ctx);return TCard(child:Row(children:[avatar(m.name,photoUrl:m.photoUrl),const SizedBox(width:13),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(mainAxisSize:MainAxisSize.min,children:[Flexible(child:Text(m.name,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold))),if(m.verified)...[const SizedBox(width:5),verifiedTick()]]),secondary('${m.skill} · Semester ${m.semester} · ${m.sellerLevel.label}${m.premium?' · Premium':''}${m.followers>0?' · ${m.followers} followers':''}'),if(m.ratingCount>0)Row(children:[ratingStars(m.ratingAverage,size:15),const SizedBox(width:6),Text('${m.ratingAverage.toStringAsFixed(1)} (${m.ratingCount})',style:const TextStyle(fontSize:12))]),Text('From PKR ${m.rate}',style:const TextStyle(fontSize:12.5,color:Pal.tealDeep,fontWeight:FontWeight.w800))])),IconButton(onPressed:(){s.activeMemberId=m.id;Nav.go(ctx,'talent_profile');},icon:const Icon(Icons.chevron_right))]));}
 
 /// Profile completeness progress card; tap goes to Edit Profile.
 class ProfileCompletenessCard extends StatelessWidget {

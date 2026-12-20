@@ -1,44 +1,47 @@
 import 'package:flutter/material.dart';
 
-/// Talaash identity v3 (Dec 2026 redesign): deep navy ink, electric
-/// teal and gold on ice. The old cream/plum/olive palette is gone.
+/// Talaash identity matched to talaash.microx.tech: cream paper,
+/// plum ink, sage green, lavender and tan gold — the website's own
+/// palette, so app and web feel like one product.
 /// Field names are kept stable so screens keep compiling; the values
 /// are the new brand. Screens use [Pal] for accents; surfaces/text
 /// come from the active [ThemeData] so dark mode works everywhere.
 class Pal {
-  static const bg = Color(0xFFEAF0F7), // ice
-      ink = Color(0xFF0A1628), // navy ink text
-      muted = Color(0xFF5B6B82),
-      purple = Color(0xFF0B1F3A), // deep navy (primary)
-      plumDeep = Color(0xFF050D1A), // darkest ink navy
-      plumSoft = Color(0xFF14406E), // navy blue
-      accentGold = Color(0xFFFFC24B), // gold
-      lilac = Color(0xFFD9F6F0), // teal tint surface
-      olive = Color(0xFF00BFA6), // electric teal
-      gold = Color(0xFF9A6B00), // readable gold for text
-      line = Color(0xFFD5DFEC),
+  static const bg = Color(0xFFFAF8F2), // website cream
+      ink = Color(0xFF33273E), // website plum
+      muted = Color(0xFF5A5360),
+      purple = Color(0xFF33273E), // plum (primary)
+      plumDeep = Color(0xFF302B36), // website dark plum
+      plumSoft = Color(0xFFA78BCA), // lavender deep
+      accentGold = Color(0xFFD6CBA3), // website tan gold
+      lilac = Color(0xFFECE5F4), // lavender tint surface
+      olive = Color(0xFF86B06C), // website sage
+      gold = Color(0xFF756548), // readable tan for text
+      line = Color(0xFFD9D4CC),
       card = Color(0xFFFFFFFF);
-  static const tealBright = Color(0xFF00E5C7);
-  static const tealDeep = Color(0xFF00897B);
-  // Dark surfaces: the same navy identity, full-bleed.
-  static const darkBg = Color(0xFF050D1A),
-      darkCard = Color(0xFF0C1E36),
-      darkLine = Color(0xFF1D3557),
-      darkInk = Color(0xFFEDF4FF),
-      darkMuted = Color(0xFF93A7C4),
-      darkLilac = Color(0xFF0E2E3A);
+  /// Editorial serif for italic accent words, as on the website.
+  static const serif = 'Georgia';
+  static const tealBright = Color(0xFFB9D6A6); // sage light, readable on plum
+  static const tealDeep = Color(0xFF2F5D3A); // website auth green
+  // Dark surfaces: the same plum identity, full-bleed.
+  static const darkBg = Color(0xFF211B28),
+      darkCard = Color(0xFF302B36),
+      darkLine = Color(0xFF4C4451),
+      darkInk = Color(0xFFF4F0E9),
+      darkMuted = Color(0xFFB8ADBF),
+      darkLilac = Color(0xFF3A3342);
 
   static const brandGradient = LinearGradient(
     colors: [plumDeep, purple, plumSoft],
     begin: Alignment.topLeft, end: Alignment.bottomRight);
   static const heroGradient = LinearGradient(
-    colors: [plumDeep, Color(0xFF0A2A52), Color(0xFF065A5E)],
+    colors: [plumDeep, purple, Color(0xFF4D3D58)],
     begin: Alignment.topLeft, end: Alignment.bottomRight);
   static const oliveGradient = LinearGradient(
     colors: [tealDeep, olive, tealBright],
     begin: Alignment.topLeft, end: Alignment.bottomRight);
   static const goldGradient = LinearGradient(
-    colors: [Color(0xFFFFD97A), accentGold],
+    colors: [Color(0xFFE2D5A5), accentGold],
     begin: Alignment.topLeft, end: Alignment.bottomRight);
   static List<BoxShadow> softShadow(bool dark) => [
         BoxShadow(color: (dark ? Colors.black : purple).withValues(alpha: dark ? .45 : .10),
@@ -83,11 +86,11 @@ class Pal {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: olive,
-          foregroundColor: plumDeep,
+          backgroundColor: dark ? accentGold : purple,
+          foregroundColor: dark ? plumDeep : Colors.white,
           textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
         ),
       ),
       textButtonTheme: TextButtonThemeData(

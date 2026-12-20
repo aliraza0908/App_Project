@@ -57,6 +57,16 @@ class MyProfilePage extends StatelessWidget {
     final myGigs = s.gigs.where((g) => s.myGigs.contains(g) || g.owner == s.name).toList();
     final myPosts = s.posts.where((p) => p.author == s.name).take(2).toList();
     final connections = s.members.where((m) => m.connected).length;
+    // Counts live in their own small stats row below, never in the
+    // header, and a zero count is simply not shown.
+    final stats = <(int, String)>[
+      if (connections > 0) (connections, 'Connections'),
+      if (s.myFollowers > 0) (s.myFollowers, 'Followers'),
+      if (s.myFollowing > 0) (s.myFollowing, 'Following'),
+      if (s.myProfileViews > 0) (s.myProfileViews, 'Profile views'),
+      if (s.myCompletedOrders > 0) (s.myCompletedOrders, 'Completed orders'),
+      if (s.myEndorsements > 0) (s.myEndorsements, 'Endorsed skills'),
+    ];
 
     return TPage(title: 'My profile', tag: 'STUDENT / PROFILE', hero: false, children: [
       // ── Header: cover + overlapping photo + identity ──────────────
@@ -107,25 +117,8 @@ class MyProfilePage extends StatelessWidget {
                       Text('${s.myRatingAverage.toStringAsFixed(1)} (${s.myRatingCount})', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                     ],
                   ]),
-                  const SizedBox(height: 12),
-                  Wrap(spacing: 8, runSpacing: 8, children: [
-                    sellerLevelBadge(s.mySellerLevel),
-                    tag('${s.myCompletedOrders} completed orders'),
-                    tag('${s.myEndorsements} endorsed skills'),
-                  ]),
                   const SizedBox(height: 18),
-                  Row(children: [
-                    _count(context, '$connections', 'Connections'),
-                    _count(context, '${s.myFollowers}', 'Followers'),
-                    _count(context, '${s.myFollowing}', 'Following'),
-                    _count(context, '${s.myProfileViews}', 'Profile views'),
-                  ]),
-                  const SizedBox(height: 18),
-                  Row(children: [
-                    Expanded(child: TButton('Edit profile', icon: Icons.edit_outlined, onTap: () => Nav.go(context, 'edit_profile'))),
-                    const SizedBox(width: 10),
-                    Expanded(child: TButton('Gig analytics', outline: true, icon: Icons.auto_graph_outlined, onTap: () => Nav.go(context, 'gig_analytics'))),
-                  ]),
+                  TButton('Edit profile', icon: Icons.edit_outlined, onTap: () => Nav.go(context, 'edit_profile')),
                 ]),
               ),
             ]),
@@ -170,7 +163,11 @@ class MyProfilePage extends StatelessWidget {
                 child: const Icon(Icons.work_outline, color: Pal.plumDeep),
               ),
               title: Text(g.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text('${g.category} · ${g.views} views · ${g.applicationsCount} applications'),
+              subtitle: Text([
+                g.category,
+                if (g.views > 0) '${g.views} views',
+                if (g.applicationsCount > 0) '${g.applicationsCount} applications',
+              ].join(' · ')),
               trailing: Text('PKR ${g.price}', style: const TextStyle(fontWeight: FontWeight.w900, color: Pal.tealDeep)),
               onTap: () { s.activeGigId = g.id; Nav.go(context, 'gig_details'); },
             ),
@@ -216,6 +213,14 @@ class MyProfilePage extends StatelessWidget {
           ],
         ],
       ]),
+
+      // ── Stats (only counts above zero; hidden entirely when all zero) ──
+      if (stats.isNotEmpty)
+        _section('Your activity at a glance', [
+          Row(children: [for (final (value, label) in stats) _count(context, '$value', label)]),
+          const SizedBox(height: 14),
+          TButton('Gig analytics', outline: true, icon: Icons.auto_graph_outlined, onTap: () => Nav.go(context, 'gig_analytics')),
+        ]),
 
       // ── Activity ──────────────────────────────────────────────────
       sectionHeader('Activity', 'See feed', () => Nav.go(context, 'explore_feed')),

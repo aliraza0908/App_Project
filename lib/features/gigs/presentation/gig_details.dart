@@ -27,7 +27,10 @@ class _GigDetailsPageState extends State<GigDetailsPage> {
         Row(children: [
           tag(g.category),
           const SizedBox(width: 10),
-          Expanded(child: Text('${g.views} views · ${g.applicationsCount} applications',
+          Expanded(child: Text([
+            if (g.views > 0) '${g.views} views',
+            if (g.applicationsCount > 0) '${g.applicationsCount} applications',
+          ].join(' · '),
               textAlign: TextAlign.right,
               style: const TextStyle(fontSize: 13, color: Pal.muted))),
         ]),
@@ -38,7 +41,7 @@ class _GigDetailsPageState extends State<GigDetailsPage> {
         if (owner != null) ...[
           const SizedBox(height: 12),
           secondary(
-              '${owner.name} · ${owner.sellerLevel.label} · ${owner.completedOrders} completed orders${owner.verified ? ' · Verified' : ''}${owner.premium ? ' · Premium' : ''}'),
+              '${owner.name} · ${owner.sellerLevel.label}${owner.completedOrders > 0 ? ' · ${owner.completedOrders} completed orders' : ''}${owner.verified ? ' · Verified' : ''}${owner.premium ? ' · Premium' : ''}'),
         ],
       ])),
       sectionHeader('Choose a package'),

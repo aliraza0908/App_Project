@@ -68,8 +68,8 @@ class _SkeletonListState extends State<SkeletonList>
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
-        final base = context.isDark ? Pal.darkCard : const Color(0xFFDCE7F3);
-        final highlight = context.isDark ? Pal.darkLilac : const Color(0xFFF4F9FC);
+        final base = context.isDark ? Pal.darkCard : const Color(0xFFE9E2DA);
+        final highlight = context.isDark ? Pal.darkLilac : const Color(0xFFFBF8F2);
         final color = Color.lerp(base, highlight, _controller.value)!;
         Widget bar(double width, double height) => Container(
               width: width, height: height,

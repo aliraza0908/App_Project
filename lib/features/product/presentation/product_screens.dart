@@ -130,7 +130,7 @@ class EndorsementsPage extends StatelessWidget {
             Row(children: [
               const Icon(Icons.verified_outlined, color: Pal.purple),
               const SizedBox(width: 9),
-              Expanded(child: tTitle('${s.myEndorsements} endorsed skills', size: 18)),
+              Expanded(child: tTitle(s.myEndorsements > 0 ? '${s.myEndorsements} endorsed skills' : 'Endorsed skills', size: 18)),
             ]),
             const SizedBox(height: 8),
             secondary(

@@ -19,6 +19,7 @@ class FakeAuthRepository implements AuthRepository {
   );
   Object? googleError;
   String? completedRole;
+  String? resetEmail;
 
   @override
   String? get currentUid => null;
@@ -74,11 +75,11 @@ class FakeAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<void> sendReset(String email) async => resetEmail = email;
+  @override
   Future<void> resendVerification() async {}
   @override
   Future<bool> checkVerified() async => true;
-  @override
-  Future<void> sendReset(String email) async {}
   @override
   Future<void> deleteAccount(String password) async {}
   @override
@@ -100,6 +101,14 @@ AuthViewModel vmFor(FakeAuthRepository repo) => AuthViewModel(
     );
 
 void main() {
+  test('forgot password sends reset to the entered email', () async {
+    final repo = FakeAuthRepository();
+    final vm = vmFor(repo);
+    final ok = await vm.sendReset('student@cuisahiwal.edu.pk');
+    expect(ok, isTrue);
+    expect(repo.resetEmail, 'student@cuisahiwal.edu.pk');
+  });
+
   test('GitHub sign-in returns a social result needing role', () async {
     final vm = vmFor(FakeAuthRepository());
     final result = await vm.signInWithGitHub();

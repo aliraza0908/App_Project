@@ -92,8 +92,7 @@ class FirebaseAuthDatasource {
     // if a later write fails, the user must still receive the link
     // (previously a Firestore/display-name failure silently stopped
     // the verification email from ever being sent).
-    await _auth.setLanguageCode('en');
-    await user.sendEmailVerification();
+    await _sendAuthEmail((settings) => user.sendEmailVerification(settings));
     await user.updateDisplayName(name);
     await _db.collection('users').doc(user.uid).set({
       'name': name,
@@ -114,8 +113,8 @@ class FirebaseAuthDatasource {
     }
     await user.reload();
     if (_auth.currentUser?.emailVerified ?? false) return;
-    await _auth.setLanguageCode('en');
-    await _auth.currentUser!.sendEmailVerification();
+    await _sendAuthEmail(
+        (settings) => _auth.currentUser!.sendEmailVerification(settings));
   }
 
   Future<bool> checkVerified() async {
@@ -123,10 +122,37 @@ class FirebaseAuthDatasource {
     return _auth.currentUser?.emailVerified ?? false;
   }
 
-  Future<void> sendReset(String email) async {
+  /// Continue URL for auth emails: after resetting/verifying, the
+  /// user lands back on the Talaash web app. The domain must be in
+  /// Firebase Console -> Authentication -> Settings -> Authorized
+  /// domains (talaash-app-amber.vercel.app was added 15 Dec 2026).
+  static final ActionCodeSettings _actionSettings = ActionCodeSettings(
+    url: 'https://talaash-app-amber.vercel.app',
+    handleCodeInApp: false,
+  );
+
+  /// Sends an auth email with our continue URL. If Firebase rejects
+  /// the URL (domain not authorized yet), retries without it so the
+  /// email ALWAYS goes out — a missing continue URL must never
+  /// break password reset or verification.
+  Future<void> _sendAuthEmail(Future<void> Function(ActionCodeSettings?) send) async {
     await _auth.setLanguageCode('en');
-    await _auth.sendPasswordResetEmail(email: email);
+    try {
+      await send(_actionSettings);
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'unauthorized-continue-uri' ||
+          e.code == 'invalid-continue-uri' ||
+          e.code == 'missing-continue-uri') {
+        await send(null);
+      } else {
+        rethrow;
+      }
+    }
   }
+
+  Future<void> sendReset(String email) =>
+      _sendAuthEmail((settings) =>
+          _auth.sendPasswordResetEmail(email: email, actionCodeSettings: settings));
 
   /// Deletes the account (Play Store requirement): re-authenticates with
   /// the password, removes the profile document and its private

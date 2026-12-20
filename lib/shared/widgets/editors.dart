@@ -119,6 +119,7 @@ class _AuthEditorState extends State<AuthEditor> {
       confirmPassword = TextEditingController(),
       fullName = TextEditingController();
   bool hidden = true;
+  bool resetSent = false;
 
   @override
   void dispose() {
@@ -188,7 +189,11 @@ class _AuthEditorState extends State<AuthEditor> {
       default:
         final ok = await vm.sendReset(email.text.trim());
         if (!mounted) return;
-        toast(context, ok ? 'If an account exists for this email, a reset link has been sent. Check your inbox and spam folder.' : (vm.error ?? 'Could not send reset link'));
+        if (ok) {
+          setState(() => resetSent = true);
+        } else {
+          toast(context, vm.error ?? 'Could not send reset link');
+        }
     }
   }
 
@@ -325,6 +330,22 @@ class _AuthEditorState extends State<AuthEditor> {
       tag: 'TALAASH / ACCOUNT',
       nav: false,
       children: [
+        if (resetSent) ...[
+          TCard(
+            color: Pal.lilac,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Icon(Icons.mark_email_read_outlined, color: Pal.tealDeep, size: 26),
+                const SizedBox(width: 11),
+                Expanded(child: tTitle('Reset link sent', size: 19)),
+              ]),
+              const SizedBox(height: 9),
+              secondary('If an account exists for ${email.text.trim()}, a password reset link has been sent. Open the email, tap the link and choose a new password. If it does not arrive in a few minutes, check your spam folder, then tap Send again.'),
+              const SizedBox(height: 14),
+              TButton('Back to sign in', icon: Icons.login_rounded, onTap: () => Nav.go(context, 'sign_in')),
+            ]),
+          ),
+        ],
         TCard(
           child: Form(
             key: form,

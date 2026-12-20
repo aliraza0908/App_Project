@@ -56,6 +56,7 @@ class _TalaashAppState extends State<TalaashApp> {
     deleteAccount: DeleteAccount(store.authRepository),
     signInWithGoogle: SignInWithGoogle(store.authRepository),
     signInWithApple: SignInWithApple(store.authRepository),
+    signInWithGitHub: SignInWithGitHub(store.authRepository),
     completeSocialSignUp: CompleteSocialSignUp(store.authRepository),
   );
   late final GigsViewModel gigsViewModel = GigsViewModel(store.gigRepository);

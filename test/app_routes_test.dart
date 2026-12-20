@@ -17,7 +17,7 @@ void main() {
     await tester.pumpWidget(const TalaashApp());
     expect(find.text('talaash'), findsOneWidget);
     expect(find.textContaining('Find your next opportunity'), findsWidgets);
-    expect(find.byIcon(Icons.auto_awesome), findsWidgets);
+    expect(find.byIcon(Icons.search_rounded), findsWidgets);
     expect(find.text('Flutter Demo Home Page'), findsNothing);
   });
 }

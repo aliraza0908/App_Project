@@ -6,6 +6,7 @@ import '../../data/store.dart';
 import 'pieces.dart';
 import '../../core/router.dart';
 import '../../core/theme.dart';
+import '../../core/config/access_config.dart';
 
 class EntryEditor extends StatefulWidget {
   const EntryEditor({super.key,required this.mode});final String mode;
@@ -53,8 +54,9 @@ class _EntryEditorState extends State<EntryEditor> {
   }
   Widget imagePickerRow(String label)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     const SizedBox(height:6),
-    OutlinedButton.icon(onPressed:uploading?null:()=>pickMedia('Photo'),
-      icon:const Icon(Icons.image_outlined),label:Text(mediaName==null?label:'Change image')),
+    SizedBox(width:double.infinity,child:OutlinedButton.icon(onPressed:uploading?null:()=>pickMedia('Photo'),
+      style:OutlinedButton.styleFrom(padding:const EdgeInsets.symmetric(vertical:16),side:const BorderSide(color:Pal.olive,width:1.4),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)),foregroundColor:Pal.tealDeep,textStyle:const TextStyle(fontWeight:FontWeight.w800)),
+      icon:const Icon(Icons.add_photo_alternate_outlined),label:Text(mediaName==null?label:'Change image'))),
     SelectedMediaPreview(bytes:mediaBytes,name:mediaName),
     if(uploading)...[LinearProgressIndicator(value:uploadProgress>0?uploadProgress:null),
       const SizedBox(height:6),secondary('Uploading ${(uploadProgress*100).round()}%')],
@@ -71,23 +73,23 @@ class _EntryEditorState extends State<EntryEditor> {
   return TPage(title:title,tag:'CREATE / MANAGE',subtitle:'Complete the fields below. Changes are saved to your Talaash account.',children:[
     TCard(child:Form(key:keyForm,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       if(isPost)...[
-        TInput('What have you been working on?',controller:a,validator:requiredText,maxLines:5),
-        const Text('Type of update',style:TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:8),
+        TInput('What have you been working on?',controller:a,validator:requiredText,maxLines:5,hint:'Share a win, a project or a question...'),
+        const Text('Type of update',style:TextStyle(fontSize:13.5,fontWeight:FontWeight.w800)),const SizedBox(height:10),
         Wrap(spacing:9,children:[for(final k in ['Update','Photo','Video','Project'])ChoiceChip(label:Text(k),selected:kind==k,onSelected:(_){
           if(k=='Photo'||k=='Video'){pickMedia(k);}else{setState(() {kind=k;mediaBytes=null;mediaName=null;});}
         })]),
         SelectedMediaPreview(bytes:mediaBytes,name:mediaName,video:kind=='Video'),
         const SizedBox(height:12),secondary('Photos upload to your Talaash storage and appear in the feed.'),
       ] else if(isProfile)...[
-        TInput('Full name',controller:a,validator:requiredText),TInput('About',controller:b,validator:requiredText,maxLines:3),TInput('Skills (comma separated)',controller:c,validator:requiredText),TInput('Semester',controller:d,keyboardType:TextInputType.number,validator:(v){final n=int.tryParse(v??'');return n==null||n<1||n>12?'Enter semester 1–12':null;}),imagePickerRow('Add profile photo'),
+        TInput('Full name',controller:a,validator:requiredText,icon:Icons.person_outline,hint:'Your full name'),TInput('About',controller:b,validator:requiredText,maxLines:3,helper:'Who you are, what you build, what you are looking for.'),TInput('Skills',controller:c,validator:requiredText,icon:Icons.bolt_outlined,hint:'Flutter, AI, Python',helper:'Separate skills with commas. Smart matching uses these.'),TInput('Semester',controller:d,keyboardType:TextInputType.number,icon:Icons.school_outlined,hint:'6',validator:(v){final n=int.tryParse(v??'');return n==null||n<1||n>12?'Enter semester 1–12':null;}),imagePickerRow('Add profile photo'),
       ] else if(isPortfolio)...[
-        TInput('Project name',controller:a,validator:requiredText),TInput('Project description',controller:c,maxLines:3,validator:requiredText),imagePickerRow('Add project image'),
+        TInput('Project name',controller:a,validator:requiredText,icon:Icons.folder_special_outlined),TInput('Project description',controller:c,maxLines:3,validator:requiredText,helper:'What you built, tools used and the result.'),imagePickerRow('Add project image'),
       ] else ...[
-        TInput(isGig?'Gig title':'Project title',controller:a,validator:(v)=>v==null||v.trim().length<6?'Title must have at least 6 characters':null),
-        TInput(isGig?'Starting price (PKR)':'Budget (PKR)',controller:b,keyboardType:TextInputType.number,validator:positivePrice),
-        const Text('Category',style:TextStyle(fontWeight:FontWeight.w600)),
-        DropdownButtonFormField<String>(initialValue:category,items:[for(final v in ['Development','Design','AI & Data','Writing','Marketing'])DropdownMenuItem(value:v,child:Text(v))],onChanged:(v)=>setState(()=>category=v??category)),const SizedBox(height:15),
-        TInput('Detailed description',controller:c,maxLines:5,validator:(v)=>v==null||v.trim().length<20?'Description must have at least 20 characters':null),
+        TInput(isGig?'Gig title':'Project title',controller:a,icon:Icons.title_rounded,hint:isGig?'I will build your Flutter app UI':'Need a landing page for my shop',helper:'Clear titles get more clicks.',validator:(v)=>v==null||v.trim().length<6?'Title must have at least 6 characters':null),
+        TInput(isGig?'Starting price (PKR)':'Budget (PKR)',controller:b,keyboardType:TextInputType.number,validator:positivePrice,icon:Icons.payments_outlined,hint:'15000'),
+        const Text('Category',style:TextStyle(fontSize:13.5,fontWeight:FontWeight.w800)),const SizedBox(height:8),
+        DropdownButtonFormField<String>(initialValue:category,decoration:const InputDecoration(prefixIcon:Icon(Icons.category_outlined,color:Pal.tealDeep,size:21)),items:[for(final v in ['Development','Design','AI & Data','Writing','Marketing'])DropdownMenuItem(value:v,child:Text(v))],onChanged:(v)=>setState(()=>category=v??category)),const SizedBox(height:15),
+        TInput('Detailed description',controller:c,maxLines:5,helper:'What is included, delivery time and what you need from the client.',validator:(v)=>v==null||v.trim().length<20?'Description must have at least 20 characters':null),
       ],
       const SizedBox(height:14),SizedBox(width:double.infinity,child:TButton(isEdit?'Save changes':'Publish',icon:Icons.check_rounded,onTap:()async{if(uploading||!keyForm.currentState!.validate())return;
       if(isPost){if((kind=='Photo'||kind=='Video')&&mediaName==null){toast(context,'Select a $kind file before publishing');return;}String? url;if(kind=='Photo'){url=await uploadPicked('posts');if(url==null)return;}if(!context.mounted)return;s.createPost(a.text.trim(),kind,mediaBytes:mediaBytes,mediaName:mediaName,mediaUrl:url);toast(context,'Post published');Nav.replace(context,'student_home');}
@@ -191,9 +193,13 @@ class _AuthEditorState extends State<AuthEditor> {
   }
 
 
-  Future<void> socialSignIn(TalaashStore s, {required bool google}) async {
+  Future<void> socialSignIn(TalaashStore s, {required String provider}) async {
     final vm = TalaashScope.auth(context);
-    final result = google ? await vm.signInWithGoogle() : await vm.signInWithApple();
+    final result = provider == 'google'
+        ? await vm.signInWithGoogle()
+        : provider == 'github'
+            ? await vm.signInWithGitHub()
+            : await vm.signInWithApple();
     if (!mounted) return;
     if (result == null) {
       toast(context, vm.error ?? 'Sign-in failed. Please try again.');
@@ -274,9 +280,9 @@ class _AuthEditorState extends State<AuthEditor> {
           onPressed: onTap,
           style: OutlinedButton.styleFrom(
             backgroundColor: context.surfaceColor,
-            foregroundColor: Pal.purple,
+            foregroundColor: context.inkColor,
             side: BorderSide(color: context.lineColor),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
           ),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             mark,
@@ -324,26 +330,33 @@ class _AuthEditorState extends State<AuthEditor> {
             key: form,
             child: Column(children: [
               if (signup)
-                TInput('Full name', controller: fullName, validator: requiredText),
+                TInput('Full name', controller: fullName, validator: requiredText, icon: Icons.person_outline, hint: 'Your full name'),
               if (!verify)
                 TInput('Email address',
                     controller: email,
-                    keyboardType: TextInputType.emailAddress,
+                    keyboardType: TextInputType.emailAddress, icon: Icons.mail_outline_rounded, hint: 'you@example.com',
+                    helper: signup && s.role == 'student'
+                        ? 'Students must register with their university email (.edu.pk)'
+                        : null,
                     validator: (v) {
                       final text = (v ?? '').trim();
-                      return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(text)
-                          ? null
-                          : 'Enter a valid email address';
+                      if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(text)) {
+                        return 'Enter a valid email address';
+                      }
+                      if (signup && !AccessConfig.canRegisterAs(s.role, text)) {
+                        return AccessConfig.studentEmailError;
+                      }
+                      return null;
                     }),
               if (signin || signup)
-                TInput('Password (minimum 8 characters)',
+                TInput('Password', hint: 'Minimum 8 characters', icon: Icons.lock_outline_rounded,
                     controller: password,
                     obscure: hidden,
                     validator: (v) => (v ?? '').length >= 8
                         ? null
                         : 'Password must have 8+ characters'),
               if (signup)
-                TInput('Confirm password',
+                TInput('Confirm password', icon: Icons.lock_outline_rounded, hint: 'Repeat your password',
                     controller: confirmPassword,
                     obscure: hidden,
                     validator: (v) =>
@@ -408,13 +421,19 @@ class _AuthEditorState extends State<AuthEditor> {
                           color: Color(0xFF4285F4),
                           fontSize: 22,
                           fontWeight: FontWeight.w800)),
-                  onTap: busy ? () {} : () => socialSignIn(s, google: true),
+                  onTap: busy ? () {} : () => socialSignIn(s, provider: 'google'),
+                ),
+                const SizedBox(height: 12),
+                socialButton(
+                  label: 'Continue with GitHub',
+                  mark: Icon(Icons.code_rounded, color: context.inkColor, size: 24),
+                  onTap: busy ? () {} : () => socialSignIn(s, provider: 'github'),
                 ),
                 const SizedBox(height: 12),
                 socialButton(
                   label: 'Continue with Apple',
                   mark: Icon(Icons.apple, color: context.inkColor, size: 24),
-                  onTap: busy ? () {} : () => socialSignIn(s, google: false),
+                  onTap: busy ? () {} : () => socialSignIn(s, provider: 'apple'),
                 ),
               ]);
             },

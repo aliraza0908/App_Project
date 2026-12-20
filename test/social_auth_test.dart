@@ -55,6 +55,14 @@ class FakeAuthRepository implements AuthRepository {
             emailVerified: true),
       );
   @override
+  Future<SocialSignInResult> signInWithGitHub() async =>
+      const SocialSignInResult(
+        uid: 'u3',
+        name: 'GitHub User',
+        email: 'dev@example.com',
+        provider: 'github',
+      );
+  @override
   Future<AppUser> completeSocialSignUp(String role) async {
     completedRole = role;
     return AppUser(
@@ -87,10 +95,19 @@ AuthViewModel vmFor(FakeAuthRepository repo) => AuthViewModel(
       deleteAccount: DeleteAccount(repo),
       signInWithGoogle: SignInWithGoogle(repo),
       signInWithApple: SignInWithApple(repo),
+      signInWithGitHub: SignInWithGitHub(repo),
       completeSocialSignUp: CompleteSocialSignUp(repo),
     );
 
 void main() {
+  test('GitHub sign-in returns a social result needing role', () async {
+    final vm = vmFor(FakeAuthRepository());
+    final result = await vm.signInWithGitHub();
+    expect(result, isNotNull);
+    expect(result!.provider, 'github');
+    expect(result.needsRole, isTrue);
+  });
+
   group('Social sign-in', () {
     test('first-time Google user needs role selection', () async {
       final vm = vmFor(FakeAuthRepository());

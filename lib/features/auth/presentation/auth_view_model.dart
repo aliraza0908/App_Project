@@ -10,7 +10,7 @@ import '../domain/usecases/social_sign_in.dart';
 /// ViewModel (MVVM): holds auth screen state (loading / error) and runs
 /// use cases. Views only render state and forward taps — no Firebase here.
 class AuthViewModel extends ChangeNotifier {
-  AuthViewModel({required SignIn signIn, required SignUp signUp, required SendPasswordReset sendReset, required CheckEmailVerified checkVerified, required SignOut signOut, required ResendVerification resendVerification, required DeleteAccount deleteAccount, required SignInWithGoogle signInWithGoogle, required SignInWithApple signInWithApple, required CompleteSocialSignUp completeSocialSignUp})
+  AuthViewModel({required SignIn signIn, required SignUp signUp, required SendPasswordReset sendReset, required CheckEmailVerified checkVerified, required SignOut signOut, required ResendVerification resendVerification, required DeleteAccount deleteAccount, required SignInWithGoogle signInWithGoogle, required SignInWithApple signInWithApple, required SignInWithGitHub signInWithGitHub, required CompleteSocialSignUp completeSocialSignUp})
       : _signIn = signIn,
         _signUp = signUp,
         _sendReset = sendReset,
@@ -20,6 +20,7 @@ class AuthViewModel extends ChangeNotifier {
         _deleteAccount = deleteAccount,
         _signInWithGoogle = signInWithGoogle,
         _signInWithApple = signInWithApple,
+        _signInWithGitHub = signInWithGitHub,
         _completeSocialSignUp = completeSocialSignUp;
   final SignIn _signIn;
   final SignUp _signUp;
@@ -30,6 +31,7 @@ class AuthViewModel extends ChangeNotifier {
   final DeleteAccount _deleteAccount;
   final SignInWithGoogle _signInWithGoogle;
   final SignInWithApple _signInWithApple;
+  final SignInWithGitHub _signInWithGitHub;
   final CompleteSocialSignUp _completeSocialSignUp;
 
   bool loading = false;
@@ -51,6 +53,8 @@ class AuthViewModel extends ChangeNotifier {
   Future<SocialSignInResult?> signInWithGoogle() => _social(_signInWithGoogle);
 
   Future<SocialSignInResult?> signInWithApple() => _social(_signInWithApple);
+
+  Future<SocialSignInResult?> signInWithGitHub() => _social(_signInWithGitHub);
 
   Future<SocialSignInResult?> _social(
       Future<SocialSignInResult> Function() action) async {

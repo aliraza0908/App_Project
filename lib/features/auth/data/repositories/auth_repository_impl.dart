@@ -39,6 +39,10 @@ class AuthRepositoryImpl implements AuthRepository {
       _social(await _datasource.signInWithApple());
 
   @override
+  Future<SocialSignInResult> signInWithGitHub() async =>
+      _social(await _datasource.signInWithGitHub());
+
+  @override
   Future<AppUser> completeSocialSignUp(String role) async {
     final map = await _datasource.completeSocialSignUp(role);
     return AppUser(
@@ -108,6 +112,9 @@ class AuthRepositoryImpl implements AuthRepository {
           return 'Sign-in was cancelled.';
         case 'account-exists-with-different-credential':
           return 'An account already exists with this email using a different sign-in method. Please sign in with that method.';
+        case 'student-email-required':
+          return error.message ??
+              'Students must register with their university email (.edu.pk)';
         case 'google-no-id-token':
           return error.message ??
               'Google sign-in is not fully configured yet. Please use email sign-in for now.';

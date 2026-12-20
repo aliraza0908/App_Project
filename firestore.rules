@@ -8,10 +8,26 @@ service cloud.firestore {
     function isOwner(userId) {
       return signedIn() && request.auth.uid == userId;
     }
+    // Admin = stored role 'admin' OR email on the allowlist in
+    // config/admins { emails: [...] }, managed in Firebase Console.
+    function isAllowlistedAdmin() {
+      return signedIn()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/config/admins)
+        && request.auth.token.email in
+             get(/databases/$(database)/documents/config/admins).data.get('emails', []);
+    }
     function isAdmin() {
       return signedIn()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+        && (isAllowlistedAdmin()
+          || (exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'));
+    }
+    // Students are university-only: their auth email must be .edu.pk.
+    function isUniversityEmail() {
+      return signedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('[^@]+@([^@]+\\.)?edu\\.pk');
     }
     function changedOnly(fields) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
@@ -70,7 +86,8 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if signedIn();
       allow create: if isOwner(userId)
-        && request.resource.data.role in ['student', 'client'];
+        && request.resource.data.role in ['student', 'client']
+        && (request.resource.data.role != 'student' || isUniversityEmail());
       allow update: if isOwner(userId)
         && request.resource.data.role == resource.data.role
         // Users can request verification but never grant their own tick,
@@ -440,9 +457,19 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+
+    // Admin allowlist config: signed-in users may read it (the app
+    // checks whether their email is listed); only an existing admin
+    // may write it from the app. Ali manages it in Firebase Console.
+    match /config/{docId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
     // Everything else is denied.
     match /{document=**} {
       allow read, write: if false;
     }
+
   }
 }

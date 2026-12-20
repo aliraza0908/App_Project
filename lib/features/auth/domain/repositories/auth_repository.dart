@@ -10,6 +10,7 @@ abstract class AuthRepository {
   Future<void> signUp({required String name, required String email, required String password, required String role});
   Future<SocialSignInResult> signInWithGoogle();
   Future<SocialSignInResult> signInWithApple();
+  Future<SocialSignInResult> signInWithGitHub();
 
   /// Creates the users/{uid} profile for a first-time social user after
   /// they choose Student or Client. Admin is never self-selected.

@@ -163,12 +163,18 @@ class _GigFormScreenState extends State<GigFormScreen> {
     if (!found) navigator.pushNamed('/my_gigs');
   }
 
-  InputDecoration _decoration(String label, {String? helper, String? prefix}) =>
-      InputDecoration(labelText: label, helperText: helper, prefixText: prefix);
+  InputDecoration _decoration(String label, {String? helper, String? prefix, String? hint}) =>
+      InputDecoration(hintText: hint ?? label, helperText: helper, prefixText: prefix,
+          prefixStyle: const TextStyle(fontWeight: FontWeight.w800, color: Pal.tealDeep));
+
+  Widget _label(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(text, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+      );
 
   @override
   Widget build(BuildContext context) {
-    const gap = SizedBox(height: 14);
+    const gap = SizedBox(height: 18);
     return PopScope(
       canPop: !_saving,
       child: TPage(
@@ -183,14 +189,16 @@ class _GigFormScreenState extends State<GigFormScreen> {
               key: _form,
               autovalidateMode: _autovalidate,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                _label('Gig title'),
                 TextFormField(
                   controller: _title,
                   enabled: !_saving,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: _decoration('Gig title', helper: '5–60 characters, must be unique'),
+                  decoration: _decoration('Gig title', hint: 'I will build your Flutter app UI', helper: '5–60 characters, must be unique'),
                   validator: GigValidators.title,
                 ),
                 gap,
+                _label('Category'),
                 DropdownButtonFormField<String>(
                   initialValue: _category,
                   decoration: _decoration('Category'),
@@ -201,34 +209,41 @@ class _GigFormScreenState extends State<GigFormScreen> {
                 gap,
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Expanded(
-                    child: TextFormField(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      _label('Price'),
+                      TextFormField(
                       controller: _price,
                       enabled: !_saving,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: _decoration('Price', prefix: 'PKR ', helper: '500 – 500,000'),
                       validator: GigValidators.price,
-                    ),
+                      ),
+                    ]),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: TextFormField(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      _label('Delivery (days)'),
+                      TextFormField(
                       controller: _days,
                       enabled: !_saving,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: _decoration('Delivery (days)', helper: '1 – 60'),
                       validator: GigValidators.deliveryDays,
-                    ),
+                      ),
+                    ]),
                   ),
                 ]),
                 gap,
+                _label('Description'),
                 TextFormField(
                   controller: _description,
                   enabled: !_saving,
                   maxLines: 4,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: _decoration('Description', helper: '20–500 characters'),
+                  decoration: _decoration('Description', hint: 'What is included, delivery and revisions...', helper: '20–500 characters'),
                   validator: GigValidators.description,
                 ),
                 const SizedBox(height: 4),
@@ -250,11 +265,12 @@ class _GigFormScreenState extends State<GigFormScreen> {
                   ),
                 ),
                 gap,
+                _label('Contact email'),
                 TextFormField(
                   controller: _email,
                   enabled: !_saving,
                   keyboardType: TextInputType.emailAddress,
-                  decoration: _decoration('Contact email'),
+                  decoration: _decoration('Contact email', hint: 'you@example.com'),
                   validator: GigValidators.email,
                 ),
                 const SizedBox(height: 6),
@@ -282,25 +298,27 @@ class _GigFormScreenState extends State<GigFormScreen> {
                 const SizedBox(height: 6),
                 const Divider(),
                 const SizedBox(height: 6),
-                Text('Packages', style: Theme.of(context).textTheme.titleMedium),
+                sectionHeader('Packages'),
                 const SizedBox(height: 4),
                 const Text('Basic uses the price and delivery above. Set Standard and Premium tiers, or leave blank for smart defaults. Each higher tier must cost more.'),
                 gap,
                 Row(children: [
-                  Expanded(child: TextFormField(controller: _stdPrice, enabled: !_saving, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: _decoration('Standard price', prefix: 'PKR '))),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_label('Standard price'), TextFormField(controller: _stdPrice, enabled: !_saving, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: _decoration('Standard price', prefix: 'PKR '))])),
                   const SizedBox(width: 12),
-                  Expanded(child: TextFormField(controller: _stdDays, enabled: !_saving, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: _decoration('Standard delivery (days)'))),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_label('Standard delivery (days)'), TextFormField(controller: _stdDays, enabled: !_saving, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: _decoration('Standard delivery (days)'))])),
                 ]),
                 gap,
-                TextFormField(controller: _stdFeatures, enabled: !_saving, decoration: _decoration('Standard features (comma separated)')),
+                _label('Standard features'),
+                TextFormField(controller: _stdFeatures, enabled: !_saving, decoration: _decoration('Standard features', hint: 'Source code, 2 revisions, priority support', helper: 'Separate features with commas')),
                 gap,
                 Row(children: [
-                  Expanded(child: TextFormField(controller: _prmPrice, enabled: !_saving, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: _decoration('Premium price', prefix: 'PKR '))),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_label('Premium price'), TextFormField(controller: _prmPrice, enabled: !_saving, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: _decoration('Premium price', prefix: 'PKR '))])),
                   const SizedBox(width: 12),
-                  Expanded(child: TextFormField(controller: _prmDays, enabled: !_saving, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: _decoration('Premium delivery (days)'))),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_label('Premium delivery (days)'), TextFormField(controller: _prmDays, enabled: !_saving, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: _decoration('Premium delivery (days)'))])),
                 ]),
                 gap,
-                TextFormField(controller: _prmFeatures, enabled: !_saving, decoration: _decoration('Premium features (comma separated)')),
+                _label('Premium features'),
+                TextFormField(controller: _prmFeatures, enabled: !_saving, decoration: _decoration('Premium features', hint: 'Source code, 2 revisions, priority support', helper: 'Separate features with commas')),
                 const SizedBox(height: 6),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -315,15 +333,16 @@ class _GigFormScreenState extends State<GigFormScreen> {
                   child: FilledButton.icon(
                     onPressed: _saving ? null : _save,
                     style: FilledButton.styleFrom(
-                      backgroundColor: Pal.purple,
-                      padding: const EdgeInsets.symmetric(vertical: 15),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                      backgroundColor: Pal.olive,
+                      foregroundColor: Pal.plumDeep,
+                      padding: const EdgeInsets.symmetric(vertical: 17),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                     ),
                     icon: _saving
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Pal.plumDeep))
                         : const Icon(Icons.check_rounded, size: 18),
                     label: Text(_saving ? 'Saving…' : _isEdit ? 'Save changes' : 'Create gig',
-                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5)),
                   ),
                 ),
               ]),

@@ -7,6 +7,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
+import '../../../../core/config/access_config.dart';
 
 /// Datasource (data layer): the only place that talks to Firebase Auth
 /// and the users/{uid} profile document for authentication.
@@ -35,11 +36,56 @@ class FirebaseAuthDatasource {
   Future<Map<String, dynamic>> signIn(String email, String password) async {
     final cred = await _auth.signInWithEmailAndPassword(email: email, password: password);
     final doc = await _db.collection('users').doc(cred.user!.uid).get();
+    final data = doc.data();
+    final role = await _effectiveRole(email, data?['role'] as String?);
+    await _enforceStudentEmail(role, email);
     return {'uid': cred.user!.uid, 'email': email,
-      'emailVerified': cred.user!.emailVerified, ...?doc.data()};
+      'emailVerified': cred.user!.emailVerified, ...?data, 'role': role};
+  }
+
+  /// Student accounts are university-only: a student profile whose
+  /// email is not .edu.pk is signed straight back out with a clear
+  /// message. Clients and admins are unaffected.
+  Future<void> _enforceStudentEmail(String? role, String email) async {
+    if (role == 'student' && !AccessConfig.isUniversityEmail(email)) {
+      await _auth.signOut();
+      throw FirebaseAuthException(
+        code: 'student-email-required',
+        message: AccessConfig.studentEmailError,
+      );
+    }
+  }
+
+  /// Admin allowlist: emails listed in Firestore config/admins
+  /// (field `emails`) get admin portal access from their own
+  /// profile, whatever their stored role says. Managed by Ali in
+  /// Firebase Console; no app update needed to add/remove admins.
+  Future<String?> _effectiveRole(String email, String? storedRole) async {
+    if (storedRole == 'admin') return 'admin';
+    if (AccessConfig.isAdminEmail(email)) return 'admin';
+    try {
+      final config = await _db
+          .collection(AccessConfig.adminConfigCollection)
+          .doc(AccessConfig.adminConfigDocument)
+          .get();
+      final emails = (config.data()?[AccessConfig.adminEmailsField] as List?)
+              ?.map((e) => '$e')
+              .toList() ??
+          const <String>[];
+      if (AccessConfig.isAdminEmail(email, emails)) return 'admin';
+    } catch (_) {
+      // Config doc missing/unreadable: fall back to the stored role.
+    }
+    return storedRole;
   }
 
   Future<void> signUp({required String name, required String email, required String password, required String role}) async {
+    if (!AccessConfig.canRegisterAs(role, email)) {
+      throw FirebaseAuthException(
+        code: 'student-email-required',
+        message: AccessConfig.studentEmailError,
+      );
+    }
     final cred = await _auth.createUserWithEmailAndPassword(email: email, password: password);
     final user = cred.user!;
     // Send the verification email FIRST, before any profile writes:
@@ -192,6 +238,25 @@ class FirebaseAuthDatasource {
     return _socialResult(cred.user!, 'apple');
   }
 
+  /// GitHub sign-in via Firebase OAuth provider. Needs the GitHub
+  /// provider enabled in Firebase Console (Authentication ->
+  /// Sign-in method -> GitHub) with a GitHub OAuth app's client ID
+  /// and secret; until then Firebase throws 'operation-not-allowed'
+  /// and the UI shows a graceful message. The student .edu.pk rule
+  /// is enforced exactly like Google/Apple.
+  Future<Map<String, dynamic>> signInWithGitHub() async {
+    final provider = GithubAuthProvider()
+      ..addScope('user:email')
+      ..addScope('read:user');
+    final UserCredential cred;
+    if (kIsWeb) {
+      cred = await _auth.signInWithPopup(provider);
+    } else {
+      cred = await _auth.signInWithProvider(provider);
+    }
+    return _socialResult(cred.user!, 'github');
+  }
+
   /// Existing profile -> straight in. No profile yet -> the UI asks the
   /// user to choose Student or Client, then [completeSocialSignUp]
   /// creates the document (same shape as email sign-up).
@@ -199,13 +264,16 @@ class FirebaseAuthDatasource {
       User user, String provider) async {
     final doc = await _db.collection('users').doc(user.uid).get();
     final data = doc.data();
+    final email = (data?['email'] as String?) ?? user.email ?? '';
+    final role = await _effectiveRole(email, data?['role'] as String?);
+    if (data != null) await _enforceStudentEmail(role, email);
     return {
       'uid': user.uid,
       'name': (data?['name'] as String?) ?? user.displayName ?? '',
-      'email': (data?['email'] as String?) ?? user.email ?? '',
+      'email': email,
       'provider': provider,
       'emailVerified': user.emailVerified,
-      if (data != null) 'role': data['role'],
+      if (data != null) 'role': role,
       'needsRole': data == null,
     };
   }
@@ -221,6 +289,13 @@ class FirebaseAuthDatasource {
     final ref = _db.collection('users').doc(user.uid);
     final existing = await ref.get();
     final safeRole = role == 'client' ? 'client' : 'student';
+    if (!AccessConfig.canRegisterAs(safeRole, user.email ?? '')) {
+      await _auth.signOut();
+      throw FirebaseAuthException(
+        code: 'student-email-required',
+        message: AccessConfig.studentEmailError,
+      );
+    }
     if (!existing.exists) {
       await ref.set({
         'name': user.displayName ?? (user.email ?? '').split('@').first,
@@ -231,11 +306,13 @@ class FirebaseAuthDatasource {
       });
     }
     final doc = await ref.get();
+    final effective = await _effectiveRole(user.email ?? '', doc.data()?['role'] as String?);
     return {
       'uid': user.uid,
       'email': user.email ?? '',
       'emailVerified': user.emailVerified,
       ...?doc.data(),
+      'role': effective,
     };
   }
 

@@ -15,6 +15,12 @@ class SignInWithApple {
   Future<SocialSignInResult> call() => _repository.signInWithApple();
 }
 
+class SignInWithGitHub {
+  const SignInWithGitHub(this._repository);
+  final AuthRepository _repository;
+  Future<SocialSignInResult> call() => _repository.signInWithGitHub();
+}
+
 class CompleteSocialSignUp {
   const CompleteSocialSignUp(this._repository);
   final AuthRepository _repository;

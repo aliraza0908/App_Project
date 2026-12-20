@@ -5,6 +5,10 @@ import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../product/presentation/product_screens.dart';
 
+/// LinkedIn-style profile: cover banner, overlapping photo, name +
+/// tick + headline, counts, then About / Skills / Gigs / Portfolio /
+/// Reviews / Activity — one clean card per section, same order for
+/// every user.
 class MyProfilePage extends StatelessWidget {
   const MyProfilePage({super.key});
 
@@ -31,40 +35,223 @@ class MyProfilePage extends StatelessWidget {
     if (context.mounted) toast(context, 'Verification request sent to admin');
   }
 
-  @override Widget build(BuildContext context) {
-    final s=TalaashScope.of(context);
-    return TPage(title:s.name,subtitle:s.about,tag:'STUDENT / PROFILE',children:[
- TCard(color:Pal.lilac,child:Column(children:[avatar(s.name,radius:42,photoUrl:s.photoUrl),space,Row(mainAxisAlignment:MainAxisAlignment.center,children:[tTitle(s.name,size:26),if(s.myVerified)...[const SizedBox(width:7),verifiedTick(size:24)]]),secondary('Semester ${s.semester} · Student'),if(s.myRatingCount>0)...[const SizedBox(height:8),Row(mainAxisAlignment:MainAxisAlignment.center,children:[ratingStars(s.myRatingAverage),const SizedBox(width:8),Text('${s.myRatingAverage.toStringAsFixed(1)} (${s.myRatingCount} reviews)')])],space,tag(s.skills)])),
- ProfileCompletenessCard(percent:s.profileCompleteness,onTap:()=>Nav.go(context,'edit_profile')),
- Row(children:[StatTile('${s.portfolio.length}','Projects',icon:Icons.collections_bookmark_outlined),const SizedBox(width:8),StatTile('${s.members.where((m)=>m.connected).length}','Connections',icon:Icons.people_outline)]),
- Row(children:[StatTile('${s.myFollowers}','Followers',icon:Icons.people_outline),const SizedBox(width:8),StatTile('${s.myFollowing}','Following',icon:Icons.person_add_alt_1),const SizedBox(width:8),StatTile('${s.myProfileViews}','Profile views',icon:Icons.visibility_outlined)]),
- TCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-  Row(children:[sellerLevelBadge(s.mySellerLevel),const SizedBox(width:8),if(s.isPremium)premiumBadge()]),
-  const SizedBox(height:10),
-  secondary('${s.myCompletedOrders} completed orders · ${s.myEndorsements} endorsed skills. Seller level is earned from real orders and reviews.'),
-  if(s.myApprovedEndorsements.isNotEmpty)...[const SizedBox(height:12),Wrap(spacing:7,runSpacing:7,children:[for(final e in s.myApprovedEndorsements)endorsedSkillChip(e.skill,e.endorserName)])],
-  const SizedBox(height:14),
-  Row(children:[Expanded(child:TButton('Endorsements',outline:true,icon:Icons.school_outlined,onTap:()=>Nav.go(context,'endorsements'))),const SizedBox(width:10),Expanded(child:TButton('Gig analytics',outline:true,icon:Icons.auto_graph_outlined,onTap:()=>Nav.go(context,'gig_analytics')))]),
- ])),
- TButton('Edit my profile',icon:Icons.edit_outlined,onTap:()=>Nav.go(context,'edit_profile')),space,
- TCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-  Row(children:[const Icon(Icons.verified_outlined,color:Pal.purple),const SizedBox(width:9),Expanded(child:tTitle('Verification tick',size:18))]),
-  const SizedBox(height:8),
-  secondary(s.myVerified ? 'Your profile is verified. The blue tick shows next to your name across Talaash.'
-      : s.myVerificationStatus=='pending' ? 'Your verification request is with the admin. The tick appears here once approved.'
-      : 'Submit your student ID details and an admin will verify your profile with a blue tick.'),
-  if(!s.myVerified && s.myVerificationStatus!='pending')...[const SizedBox(height:12),
-   TButton('Request verification',icon:Icons.badge_outlined,onTap:()=>_requestVerification(context))],
- ])),
- TCard(color:Pal.lilac,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-  Row(children:[const Icon(Icons.workspace_premium_outlined,color:Pal.gold),const SizedBox(width:9),Expanded(child:tTitle('Talaash Premium',size:18)),tag(s.isPremium?'ACTIVE':'PLANS')]),
-  const SizedBox(height:8),
-  secondary(s.isPremium?'Premium is active on your account.':'Priority matching, profile boost and lower escrow fees. Pay by JazzCash/Easypaisa; an admin verifies your TID before activation.'),
-  const SizedBox(height:12),
-  TButton(s.isPremium?'View Premium':'See Premium plans',icon:Icons.workspace_premium_outlined,onTap:()=>Nav.go(context,'premium_plans')),
- ])),
- TButton('See portfolio',outline:true,onTap:()=>Nav.go(context,'portfolio'))
- ]);
+  Widget _section(String title, List<Widget> children, {String? action, VoidCallback? onAction}) =>
+      TCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        sectionHeader(title, action, onAction),
+        ...children,
+      ]));
+
+  Widget _count(BuildContext context, String value, String label) => Expanded(
+        child: Column(children: [
+          Text(value, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: -.4)),
+          const SizedBox(height: 2),
+          Text(label, style: TextStyle(fontSize: 12, color: context.mutedColor, fontWeight: FontWeight.w600)),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final s = TalaashScope.of(context);
+    final skillList = s.skills.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    final headline = skillList.isEmpty ? 'Student · Semester ${s.semester}' : skillList.take(3).join(' · ');
+    final myGigs = s.gigs.where((g) => s.myGigs.contains(g) || g.owner == s.name).toList();
+    final myPosts = s.posts.where((p) => p.author == s.name).take(2).toList();
+    final connections = s.members.where((m) => m.connected).length;
+
+    return TPage(title: 'My profile', tag: 'STUDENT / PROFILE', hero: false, children: [
+      // ── Header: cover + overlapping photo + identity ──────────────
+      TCard(
+        padding: 0,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            height: 132,
+            decoration: const BoxDecoration(
+              gradient: Pal.heroGradient,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+            ),
+            child: Stack(children: [
+              Positioned(right: -30, top: -52, child: Container(width: 140, height: 140, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Pal.tealBright.withValues(alpha: .35), width: 18)))),
+              Positioned(right: 30, bottom: 18, child: Container(width: 12, height: 12, decoration: const BoxDecoration(gradient: Pal.goldGradient, shape: BoxShape.circle))),
+              const Positioned(left: 22, top: 20, child: Text('TALAASH', style: TextStyle(color: Pal.tealBright, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 2.4))),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Transform.translate(
+                offset: const Offset(0, -42),
+                child: Container(
+                  decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: context.surfaceColor, width: 4)),
+                  child: avatar(s.name, radius: 46, photoUrl: s.photoUrl.isEmpty ? null : s.photoUrl),
+                ),
+              ),
+              Transform.translate(
+                offset: const Offset(0, -30),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Flexible(child: Text(s.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w900, letterSpacing: -.7))),
+                    if (s.myVerified) ...[const SizedBox(width: 7), verifiedTick(size: 24)],
+                    if (s.isPremium) ...[const SizedBox(width: 8), premiumBadge()],
+                  ]),
+                  const SizedBox(height: 4),
+                  Text(headline, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 5),
+                  Row(children: [
+                    Icon(Icons.school_outlined, size: 16, color: context.mutedColor),
+                    const SizedBox(width: 5),
+                    Text('Semester ${s.semester} · Student', style: TextStyle(color: context.mutedColor, fontSize: 13.5)),
+                    if (s.myRatingCount > 0) ...[
+                      const SizedBox(width: 12),
+                      ratingStars(s.myRatingAverage, size: 15),
+                      const SizedBox(width: 5),
+                      Text('${s.myRatingAverage.toStringAsFixed(1)} (${s.myRatingCount})', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                    ],
+                  ]),
+                  const SizedBox(height: 12),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    sellerLevelBadge(s.mySellerLevel),
+                    tag('${s.myCompletedOrders} completed orders'),
+                    tag('${s.myEndorsements} endorsed skills'),
+                  ]),
+                  const SizedBox(height: 18),
+                  Row(children: [
+                    _count(context, '$connections', 'Connections'),
+                    _count(context, '${s.myFollowers}', 'Followers'),
+                    _count(context, '${s.myFollowing}', 'Following'),
+                    _count(context, '${s.myProfileViews}', 'Profile views'),
+                  ]),
+                  const SizedBox(height: 18),
+                  Row(children: [
+                    Expanded(child: TButton('Edit profile', icon: Icons.edit_outlined, onTap: () => Nav.go(context, 'edit_profile'))),
+                    const SizedBox(width: 10),
+                    Expanded(child: TButton('Gig analytics', outline: true, icon: Icons.auto_graph_outlined, onTap: () => Nav.go(context, 'gig_analytics'))),
+                  ]),
+                ]),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+
+      ProfileCompletenessCard(percent: s.profileCompleteness, onTap: () => Nav.go(context, 'edit_profile')),
+
+      // ── About ─────────────────────────────────────────────────────
+      _section('About', [
+        secondary(s.about.isEmpty ? 'Tell clients who you are, what you build and what you are looking for. Tap Edit profile to add your story.' : s.about),
+      ]),
+
+      // ── Skills ────────────────────────────────────────────────────
+      _section('Skills', [
+        if (skillList.isEmpty)
+          secondary('No skills added yet. Add your skills so clients and smart matching can find you.')
+        else
+          Wrap(spacing: 8, runSpacing: 8, children: [for (final skill in skillList) tag(skill)]),
+        if (s.myApprovedEndorsements.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          const Text('Endorsed by teachers', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+          const SizedBox(height: 9),
+          Wrap(spacing: 7, runSpacing: 7, children: [for (final e in s.myApprovedEndorsements) endorsedSkillChip(e.skill, e.endorserName)]),
+        ],
+        const SizedBox(height: 14),
+        TButton('Skill endorsements', outline: true, icon: Icons.school_outlined, onTap: () => Nav.go(context, 'endorsements')),
+      ]),
+
+      // ── Gigs ──────────────────────────────────────────────────────
+      _section('Gigs', [
+        if (myGigs.isEmpty)
+          secondary('You have not published a gig yet. Create one and clients can hire you with escrow protection.')
+        else
+          for (final g in myGigs.take(3))
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Container(
+                width: 44, height: 44,
+                decoration: BoxDecoration(gradient: Pal.oliveGradient, borderRadius: BorderRadius.circular(13)),
+                child: const Icon(Icons.work_outline, color: Pal.plumDeep),
+              ),
+              title: Text(g.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text('${g.category} · ${g.views} views · ${g.applicationsCount} applications'),
+              trailing: Text('PKR ${g.price}', style: const TextStyle(fontWeight: FontWeight.w900, color: Pal.tealDeep)),
+              onTap: () { s.activeGigId = g.id; Nav.go(context, 'gig_details'); },
+            ),
+      ], action: 'My gigs', onAction: () => Nav.go(context, 'my_gigs')),
+
+      // ── Portfolio ─────────────────────────────────────────────────
+      _section('Portfolio', [
+        if (s.portfolio.isEmpty)
+          secondary('Show your best work here. Projects you add appear on your public profile.')
+        else
+          for (final item in s.portfolio.take(3))
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.folder_special_outlined, color: Pal.tealDeep),
+              title: Text(item, style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(s.portfolioDetails[item] ?? 'Portfolio project'),
+            ),
+      ], action: 'See all', onAction: () => Nav.go(context, 'portfolio')),
+
+      // ── Reviews ───────────────────────────────────────────────────
+      _section('Reviews', [
+        if (s.myRatingCount == 0)
+          secondary('No reviews yet. Complete your first order and client reviews will appear here.')
+        else ...[
+          Row(children: [
+            Text(s.myRatingAverage.toStringAsFixed(1), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900, letterSpacing: -1)),
+            const SizedBox(width: 12),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              ratingStars(s.myRatingAverage),
+              const SizedBox(height: 3),
+              secondary('${s.myRatingCount} client reviews'),
+            ]),
+          ]),
+          for (final r in s.reviews.where((r) => r.reviewerName != s.name).take(3)) ...[
+            const Divider(height: 26),
+            Row(children: [
+              avatar(r.reviewerName.isEmpty ? 'Client' : r.reviewerName, radius: 16),
+              const SizedBox(width: 9),
+              Expanded(child: Text(r.reviewerName.isEmpty ? 'Client' : r.reviewerName, style: const TextStyle(fontWeight: FontWeight.w700))),
+              ratingStars(r.rating.toDouble(), size: 14),
+            ]),
+            if (r.text.isNotEmpty) ...[const SizedBox(height: 7), secondary(r.text)],
+          ],
+        ],
+      ]),
+
+      // ── Activity ──────────────────────────────────────────────────
+      sectionHeader('Activity', 'See feed', () => Nav.go(context, 'explore_feed')),
+      if (myPosts.isEmpty)
+        TCard(child: secondary('Your posts will appear here. Share an update with your network from the home feed.'))
+      else
+        for (final p in myPosts) postTile(context, p),
+
+      // ── Verification + Premium ────────────────────────────────────
+      _section('Verification', [
+        Row(children: [
+          const Icon(Icons.verified_outlined, color: Pal.tealDeep),
+          const SizedBox(width: 9),
+          Expanded(child: secondary(s.myVerified
+              ? 'Your profile is verified. The blue tick shows next to your name across Talaash.'
+              : s.myVerificationStatus == 'pending'
+                  ? 'Your verification request is with the admin. The tick appears here once approved.'
+                  : 'Submit your student ID details and an admin will verify your profile with a blue tick.')),
+        ]),
+        if (!s.myVerified && s.myVerificationStatus != 'pending') ...[
+          const SizedBox(height: 14),
+          TButton('Request verification', icon: Icons.badge_outlined, onTap: () => _requestVerification(context)),
+        ],
+      ]),
+      TCard(color: Pal.lilac, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.workspace_premium_outlined, color: Pal.gold),
+          const SizedBox(width: 9),
+          Expanded(child: tTitle('Talaash Premium', size: 19)),
+          tag(s.isPremium ? 'ACTIVE' : 'PLANS'),
+        ]),
+        const SizedBox(height: 9),
+        secondary(s.isPremium ? 'Premium is active on your account.' : 'Priority matching, profile boost and lower escrow fees. Pay by JazzCash/Easypaisa; an admin verifies your TID before activation.'),
+        const SizedBox(height: 14),
+        TButton(s.isPremium ? 'View Premium' : 'See Premium plans', icon: Icons.workspace_premium_outlined, onTap: () => Nav.go(context, 'premium_plans')),
+      ])),
+    ]);
   }
 }
-

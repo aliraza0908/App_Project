@@ -24,3 +24,7 @@ coverage/
 android/.gradle/
 
 android/key.properties
+
+# Firestore backups contain user data - never commit
+backups/
+__pycache__/

@@ -1,5 +1,9 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart';
+
+import 'core/error_reporting.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
 import 'data/store.dart';
@@ -17,21 +21,29 @@ import 'firebase_options.dart';
 final talaashNavigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  // Global error monitoring: framework errors, platform errors and
+  // uncaught async errors are all reported (see error_reporting.dart;
+  // Crashlytics does not support Flutter Web).
+  ErrorReporting.install();
+  await runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
 
-  try {
-    final app = await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
-    debugPrint('Firebase connected: ${app.options.projectId}');
-  } catch (e) {
-    debugPrint('Firebase initialize error: $e');
-  }
+    try {
+      final app = await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      debugPrint('Firebase connected: ${app.options.projectId}');
+    } catch (e, st) {
+      ErrorReporting.report(e, st, context: 'firebase_init', fatal: true);
+    }
 
-  final store = TalaashStore();
-  await store.loadSnapshot();
-  await PushNotificationService.instance.initialize(talaashNavigatorKey);
-  runApp(TalaashApp(store: store));
+    final store = TalaashStore();
+    await store.loadSnapshot();
+    await PushNotificationService.instance.initialize(talaashNavigatorKey);
+    runApp(TalaashApp(store: store));
+  }, (error, stack) {
+    ErrorReporting.report(error, stack, context: 'zone', fatal: true);
+  });
 }
 
 /// Composition root: builds the object graph by hand (dependency

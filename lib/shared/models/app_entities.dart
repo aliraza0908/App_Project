@@ -273,6 +273,10 @@ class TApplication {
     this.rejectionNote,
     this.packageName = '',
     this.packagePrice = 0,
+    this.disputeStatus,
+    this.disputeBy,
+    this.disputeReason,
+    this.disputeResolutionNote,
   });
   final int projectId, memberId;
   final String message;
@@ -294,6 +298,12 @@ class TApplication {
   String? submittedBy, verifiedBy, rejectionNote;
   String packageName;
   int packagePrice;
+
+  /// Dispute state (see Application entity). Open = money frozen.
+  String? disputeStatus;
+  String? disputeBy;
+  String? disputeReason;
+  String? disputeResolutionNote;
   DateTime? submittedAt, verifiedAt;
 }
 

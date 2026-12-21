@@ -413,6 +413,7 @@ service cloud.firestore {
             || (resource.data.targetType == 'project'
               && resource.data.ownerId == request.auth.uid))
         && resource.data.get('paymentStatus', 'pending') == 'funded'
+        && resource.data.get('disputeStatus', '') != 'open'
         && request.resource.data.paymentStatus == 'released'
         && changedOnly(['paymentStatus', 'payoutStatus', 'payoutSellerId',
                         'payoutAmount', 'payoutRequestedAt', 'updatedAt'])
@@ -430,6 +431,7 @@ service cloud.firestore {
             || (resource.data.targetType == 'project'
               && resource.data.ownerId == request.auth.uid))
         && resource.data.get('paymentStatus', 'pending') == 'funded'
+        && resource.data.get('disputeStatus', '') != 'open'
         && request.resource.data.paymentStatus == 'refunded'
         && changedOnly(['paymentStatus', 'updatedAt']);
       // Admin verification of a manual payment (role assigned manually
@@ -451,6 +453,7 @@ service cloud.firestore {
       // Payout fields are admin-only from here on.
       allow update: if isAdmin()
         && resource.data.get('paymentStatus', 'pending') == 'released'
+        && resource.data.get('disputeStatus', '') != 'open'
         && resource.data.get('payoutStatus', '') == 'pending_payout'
         && changedOnly(['payoutStatus', 'payoutPaidAt', 'payoutPaidBy',
                         'payoutTid', 'updatedAt'])
@@ -460,11 +463,90 @@ service cloud.firestore {
         && (!('payoutTid' in request.resource.data)
             || (request.resource.data.payoutTid is string
                 && request.resource.data.payoutTid.size() <= 30));
+      // Dispute: either party may open one while Talaash holds the
+      // money (funded, or released with payout still pending).
+      // Opening freezes release/refund/payout (guards above); only
+      // an admin resolution below moves the money again.
+      allow update: if canWrite()
+        && (resource.data.applicantId == request.auth.uid
+            || resource.data.ownerId == request.auth.uid)
+        && resource.data.get('disputeStatus', '') != 'open'
+        && request.resource.data.disputeStatus == 'open'
+        && changedOnly(['disputeStatus', 'disputeBy', 'disputeReason',
+                        'disputeOpenedAt', 'updatedAt'])
+        && request.resource.data.disputeBy == request.auth.uid
+        && request.resource.data.disputeReason is string
+        && request.resource.data.disputeReason.size() >= 10
+        && request.resource.data.disputeReason.size() <= 500
+        && request.resource.data.disputeOpenedAt == request.time
+        && (resource.data.get('paymentStatus', 'pending') == 'funded'
+            || (resource.data.get('paymentStatus', 'pending') == 'released'
+                && resource.data.get('payoutStatus', '') == 'pending_payout'));
+      // Admin resolves an open dispute: release to seller, refund to
+      // payer, or keep the escrow exactly as it is. The resolution
+      // note is required so both parties can read why.
+      allow update: if isAdmin()
+        && resource.data.get('disputeStatus', '') == 'open'
+        && request.resource.data.disputeStatus
+             in ['resolved_release', 'resolved_refund', 'resolved_keep']
+        && request.resource.data.disputeResolvedBy == request.auth.uid
+        && request.resource.data.disputeResolvedAt == request.time
+        && request.resource.data.disputeResolutionNote is string
+        && request.resource.data.disputeResolutionNote.size() >= 5
+        && request.resource.data.disputeResolutionNote.size() <= 500
+        && (
+          // Keep: money fields untouched.
+          (request.resource.data.disputeStatus == 'resolved_keep'
+            && changedOnly(['disputeStatus', 'disputeResolvedBy',
+                            'disputeResolvedAt', 'disputeResolutionNote',
+                            'updatedAt']))
+          // Release a funded escrow into the payout queue.
+          || (request.resource.data.disputeStatus == 'resolved_release'
+            && resource.data.get('paymentStatus', 'pending') == 'funded'
+            && request.resource.data.paymentStatus == 'released'
+            && request.resource.data.payoutStatus == 'pending_payout'
+            && request.resource.data.payoutAmount == resource.data.amount
+            && ((resource.data.targetType == 'gig'
+                  && request.resource.data.payoutSellerId == resource.data.ownerId)
+                || (resource.data.targetType == 'project'
+                  && request.resource.data.payoutSellerId == resource.data.applicantId))
+            && request.resource.data.payoutRequestedAt == request.time
+            && changedOnly(['disputeStatus', 'disputeResolvedBy',
+                            'disputeResolvedAt', 'disputeResolutionNote',
+                            'paymentStatus', 'payoutStatus',
+                            'payoutSellerId', 'payoutAmount',
+                            'payoutRequestedAt', 'updatedAt']))
+          // Already released + payout pending: resolving as release
+          // just unfreezes the payout.
+          || (request.resource.data.disputeStatus == 'resolved_release'
+            && resource.data.get('paymentStatus', 'pending') == 'released'
+            && resource.data.get('payoutStatus', '') == 'pending_payout'
+            && changedOnly(['disputeStatus', 'disputeResolvedBy',
+                            'disputeResolvedAt', 'disputeResolutionNote',
+                            'updatedAt']))
+          // Refund a funded escrow to the payer.
+          || (request.resource.data.disputeStatus == 'resolved_refund'
+            && resource.data.get('paymentStatus', 'pending') == 'funded'
+            && request.resource.data.paymentStatus == 'refunded'
+            && changedOnly(['disputeStatus', 'disputeResolvedBy',
+                            'disputeResolvedAt', 'disputeResolutionNote',
+                            'paymentStatus', 'updatedAt']))
+          // Refund after release but before payout: cancel payout.
+          || (request.resource.data.disputeStatus == 'resolved_refund'
+            && resource.data.get('paymentStatus', 'pending') == 'released'
+            && resource.data.get('payoutStatus', '') == 'pending_payout'
+            && request.resource.data.paymentStatus == 'refunded'
+            && request.resource.data.payoutStatus == 'cancelled'
+            && changedOnly(['disputeStatus', 'disputeResolvedBy',
+                            'disputeResolvedAt', 'disputeResolutionNote',
+                            'paymentStatus', 'payoutStatus', 'updatedAt']))
+        );
       // Delete only before money moves: a funded/released escrow
       // record must survive for payout and dispute history.
       allow delete: if signedIn()
         && resource.data.get('paymentStatus', 'pending') == 'pending'
-        && (resource.data.applicantId == request.auth.uid || isAdmin());
+        && (resource.data.applicantId == request.auth.uid
+            || resource.data.ownerId == request.auth.uid || isAdmin());
 
       // Order milestones: only the two order participants.
       match /milestones/{milestoneId} {
@@ -600,8 +682,12 @@ service cloud.firestore {
         && completedApplicationParty(request.resource.data.applicationId)
         && request.resource.data.revieweeId != request.auth.uid;
       allow update: if false;
-      // Content moderation: an admin can remove an abusive review.
-      allow delete: if isAdmin();
+      // Content moderation (admin) and account deletion (the two
+      // people the review is about may remove it with their data).
+      allow delete: if isAdmin()
+        || (signedIn()
+            && (resource.data.reviewerId == request.auth.uid
+                || resource.data.revieweeId == request.auth.uid));
     }
 
     // Safety reports: reporter creates/reads own; admins resolve.
@@ -636,7 +722,8 @@ service cloud.firestore {
         && (!('resolutionNote' in request.resource.data)
             || (request.resource.data.resolutionNote is string
                 && request.resource.data.resolutionNote.size() <= 500));
-      allow delete: if isAdmin();
+      allow delete: if isAdmin()
+        || (signedIn() && resource.data.reporterId == request.auth.uid);
     }
 
     // Teacher endorsements: student requests, the named endorser (or
@@ -664,8 +751,8 @@ service cloud.firestore {
         && request.resource.data.status in ['approved', 'declined']
         && request.resource.data.decidedBy == request.auth.uid;
       allow delete: if signedIn() && (
-        (resource.data.studentId == request.auth.uid
-          && resource.data.status == 'pending') || isAdmin()
+        resource.data.studentId == request.auth.uid
+        || resource.data.endorserId == request.auth.uid || isAdmin()
       );
     }
 
@@ -680,7 +767,8 @@ service cloud.firestore {
         && followId == request.auth.uid + '_' + request.resource.data.targetId;
       allow update: if false;
       allow delete: if signedIn()
-        && resource.data.followerId == request.auth.uid;
+        && (resource.data.followerId == request.auth.uid
+            || resource.data.targetId == request.auth.uid);
     }
 
     // Premium subscriptions: manual JazzCash/Easypaisa payment with
@@ -719,7 +807,12 @@ service cloud.firestore {
                         'rejectionNote', 'updatedAt'])
         && request.resource.data.verifiedBy == request.auth.uid
         && request.resource.data.status in ['active', 'pending_payment'];
-      allow delete: if isAdmin();
+      // Account deletion removes unpaid requests; a paid/active
+      // subscription is a financial record and is retained.
+      allow delete: if isAdmin()
+        || (signedIn()
+            && resource.data.userId == request.auth.uid
+            && resource.data.status != 'active');
     }
 
 
@@ -771,6 +864,29 @@ service cloud.firestore {
                 && request.resource.data.details.size() <= 500))
         && (!('adminEmail' in request.resource.data)
             || request.resource.data.adminEmail == request.auth.token.email);
+      allow update, delete: if false;
+    }
+
+    // Client error monitoring (Crashlytics does not support Flutter
+    // Web): signed-in users may append a bounded error report in
+    // their own name; only admins read; history is immutable.
+    match /error_logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(
+             ['errorType', 'message', 'context', 'fatal', 'platform',
+              'uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.errorType is string
+        && request.resource.data.errorType.size() <= 100
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 500
+        && request.resource.data.context is string
+        && request.resource.data.context.size() <= 50
+        && request.resource.data.fatal is bool
+        && request.resource.data.platform is string
+        && request.resource.data.platform.size() <= 20
+        && request.resource.data.createdAt == request.time;
       allow update, delete: if false;
     }
 

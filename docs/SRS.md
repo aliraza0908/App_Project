@@ -137,6 +137,13 @@ anonymous peers.
   endorsement requests and activate premium subscriptions after TID
   verification.
 - **FR-AD6** Platform settings screen.
+- **FR-AD7** Transaction monitoring with escrow reconciliation:
+  verified inflow accounted as held + payout pending + paid out +
+  refunded, with anomalies (missing/duplicate TID, payout mismatch)
+  named instead of hidden.
+- **FR-AD8** Dispute resolution: either party may open a dispute
+  while escrow is funded or payout is pending; money freezes until
+  an admin resolves it (release / refund / keep) with a note.
 
 ### 3.5 Teacher (endorser)
 - **FR-T1** Receive an endorsement request naming the teacher, the
@@ -170,6 +177,19 @@ anonymous peers.
 - **NFR-7 Media.** Images upload to Cloudinary via an unsigned preset;
   if upload is unavailable the app fails cleanly with a message instead
   of crashing or saving broken links.
+- **NFR-9 Backup & recovery.** No automated Firestore backup exists
+  on the Spark plan (scheduled backups require Blaze) and none is
+  claimed; a manual export/verify/restore procedure is provided and
+  must be run by the project owner until Blaze.
+- **NFR-10 Monitoring.** Crashlytics does not support Flutter Web;
+  global error handlers report bounded structured entries to an
+  admin-read `error_logs` collection. No personal data beyond uid.
+- **NFR-11 Scalability honesty.** Light load-test results do not
+  guarantee 1,000 concurrent users; capacity is quota-analysed and
+  listener pagination is required before public launch.
+- **NFR-12 Privacy.** Account deletion removes the data listed in
+  `PRIVACY_POLICY.md`; financial records are retained for
+  reconciliation/disputes and that retention is disclosed in-app.
 - **NFR-8 Notifications.** In-app notifications work today. Push (FCM)
   client code and the Cloud Function sender are complete; sending
   requires the Firebase Blaze plan (see Limitations in the project
@@ -233,5 +253,55 @@ and secret-holding backend exist; the automated gateway structure is
 ready but not active, and no mock is presented as real. DSA used where
 practical: HashMap/Set adjacency and dedup, BFS, sorting for ranked
 search, TopK heap for recommendations/matching. Test suite: 89/89
-passing; load test results and method in `docs/TESTING_REPORT.md`
+passing at that point; load test results and method in `docs/TESTING_REPORT.md`
 Section 4, k6 script in `tools/loadtest.js`.
+
+## Long-term real-user readiness (21 December 2026)
+
+Five checks for running with real users over time, with honest limits:
+
+1. **Backup & recovery.** Firestore scheduled backups and managed
+   export/import require the Blaze (paid) plan; on the current Spark
+   plan there is no automated backup and none is claimed.
+   `tools/firestore_backup.py` provides the interim manual procedure
+   (export all collections + subcollections to timestamped JSON with
+   manifest/checksum, verify by re-reading, restore with dry-run
+   first). The cycle was tested on a synthetic export; the first live
+   backup needs the project owner's token and must be taken and
+   verified by the owner, then repeated until Blaze scheduled
+   backups replace it.
+2. **Monitoring.** Firebase Crashlytics does not support Flutter Web
+   (Android/iOS/macOS only), so it is not claimed for the live web
+   build. Global error handlers now report structured, bounded
+   entries to the console and an admin-read `error_logs` collection.
+   Android Crashlytics steps are documented for the Android release.
+3. **Scalability.** Zero errors on the measured 175-request light
+   test does **not** guarantee 1,000 concurrent users. Capacity was
+   analysed from Firestore quotas and the app's actual read pattern
+   (whole-collection listeners on sign-in): reads bind first, the
+   free tier covers roughly 70 sessions/day at campus-pilot size and
+   only ~10/day at 1,000 registered users; Blaze removes the hard
+   stop for a few dollars a month at that scale. Paginating the
+   listeners and moving search/ranking server-side is required
+   before public launch. `tools/loadtest.js` carries ready
+   100/500/1,000-user, spike and endurance k6 scenarios for a
+   self-owned production deployment; they were not run against
+   shared GitHub Pages/Firebase infrastructure.
+4. **Privacy.** Account deletion (after re-authentication) now
+   removes profile, private payout data, posts, gigs, projects,
+   follows, reviews, endorsements, own reports, unpaid Premium
+   requests, pending applications, own likes and sent message text.
+   Escrow/Premium financial records are retained for reconciliation
+   and dispute history, and that retention — plus comments,
+   delivered notifications and Cloudinary media removable by an
+   admin on request — is disclosed in the app and the privacy
+   policy. Account recovery (forgot password) is verified.
+5. **Payment security.** Admin transaction monitoring shows a live
+   escrow reconciliation (verified inflow accounted as held +
+   payout pending + paid out + refunded) and names anomalies.
+   Either party can dispute while money is held; an open dispute
+   freezes release/refund/payout in app logic and Firestore rules
+   until an admin resolves it (release / refund / keep) with a
+   note both parties can read, recorded in the admin log.
+
+Test suite after these changes: 97/97 passing.

@@ -27,6 +27,7 @@ import '../features/media/domain/media_repository.dart';
 import '../features/payments/data/payment_gateways.dart';
 import '../features/payments/domain/manual_payment.dart';
 import '../features/payments/domain/payment_gateway.dart';
+import '../features/payments/domain/reconciliation.dart';
 import '../features/reviews/data/review_repository.dart';
 import '../features/reviews/domain/review.dart';
 import 'feed_guard.dart';
@@ -325,6 +326,10 @@ class TalaashStore extends ChangeNotifier {
     if ((next == 'released' || next == 'refunded') && payerIdFor(a) != _uid) {
       throw const PaymentException('Only the payer can release or refund this escrow.');
     }
+    if (disputeFreezesMoney(a.disputeStatus)) {
+      throw const PaymentException(
+          'A dispute is open on this escrow. The money stays frozen until our team resolves it.');
+    }
     if (!canTransitionPayment(a.paymentStatus, next)) {
       throw PaymentException('Cannot move payment from ${a.paymentStatus} to $next.');
     }
@@ -366,6 +371,113 @@ class TalaashStore extends ChangeNotifier {
     if (seller != null && seller != _uid) {
       _notify(seller, 'Payment for ${a.targetTitle} is now $next',
           route: '/payments_overview');
+    }
+    refresh();
+  }
+
+  /// Either party raises a dispute while Talaash holds the money
+  /// (funded, or released with payout still pending). Opening a
+  /// dispute freezes release/refund/payout until an admin resolves
+  /// it (enforced in firestore.rules as well as here).
+  Future<void> raiseDispute(TApplication a, String reason) async {
+    final uid = _uid;
+    if (uid == null) throw const PaymentException('Please sign in again.');
+    if (a.docId == null) {
+      throw const PaymentException('This application is not saved yet.');
+    }
+    if (uid != a.applicantId && uid != a.ownerId) {
+      throw const PaymentException('Only the two parties can raise a dispute.');
+    }
+    final clean = reason.trim();
+    if (clean.length < 10 || clean.length > 500) {
+      throw const PaymentException(
+          'Please describe the problem in 10 to 500 characters.');
+    }
+    if (!canRaiseDispute(
+        paymentStatus: a.paymentStatus,
+        payoutStatus: payoutStatusFor(a),
+        disputeStatus: a.disputeStatus)) {
+      throw const PaymentException(
+          'A dispute can be raised only while the escrow is funded or the payout is still pending.');
+    }
+    await FirebaseFirestore.instance
+        .collection('applications')
+        .doc(a.docId!)
+        .update({
+      'disputeStatus': 'open',
+      'disputeBy': uid,
+      'disputeReason': clean,
+      'disputeOpenedAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    a.disputeStatus = 'open';
+    a.disputeBy = uid;
+    a.disputeReason = clean;
+    final other = uid == a.applicantId ? a.ownerId : a.applicantId;
+    if (other != null && other != uid) {
+      _notify(other,
+          'A dispute was opened on ${a.targetTitle}. The escrow is frozen until our team reviews it.',
+          route: '/payments_overview');
+    }
+    refresh();
+  }
+
+  /// Admin resolves an open dispute. Outcomes: 'release' (seller
+  /// gets paid), 'refund' (payer gets the money back), 'keep'
+  /// (escrow stays exactly as it was). Works from the raw document
+  /// fields so the admin transaction screen can call it directly.
+  Future<void> resolveDispute({
+    required String applicationId,
+    required String outcome,
+    required String note,
+    required String paymentStatus,
+    String? payoutStatus,
+    required int amount,
+    String? sellerId,
+    String? payerId,
+    String targetTitle = 'your escrow',
+  }) async {
+    final uid = _uid;
+    if (uid == null) throw const PaymentException('Please sign in again.');
+    if (!disputeOutcomes.containsKey(outcome)) {
+      throw const PaymentException('Choose how this dispute ends.');
+    }
+    final cleanNote = note.trim();
+    if (cleanNote.length < 5 || cleanNote.length > 500) {
+      throw const PaymentException(
+          'Add a short resolution note both parties can read.');
+    }
+    final update = <String, Object?>{
+      'disputeStatus': 'resolved_$outcome',
+      'disputeResolvedBy': uid,
+      'disputeResolvedAt': FieldValue.serverTimestamp(),
+      'disputeResolutionNote': cleanNote,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+    if (outcome == 'release' && paymentStatus == 'funded') {
+      update.addAll({
+        'paymentStatus': 'released',
+        'payoutStatus': 'pending_payout',
+        'payoutSellerId': sellerId,
+        'payoutAmount': amount,
+        'payoutRequestedAt': FieldValue.serverTimestamp(),
+      });
+    } else if (outcome == 'refund') {
+      update['paymentStatus'] = 'refunded';
+      if (paymentStatus == 'released') {
+        update['payoutStatus'] = 'cancelled';
+      }
+    }
+    await FirebaseFirestore.instance
+        .collection('applications')
+        .doc(applicationId)
+        .update(update);
+    for (final party in [sellerId, payerId]) {
+      if (party != null && party != uid) {
+        _notify(party,
+            'Dispute on $targetTitle resolved: ${disputeOutcomes[outcome]}. $cleanNote',
+            route: '/payments_overview');
+      }
     }
     refresh();
   }
@@ -920,6 +1032,10 @@ class TalaashStore extends ChangeNotifier {
         rejectionNote: a.rejectionNote,
         packageName: a.packageName,
         packagePrice: a.packagePrice,
+        disputeStatus: a.disputeStatus,
+        disputeBy: a.disputeBy,
+        disputeReason: a.disputeReason,
+        disputeResolutionNote: a.disputeResolutionNote,
       );
 
   final Map<String, TApplication> _myApps = {};

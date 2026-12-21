@@ -1,6 +1,6 @@
 # Talaash Privacy Policy
 
-_Last updated: 20 December 2026 · Micro X, Sahiwal, Pakistan_
+_Last updated: 21 December 2026 · Micro X, Sahiwal, Pakistan_
 
 Talaash is a student talent marketplace operated by Micro X. This policy
 explains what data the app collects and why.
@@ -55,9 +55,33 @@ infrastructure and uploaded media on Cloudinary, encrypted in transit.
 
 ## Account deletion
 You can delete your account at any time inside the app:
-**Settings → Delete account** (password confirmation required). This
-permanently deletes your account, profile, and private data. Content
-you posted publicly may be removed on request.
+**Settings → Delete account**. You confirm with your password, or by
+re-confirming with Google/Apple/GitHub if you signed in that way.
+Deletion immediately removes: your sign-in account and profile
+(including your private payout number), posts, gigs, projects,
+portfolio, saved items, connections, follows, notifications, reviews
+and endorsements involving you, reports you submitted, unpaid
+Premium requests, pending applications with no money in escrow, your
+likes on other people's posts, and the text of messages you sent
+(shown to the other person as "Message deleted").
+
+Some records are kept after deletion, only for the reasons stated:
+escrow records where money was funded, released or refunded, and
+paid/active Premium records (amount, Transaction ID and status),
+because both parties and the platform need them for payment
+reconciliation and dispute history. Comments you wrote on other
+people's posts, notifications already delivered to other users, and
+images already uploaded to our media host (Cloudinary) are removed
+by an admin on request — contact us below. If you forgot your
+password, use **Forgot password** on the sign-in screen; we email a
+reset link and never ask for your password directly.
+
+## Error reports
+If the app hits an unexpected error, it may store a short technical
+report (error type, truncated message, where it happened, platform,
+and your user id) so we can fix it. It contains no message content,
+payment details or profile data, and only platform admins can read
+these reports.
 
 ## Children
 Talaash is intended for users aged 13 and above (students and clients).

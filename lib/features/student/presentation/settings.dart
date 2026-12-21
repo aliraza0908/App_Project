@@ -4,6 +4,7 @@ import '../../../data/member_directory.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../auth/data/repositories/auth_repository_impl.dart';
+import '../../auth/domain/account_deletion.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -125,13 +126,22 @@ class SettingsPage extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete account?'),
-        content: Column(
+        content: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'This permanently deletes your Talaash account and profile data. This cannot be undone.',
+              'This permanently deletes your Talaash account. This cannot be undone.',
             ),
+            const SizedBox(height: 10),
+            const Text('Deleted immediately:',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            for (final item in accountDeletionRemoves) Text('• $item'),
+            const SizedBox(height: 10),
+            const Text('Kept for payment records:',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            for (final item in accountDeletionRetains) Text('• $item'),
             const SizedBox(height: 14),
             if (hasPassword)
               TextField(
@@ -146,6 +156,7 @@ class SettingsPage extends StatelessWidget {
                 'You signed in with $providerName, so there is no password to enter. Tap Delete and confirm with $providerName to prove this is your account.',
               ),
           ],
+          ),
         ),
         actions: [
           TextButton(

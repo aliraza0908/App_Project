@@ -6,8 +6,8 @@
 
 ## 1. Automated tests
 
-The suite contains **89 automated tests in 15 files**, all passing
-(`flutter test`, verified 20 December 2026). Tests target the rules that
+The suite contains **97 automated tests in 16 files**, all passing
+(`flutter test`, verified 21 December 2026). Tests target the rules that
 protect money, identity and trust first, then search/matching logic and
 UI state.
 
@@ -28,7 +28,8 @@ UI state.
 | `test/audit_fixes_test.dart` | 11 | Auth/verification gate, escrow payer + payout queue, honest premium, admin guards |
 | `test/profile_feed_test.dart` | 8 | Education/certificates/achievements sections, 8-section completeness, spam guard, post edit ownership, report guards, feed search/filters |
 | `test/network_messaging_test.dart` | 12 | Graph BFS degrees + mutual counts, TopK heap, deterministic chat id, unread/read receipts, AI input validation + rate limiter, people suggestions, ranked search |
-| **Total** | **89** | **89/89 passing** |
+| `test/long_term_readiness_test.dart` | 8 | Escrow reconciliation balance + anomaly naming, open-dispute frozen money, dispute only while money is held, dispute freeze, error-report formatting bounds, account-deletion removes/retains policy |
+| **Total** | **97** | **97/97 passing** |
 
 Static analysis (`flutter analyze`) is run alongside the tests; the
 project targets zero errors on the group's Flutter version.
@@ -115,22 +116,98 @@ concurrency test (175 requests total, index page):
 Zero errors at every level; response time stays under ~1 s p95. This is
 a light test by design — hammering GitHub Pages/Firebase with
 100/500/1000-user stress would be abuse of shared infrastructure, so
-those numbers are **not** claimed.
+those numbers are **not** claimed. **Explicitly: zero errors on 175
+requests does not guarantee the platform can handle 1,000 concurrent
+users.** It proves only that the static page serves correctly under
+light concurrency. A real 1,000-user claim requires the staged test
+below against a self-owned production deployment, plus the capacity
+work in the analysis that follows.
 
-**Scalability (managed backend):** Firestore and Firebase Auth scale
-horizontally under Google; the practical limits are quotas, not our
-code — Spark (free) tier: 50K document reads/day, 20K writes/day,
-20K deletes/day, 1 GiB stored, 10 GiB/month egress; Auth free tier
-covers email/password and social sign-in at FYP scale. Exceeding these
-needs the Blaze plan, not a rewrite. Known hotspots in our code:
-per-screen real-time listeners and client-side ranking over streamed
-collections, acceptable at campus scale, to be paginated/server-ranked
-before public launch.
+**Capacity analysis (quota-based, not a load-test claim):**
+Firestore/Auth are Google-managed and scale horizontally; the binding
+limits are quotas and our own read patterns. Spark (free): 50K reads,
+20K writes, 20K deletes per day, 1 GiB stored, 10 GiB/month egress.
+Blaze keeps the same free quota, then bills roughly $0.03–0.06 per
+100K reads and $0.09–0.18 per 100K writes (rate depends on database
+location; verify in the Console).
+
+Our current read pattern is the real constraint: on sign-in the app
+opens real-time listeners over the whole `users`, `posts`, `projects`,
+`gigs` and `follows` collections (discovery/search/ranking happen
+client-side), so one session initially reads roughly
+U + P + G + Pr + F documents (users + posts + gigs + projects +
+follows) plus the user's own data. Worked estimates:
+
+| Scenario | Collection sizes | Reads / session | Sessions the free 50K/day covers | At 100 sessions/day |
+|---|---|---:|---:|---|
+| Campus pilot | 200 users, 100 posts, 50 gigs, 30 projects, 300 follows | ~700 | ~70/day | ~70K reads/day — just over free |
+| 1,000 registered users | 1,000 users, 500 posts, 200 gigs, 100 projects, 3,000 follows | ~4,800 | ~10/day | ~480K reads/day — ~10x free quota |
+
+Writes are not the first wall: a typical active user writes maybe
+10–30 documents/day (likes, messages, applications, notifications),
+so 100 daily users ≈ 1–3K writes/day, well inside the free 20K.
+Reads bind first. On Blaze the 1,000-user scenario above costs
+roughly (480K − 50K free) × $0.03–0.06/100K ≈ $0.13–0.26/day
+(≈ $4–8/month) for reads at current patterns — cheap, but only after
+enabling Blaze; on Spark the app simply stops serving data when the
+daily read quota is exhausted. **Before any public launch** the
+unbounded listeners must be paginated/limited and search/ranking
+moved server-side or to indexed queries; that change, not hardware,
+is what makes 1,000 concurrent users realistic. Until it is done and
+measured, no 1,000-concurrent-user guarantee is made.
 
 **Stress / spike / endurance / scalability method:** `tools/loadtest.js`
-is a ready k6 script with load (20 VUs), stress (100 VUs), spike
-(200 VUs), recovery and endurance stages plus pass/fail thresholds
-(error rate < 1%, p95 < 2 s). Run it against our own deployment with
-`k6 run tools/loadtest.js`. Login/post/message/AI-request load belongs
-against a self-owned backend; the on-device AI helpers add no server
-load at all.
+is a k6 script with named scenarios — `light` (safe against the
+current live site), `load100`, `load500`, `load1000`, `spike`
+(50→500 surge) and `endurance` (1-hour soak) — with pass/fail
+thresholds (error rate < 1%, p95 < 2 s). The 100/500/1,000 scenarios
+must be run only against a self-owned production deployment (own
+hosting + Blaze project or own backend), never against GitHub
+Pages/Firebase shared infrastructure. Login/post/message load
+likewise belongs against a self-owned backend with test accounts;
+the on-device AI helpers add no server load at all.
+
+## 5. Backup, monitoring, privacy and payment-security checks (21 Dec 2026)
+
+- **Backup & recovery:** Firestore scheduled backups and managed
+  export/import require the Blaze plan; on Spark there is **no
+  automated backup and none is claimed**. Interim procedure:
+  `tools/firestore_backup.py` exports all collections (including
+  subcollections) to a timestamped JSON with a manifest + SHA-256
+  checksum, `verify` re-reads it, `restore --dry-run` previews and
+  `restore` writes it back. The export/verify/restore-dry-run cycle
+  was tested on 21 Dec 2026 against a synthetic 3-document export
+  (checksum match, counts correct). A live export still needs the
+  project owner's access token and has not been run from this
+  machine; the first real backup must be taken and verified by the
+  owner, then repeated on a schedule until Blaze scheduled backups
+  replace it.
+- **Monitoring:** Firebase Crashlytics does **not** support Flutter
+  Web (Android/iOS/macOS only), and the live surface is web, so
+  Crashlytics is not claimed. Implemented instead: global handlers
+  (`FlutterError.onError`, `PlatformDispatcher.onError`,
+  `runZonedGuarded`) reporting structured, bounded error entries to
+  the console and best-effort to an admin-read `error_logs`
+  collection (create-only rules, max 10 reports/session, no personal
+  data beyond uid). Android Crashlytics setup steps are in
+  `docs/DEPLOYMENT.md` for when the Android build ships; it is not a
+  dependency yet because it cannot be verified on web.
+- **Privacy / account deletion:** deletion now removes profile +
+  private payout doc, posts, gigs, projects, follows (both ways),
+  reviews, endorsements, own reports, unpaid Premium requests,
+  pending applications, own likes, and soft-deletes sent message
+  text, after provider re-authentication. Retained on purpose and
+  disclosed in-app and in `PRIVACY_POLICY.md`: escrow/Premium
+  financial records (reconciliation + dispute ledger), comments on
+  other users' posts, delivered notifications, and Cloudinary media
+  (admin removal on request). Forgot-password/account recovery was
+  already verified (MT-05/MT-06).
+- **Payment security:** admin Transaction Monitoring now shows a
+  live reconciliation summary (verified inflow vs held + payout
+  pending + paid out + refunded) and names anomalies (missing or
+  duplicate TID, released without payout state, payout amount
+  mismatch). Disputes: either party can open one while escrow is
+  funded or payout is pending; opening freezes release/refund/payout
+  in app logic **and** Firestore rules; an admin resolves with a
+  required note — release to seller, refund to payer, or keep —
+  recorded in the immutable admin log and notified to both parties.

@@ -119,6 +119,12 @@ been sent", whether or not the address is registered.
 5. When the student delivers and milestones are complete, release the
    payment. States you may see: *Pending → Pending verification →
    Funded → Released* (or *Refunded*).
+6. **If something goes wrong**, either side can tap **Raise a
+   dispute** on the order while the escrow is funded or the payout
+   is still pending. The money freezes — nobody can release, refund
+   or pay it out — until our team reviews both sides and resolves
+   it: release to the seller, refund to the payer, or keep the
+   escrow as it is. You will see the resolution note on the order.
 
 ### 3.4 After delivery
 Leave a review for the student. Reviews are public on their profile and
@@ -141,13 +147,24 @@ sign-up in the app.
 4. **Users Management / User Details** — inspect and moderate accounts.
 5. **Posts Moderation / Projects Moderation / Reports Center** — review
    reported content and remove violations.
-6. **Platform Settings** — platform-level options.
+6. **Transaction Monitoring** — every escrow with a reconciliation
+   summary at the top: verified money accounted as held, payout
+   pending, paid out and refunded. If the card says the ledger needs
+   attention, read the listed anomalies (missing/duplicate TID,
+   payout mismatch) before moving more money. Open disputes appear
+   under the **Open disputes** filter; resolve each with release,
+   refund or keep, always with a note both parties can read. For a
+   refund, transfer the amount back to the payer's number and keep
+   the TID.
+7. **Platform Settings** — platform-level options.
 
 ## 5. Account and privacy basics
 
 - **Settings** controls theme and notification preferences.
-- **Delete account:** Settings → Delete account (password confirmation).
-  This permanently removes your account and private data.
+- **Delete account:** Settings → Delete account (password or
+  provider confirmation). The dialog lists exactly what is deleted
+  immediately and what payment records are kept for reconciliation
+  and disputes; the same list is in `PRIVACY_POLICY.md`.
 - Messages are visible only to the two participants. Profiles, gigs,
   projects and posts are visible to signed-in users. See
   `PRIVACY_POLICY.md` for the full policy.

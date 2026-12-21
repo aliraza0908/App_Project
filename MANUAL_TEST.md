@@ -2,7 +2,7 @@
 
 Run against the live web build (https://aliraza0908.github.io/App_Project/)
 and/or Android (`flutter run`). First run `flutter analyze` and
-`flutter test` (58 automated tests). Use three real accounts: a
+`flutter test` (97 automated tests). Use three real accounts: a
 **student** (`.edu.pk` email), a **client** (any email), and an
 **admin** (email on the `config/admins` allowlist). There is no demo
 data — empty lists on a new account are correct.

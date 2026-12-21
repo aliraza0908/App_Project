@@ -27,6 +27,10 @@ class ApplicationModel extends Application {
     super.createdAt,
     super.packageName,
     super.packagePrice,
+    super.disputeStatus,
+    super.disputeBy,
+    super.disputeReason,
+    super.disputeResolutionNote,
   });
 
   factory ApplicationModel.fromEntity(Application a) => ApplicationModel(
@@ -53,6 +57,10 @@ class ApplicationModel extends Application {
         createdAt: a.createdAt,
         packageName: a.packageName,
         packagePrice: a.packagePrice,
+        disputeStatus: a.disputeStatus,
+        disputeBy: a.disputeBy,
+        disputeReason: a.disputeReason,
+        disputeResolutionNote: a.disputeResolutionNote,
       );
 
   Map<String, dynamic> toMap() => {
@@ -94,5 +102,9 @@ class ApplicationModel extends Application {
         createdAt: (map['createdAt'] as Timestamp?)?.toDate(),
         packageName: map['packageName'] as String? ?? '',
         packagePrice: (map['packagePrice'] as num?)?.toInt() ?? 0,
+        disputeStatus: map['disputeStatus'] as String?,
+        disputeBy: map['disputeBy'] as String?,
+        disputeReason: map['disputeReason'] as String?,
+        disputeResolutionNote: map['disputeResolutionNote'] as String?,
       );
 }

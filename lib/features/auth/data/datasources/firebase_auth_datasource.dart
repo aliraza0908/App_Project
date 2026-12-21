@@ -259,20 +259,142 @@ class FirebaseAuthDatasource {
       await _reauthenticateWithProvider(user);
     }
     final uid = user.uid;
+    await _deleteUserData(uid);
+    await user.delete();
+  }
+
+  /// Removes everything account deletion promises to remove (see
+  /// domain/account_deletion.dart, mirrored in PRIVACY_POLICY.md).
+  /// Best-effort per collection: one failing cleanup must not trap
+  /// the user in an account they asked to delete, but the profile
+  /// document itself is deleted last and its failure propagates.
+  /// Financial records with money in escrow are retained on purpose
+  /// (reconciliation/dispute ledger) — that is policy, not a leak.
+  Future<void> _deleteUserData(String uid) async {
+    Future<void> deleteQuery(Query<Map<String, dynamic>> query) async {
+      try {
+        final snap = await query.get();
+        for (final doc in snap.docs) {
+          try {
+            await doc.reference.delete();
+          } catch (_) {}
+        }
+      } catch (_) {}
+    }
+
+    // Own subcollections, including the private payout doc.
     for (final sub in [
       'notifications',
       'portfolio',
       'saved',
       'relations',
       'gigs',
+      'private',
     ]) {
-      final docs = await _db.collection('users').doc(uid).collection(sub).get();
-      for (final doc in docs.docs) {
-        await doc.reference.delete();
-      }
+      await deleteQuery(_db.collection('users').doc(uid).collection(sub));
     }
+    // Public content.
+    await deleteQuery(
+        _db.collection('posts').where('authorId', isEqualTo: uid));
+    await deleteQuery(
+        _db.collection('gigs').where('ownerId', isEqualTo: uid));
+    await deleteQuery(
+        _db.collection('projects').where('ownerId', isEqualTo: uid));
+    // Social graph, both directions.
+    await deleteQuery(
+        _db.collection('follows').where('followerId', isEqualTo: uid));
+    await deleteQuery(
+        _db.collection('follows').where('targetId', isEqualTo: uid));
+    // Reviews and endorsements involving me, reports I filed.
+    await deleteQuery(
+        _db.collection('reviews').where('reviewerId', isEqualTo: uid));
+    await deleteQuery(
+        _db.collection('reviews').where('revieweeId', isEqualTo: uid));
+    await deleteQuery(
+        _db.collection('endorsements').where('studentId', isEqualTo: uid));
+    await deleteQuery(
+        _db.collection('endorsements').where('endorserId', isEqualTo: uid));
+    await deleteQuery(
+        _db.collection('reports').where('reporterId', isEqualTo: uid));
+    // Unpaid Premium requests go; paid/active records are retained
+    // as financial history (rules enforce the same line).
+    try {
+      final subs = await _db
+          .collection('premiumSubscriptions')
+          .where('userId', isEqualTo: uid)
+          .get();
+      for (final doc in subs.docs) {
+        if (doc.data()['status'] != 'active') {
+          try {
+            await doc.reference.delete();
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+    // Pending applications with no money in escrow, both sides.
+    // Funded/released/refunded applications are the escrow ledger
+    // and are retained (see privacy policy).
+    for (final field in ['applicantId', 'ownerId']) {
+      try {
+        final apps = await _db
+            .collection('applications')
+            .where(field, isEqualTo: uid)
+            .get();
+        for (final doc in apps.docs) {
+          if ((doc.data()['paymentStatus'] ?? 'pending') == 'pending') {
+            try {
+              await doc.reference.delete();
+            } catch (_) {}
+          }
+        }
+      } catch (_) {}
+    }
+    // My likes on other people's posts.
+    try {
+      final liked = await _db
+          .collection('posts')
+          .where('likedBy', arrayContains: uid)
+          .get();
+      for (final doc in liked.docs) {
+        try {
+          await doc.reference.update({
+            'likes': FieldValue.increment(-1),
+            'likedBy': FieldValue.arrayRemove([uid]),
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        } catch (_) {}
+      }
+    } catch (_) {}
+    // Soft-delete the text of messages I sent; the other participant
+    // keeps the thread with "Message deleted" placeholders.
+    try {
+      final chats = await _db
+          .collection('chats')
+          .where('participantIds', arrayContains: uid)
+          .get();
+      for (final chat in chats.docs) {
+        try {
+          final mine = await chat.reference
+              .collection('messages')
+              .where('senderId', isEqualTo: uid)
+              .get();
+          for (final msg in mine.docs) {
+            if (msg.data()['deleted'] != true) {
+              try {
+                await msg.reference.update({
+                  'text': 'Message deleted',
+                  'deleted': true,
+                  'deletedAt': FieldValue.serverTimestamp(),
+                });
+              } catch (_) {}
+            }
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+    // Profile last: if this fails the account still exists and the
+    // user can retry, instead of a headless Auth user.
     await _db.collection('users').doc(uid).delete();
-    await user.delete();
   }
 
   /// Re-auth for social accounts: fresh provider credential, checked

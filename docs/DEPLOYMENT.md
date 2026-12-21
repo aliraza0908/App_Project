@@ -65,9 +65,10 @@ and publish. Deploy `storage.rules` the same way
 
 Collections used: `users`, `gigs`, `projects`, `posts`, `applications`
 (+ `milestones`), `chats` (+ `messages`), `reviews`, `reports`,
-`endorsements`, `follows`, `premiumSubscriptions`, `config`, and
-per-user subcollections (`notifications`, `portfolio`, `saved`,
-`relations`).
+`endorsements`, `follows`, `premiumSubscriptions`, `paymentTids`,
+`config`, `admin_logs`, `error_logs`, and per-user subcollections
+(`notifications`, `portfolio`, `saved`, `relations`, `private`,
+`gigs`).
 
 ## 5. Admin allowlist setup
 
@@ -155,7 +156,72 @@ Publishing needs a Google Play developer account ($25) and a release
 keystore, which intentionally does not live in this repository. The app
 runs on Android devices/emulators today via `flutter run`.
 
-## 12. Live links
+## 12. Backup & recovery
+
+**Reality:** Firestore scheduled backups, point-in-time recovery and
+managed export/import all require the **Blaze plan**. On Spark there
+is no automated backup — do not tell users or examiners otherwise.
+
+Interim manual procedure (`tools/firestore_backup.py`, stdlib-only
+Python, needs an access token for the project owner account):
+
+```bash
+export FIRESTORE_ACCESS_TOKEN=$(gcloud auth print-access-token)
+python3 tools/firestore_backup.py export            # -> backups/talaash-<time>.json
+python3 tools/firestore_backup.py verify backups/talaash-<time>.json
+python3 tools/firestore_backup.py restore backups/talaash-<time>.json --dry-run
+python3 tools/firestore_backup.py restore backups/talaash-<time>.json
+```
+
+Export covers every collection above including subcollections, with
+a manifest (per-collection counts + SHA-256) so `verify` proves the
+file is complete and readable. Backup files contain user data:
+`backups/` is gitignored, store copies outside the repo, never commit
+them or the token. Recommended cadence until Blaze: weekly, and
+before any rules/schema change. The export/verify/restore-dry-run
+cycle was tested 21 Dec 2026 on a synthetic export; the first live
+backup must be taken with the owner's token.
+
+On Blaze, replace this with scheduled backups (Firebase Console →
+Firestore → Backups: daily/weekly schedule, retention up to 14
+weeks; restores go to a new database) and keep a monthly manual
+export as an off-platform copy.
+
+## 13. Error monitoring
+
+Firebase Crashlytics does **not** support Flutter Web (the Flutter
+plugin covers Android/iOS/macOS only), and the live build is web, so
+Crashlytics is not active today. What runs instead
+(`lib/core/error_reporting.dart`): `FlutterError.onError`,
+`PlatformDispatcher.onError` and a guarded zone report structured,
+bounded entries (error type, truncated message, context, platform,
+uid — no other personal data) to the console and, best-effort, to
+the admin-read `error_logs` collection (create-only rules, capped at
+10 reports per session). Check `error_logs` in the Console after
+each release.
+
+When the Android build ships, add Crashlytics for native crashes:
+`flutter pub add firebase_crashlytics`, apply the Crashlytics Gradle
+plugin in `android/`, wire `FlutterError.onError` /
+`PlatformDispatcher.onError` to `FirebaseCrashlytics.instance` for
+non-web platforms only, and verify with a forced test crash on a
+real device before claiming it works. It is deliberately not a
+dependency yet because it cannot be verified on web.
+
+## 14. Scaling notes (read before public launch)
+
+Zero errors on the 175-request light load test does not guarantee
+1,000 concurrent users. The binding limit is Firestore reads: the
+app listens to whole discovery collections on sign-in, so free-tier
+50K reads/day covers roughly 70 sessions/day at campus-pilot size
+and ~10/day at 1,000 registered users (full analysis in
+`docs/TESTING_REPORT.md` Section 4). Before public launch: enable
+Blaze with a budget alert, paginate/limit the discovery listeners,
+move search/ranking to indexed queries or a backend, then run
+`SCENARIO=load1000 k6 run tools/loadtest.js` against the production
+deployment (never against shared GitHub Pages/Firebase).
+
+## 15. Live links
 
 | Resource | URL |
 |---|---|

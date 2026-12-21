@@ -73,6 +73,9 @@ String adminActionLabel(String action) => switch (action) {
   'verify_payment' => 'Verified payment (escrow funded)',
   'reject_payment' => 'Rejected payment',
   'mark_payout_paid' => 'Marked payout paid',
+  'resolve_dispute_release' => 'Resolved dispute: released to seller',
+  'resolve_dispute_refund' => 'Resolved dispute: refunded to payer',
+  'resolve_dispute_keep' => 'Resolved dispute: escrow kept',
   'platform_setting' => 'Changed platform setting',
   _ => action,
 };

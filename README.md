@@ -156,7 +156,7 @@ The full explanation and data-flow diagram are in
 - [docs/PROJECT_REPORT.md](docs/PROJECT_REPORT.md) — final project report
 - [docs/SRS.md](docs/SRS.md) — requirements specification
 - [docs/USER_MANUAL.md](docs/USER_MANUAL.md) — student/client/admin guide
-- [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md) — 58 automated tests + manual cases
+- [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md) — 97 automated tests + manual cases
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — web deploy, rules, admin setup
 - [SCREEN_INVENTORY.md](SCREEN_INVENTORY.md) — all 58 routes
 - [PRIVACY_POLICY.md](PRIVACY_POLICY.md)
@@ -170,3 +170,11 @@ The full explanation and data-flow diagram are in
   complete; the button and code path are already in place.
 - A Play Store release needs a Google Play developer account and a
   release keystore, which intentionally does not live in this repo.
+- No automated Firestore backup on the free (Spark) plan — scheduled
+  backups need Blaze; `tools/firestore_backup.py` is the tested
+  manual export/verify/restore procedure until then.
+- Crashlytics does not support Flutter Web; global error reporting
+  to an admin-read `error_logs` collection runs instead.
+- The light load test (175 requests, 0 errors) does not guarantee
+  1,000 concurrent users; capacity analysis and required pagination
+  work are in `docs/TESTING_REPORT.md` Section 4.

@@ -4,6 +4,7 @@ import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../payments/domain/manual_payment.dart';
 import '../../payments/domain/payment_gateway.dart';
+import '../../payments/domain/reconciliation.dart';
 import '../../product/domain/product_logic.dart';
 
 /// One application with status, escrow payment state and actions.
@@ -51,6 +52,7 @@ class ApplicationCard extends StatelessWidget {
             tag(manualPaymentMethodLabel(a.paymentMethod)),
           if (payoutStatus == 'pending_payout') tag('Payout pending'),
           if (payoutStatus == 'paid') tag('Payout paid'),
+          if (a.disputeStatus != null) tag(disputeStatusLabel(a.disputeStatus)),
         ]),
         if (a.paymentStatus == 'pending_verification') ...[
           const SizedBox(height: 8),
@@ -71,6 +73,18 @@ class ApplicationCard extends StatelessWidget {
           secondary(isPayer
               ? 'Escrow is funded. Release the payment when the work is complete.'
               : 'Escrow is funded. The payer releases it when the work is complete.'),
+        ],
+        if (disputeFreezesMoney(a.disputeStatus)) ...[
+          const SizedBox(height: 8),
+          secondary(
+              'A dispute is open${a.disputeReason != null ? ': ${a.disputeReason}' : ''}. '
+              'The escrow money is frozen until our team reviews both sides and resolves it.'),
+        ],
+        if (a.disputeStatus != null &&
+            a.disputeStatus != 'open' &&
+            (a.disputeResolutionNote?.isNotEmpty ?? false)) ...[
+          const SizedBox(height: 8),
+          secondary('Resolution: ${a.disputeResolutionNote}'),
         ],
         if (a.paymentStatus == 'released' && payoutStatus == 'pending_payout') ...[
           const SizedBox(height: 8),
@@ -127,19 +141,32 @@ class ApplicationCard extends StatelessWidget {
                 icon: const Icon(Icons.lock_outline, size: 17),
                 label: const Text('Fund escrow (JazzCash / Easypaisa)'),
               ),
-            if (canTransitionPayment(a.paymentStatus, 'released'))
+            if (!disputeFreezesMoney(a.disputeStatus) &&
+                canTransitionPayment(a.paymentStatus, 'released'))
               TextButton.icon(
                 onPressed: () => _pay(context, 'released'),
                 icon: const Icon(Icons.payments_outlined, size: 17),
                 label: const Text('Release payment'),
               ),
-            if (canTransitionPayment(a.paymentStatus, 'refunded'))
+            if (!disputeFreezesMoney(a.disputeStatus) &&
+                canTransitionPayment(a.paymentStatus, 'refunded'))
               TextButton.icon(
                 onPressed: () => _pay(context, 'refunded'),
                 icon: const Icon(Icons.undo_rounded, size: 17),
                 label: const Text('Refund'),
               ),
           ]),
+        ],
+        if (canRaiseDispute(
+            paymentStatus: a.paymentStatus,
+            payoutStatus: payoutStatus,
+            disputeStatus: a.disputeStatus)) ...[
+          const SizedBox(height: 4),
+          TextButton.icon(
+            onPressed: () => _dispute(context),
+            icon: const Icon(Icons.gavel_outlined, size: 17),
+            label: const Text('Raise a dispute'),
+          ),
         ],
         if (a.status == 'Completed' && a.docId != null && !s.hasReviewed(a.docId!)) ...[
           const SizedBox(height: 8),
@@ -218,6 +245,49 @@ class ApplicationCard extends StatelessWidget {
     try {
       await s.savePayoutDetails(controller.text.trim(), method);
       if (context.mounted) toast(context, 'Payout number saved');
+    } catch (e) {
+      if (context.mounted) toast(context, '$e');
+    }
+  }
+
+  Future<void> _dispute(BuildContext context) async {
+    final s = TalaashScope.of(context);
+    final controller = TextEditingController();
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Raise a dispute'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          secondary(
+              'Tell our team what went wrong. The escrow money stays frozen '
+              'until we review both sides and decide: release to the seller, '
+              'refund to the payer, or keep the escrow as it is.'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: controller,
+            maxLines: 4,
+            decoration: const InputDecoration(
+              labelText: 'What happened?',
+              hintText: 'Describe the problem clearly',
+            ),
+          ),
+        ]),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Open dispute')),
+        ],
+      ),
+    );
+    if (submitted != true || !context.mounted) return;
+    try {
+      await s.raiseDispute(application, controller.text);
+      if (context.mounted) {
+        toast(context, 'Dispute opened. The escrow is frozen while our team reviews it.');
+      }
     } catch (e) {
       if (context.mounted) toast(context, '$e');
     }

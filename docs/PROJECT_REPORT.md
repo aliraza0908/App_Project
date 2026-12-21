@@ -22,7 +22,7 @@ trust problem that keeps local clients from hiring students online.
 The system comprises 58 screens across student, client and admin
 journeys, is built with MVVM + Clean Architecture on Flutter and
 Firebase, runs entirely on real data with no seed content, and is
-covered by 58 automated tests plus a manual test programme.
+covered by 97 automated tests plus a manual test programme.
 
 ## 1. Introduction
 
@@ -171,8 +171,8 @@ code-ready); Cloudinary media; in-app notifications; account deletion.
 
 ## 6. Testing Summary
 
-58 automated tests in 12 files pass (`flutter test`, verified
-20 December 2026), covering access rules (`.edu.pk`, admin allowlist),
+97 automated tests in 16 files pass (`flutter test`, verified
+21 December 2026), covering access rules (`.edu.pk`, admin allowlist),
 all 58 routes, escrow transitions and TID validation, seller levels,
 gig packages, endorsement rights, premium pricing/activation,
 milestones, matching, search/filters, social-auth flows, media-upload
@@ -200,7 +200,15 @@ Firestore-rules unit-test suite — are documented honestly in
   set to "Talaash"; guide in `docs/EMAIL_SENDER_SETUP.md`).
 - **Matching is rule-based**, not a trained model; quality depends on
   profile completeness.
-- No load testing has been performed at scale.
+- Load testing is light only (175 requests, 0 errors); that does not
+  guarantee 1,000 concurrent users. Capacity analysis, required
+  pagination work and ready k6 scenarios are in
+  `docs/TESTING_REPORT.md` Section 4.
+- **No automated database backup on the free plan.** Scheduled
+  Firestore backups need Blaze; a tested manual export/verify/restore
+  procedure (`tools/firestore_backup.py`) is the interim safeguard.
+- **No Crashlytics on web.** It does not support Flutter Web; global
+  error reporting to an admin-read log is implemented instead.
 
 ## 8. Future Work
 
@@ -210,8 +218,9 @@ Firestore-rules unit-test suite — are documented honestly in
    release.
 3. Firestore-rules unit tests and automated integration tests.
 4. Trained recommendation model once real order data exists.
-5. Dispute-resolution workflow, payout scheduling, and institutional
-   (university) admin dashboards.
+5. Payout scheduling and institutional (university) admin dashboards.
+   (Dispute resolution and escrow reconciliation were implemented
+   21 December 2026.)
 6. Custom-domain auth email sender completion.
 
 ## 9. Conclusion
@@ -260,5 +269,55 @@ and secret-holding backend exist; the automated gateway structure is
 ready but not active, and no mock is presented as real. DSA used where
 practical: HashMap/Set adjacency and dedup, BFS, sorting for ranked
 search, TopK heap for recommendations/matching. Test suite: 89/89
-passing; load test results and method in `docs/TESTING_REPORT.md`
+passing at that point; load test results and method in `docs/TESTING_REPORT.md`
 Section 4, k6 script in `tools/loadtest.js`.
+
+## Long-term real-user readiness (21 December 2026)
+
+Five checks for running with real users over time, with honest limits:
+
+1. **Backup & recovery.** Firestore scheduled backups and managed
+   export/import require the Blaze (paid) plan; on the current Spark
+   plan there is no automated backup and none is claimed.
+   `tools/firestore_backup.py` provides the interim manual procedure
+   (export all collections + subcollections to timestamped JSON with
+   manifest/checksum, verify by re-reading, restore with dry-run
+   first). The cycle was tested on a synthetic export; the first live
+   backup needs the project owner's token and must be taken and
+   verified by the owner, then repeated until Blaze scheduled
+   backups replace it.
+2. **Monitoring.** Firebase Crashlytics does not support Flutter Web
+   (Android/iOS/macOS only), so it is not claimed for the live web
+   build. Global error handlers now report structured, bounded
+   entries to the console and an admin-read `error_logs` collection.
+   Android Crashlytics steps are documented for the Android release.
+3. **Scalability.** Zero errors on the measured 175-request light
+   test does **not** guarantee 1,000 concurrent users. Capacity was
+   analysed from Firestore quotas and the app's actual read pattern
+   (whole-collection listeners on sign-in): reads bind first, the
+   free tier covers roughly 70 sessions/day at campus-pilot size and
+   only ~10/day at 1,000 registered users; Blaze removes the hard
+   stop for a few dollars a month at that scale. Paginating the
+   listeners and moving search/ranking server-side is required
+   before public launch. `tools/loadtest.js` carries ready
+   100/500/1,000-user, spike and endurance k6 scenarios for a
+   self-owned production deployment; they were not run against
+   shared GitHub Pages/Firebase infrastructure.
+4. **Privacy.** Account deletion (after re-authentication) now
+   removes profile, private payout data, posts, gigs, projects,
+   follows, reviews, endorsements, own reports, unpaid Premium
+   requests, pending applications, own likes and sent message text.
+   Escrow/Premium financial records are retained for reconciliation
+   and dispute history, and that retention — plus comments,
+   delivered notifications and Cloudinary media removable by an
+   admin on request — is disclosed in the app and the privacy
+   policy. Account recovery (forgot password) is verified.
+5. **Payment security.** Admin transaction monitoring shows a live
+   escrow reconciliation (verified inflow accounted as held +
+   payout pending + paid out + refunded) and names anomalies.
+   Either party can dispute while money is held; an open dispute
+   freezes release/refund/payout in app logic and Firestore rules
+   until an admin resolves it (release / refund / keep) with a
+   note both parties can read, recorded in the admin log.
+
+Test suite after these changes: 97/97 passing.

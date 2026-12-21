@@ -51,7 +51,24 @@ class FirebaseAuthDatasource {
       email: email,
       password: password,
     );
-    final doc = await _db.collection('users').doc(cred.user!.uid).get();
+    var doc = await _db.collection('users').doc(cred.user!.uid).get();
+    if (!doc.exists) {
+      // Orphaned account: sign-up created the Auth user but a later
+      // step failed before the profile document was written (this
+      // happened live when the verification email's continue-URL
+      // domain was not authorized yet — every retry then said
+      // "email already registered"). Heal it here instead of
+      // locking the person out forever. The role is inferred from
+      // the email rule students already live under; they can fix
+      // their profile details in Edit Profile.
+      await _db.collection('users').doc(cred.user!.uid).set({
+        'name': cred.user!.displayName ?? email.split('@').first,
+        'email': email,
+        'role': AccessConfig.isUniversityEmail(email) ? 'student' : 'client',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      doc = await _db.collection('users').doc(cred.user!.uid).get();
+    }
     final data = doc.data();
     await _enforceNotBanned(data);
     final role = await _effectiveRole(email, data?['role'] as String?);
@@ -157,12 +174,12 @@ class FirebaseAuthDatasource {
       password: password,
     );
     final user = cred.user!;
-    // Send the verification email FIRST, before any profile writes:
-    // if a later write fails, the user must still receive the link
-    // (previously a Firestore/display-name failure silently stopped
-    // the verification email from ever being sent).
-    await _sendAuthEmail((settings) => user.sendEmailVerification(settings));
-    await user.updateDisplayName(name);
+    // Profile document first: once createUser succeeds the account
+    // EXISTS, so nothing after it may fail the sign-up — otherwise
+    // the person is told sign-up failed, retries, and is told the
+    // email is already registered (exactly the live bug of
+    // 21 Dec 2026, when the verification email threw
+    // UNAUTHORIZED_DOMAIN for the not-yet-authorized continue URL).
     await _db.collection('users').doc(user.uid).set({
       'name': name,
       'email': email,
@@ -171,6 +188,18 @@ class FirebaseAuthDatasource {
           : 'student', // admin is assigned only via Firebase Console
       'createdAt': FieldValue.serverTimestamp(),
     });
+    try {
+      await user.updateDisplayName(name);
+    } catch (_) {
+      // Display name also lives on the profile document; a failure
+      // here must not orphan the account.
+    }
+    try {
+      await _sendAuthEmail((settings) => user.sendEmailVerification(settings));
+    } catch (_) {
+      // Best effort: the verification screen can resend. Failing
+      // sign-up here is what created orphaned accounts.
+    }
   }
 
   Future<void> resendVerification() async {
@@ -204,6 +233,20 @@ class FirebaseAuthDatasource {
     handleCodeInApp: false,
   );
 
+  /// True when Firebase rejected the continue URL / its domain.
+  /// The live REST error is UNAUTHORIZED_DOMAIN ("Domain not
+  /// allowlisted by project"), which surfaces under different
+  /// codes across platforms (unauthorized-domain on web,
+  /// unauthorized-continue-uri elsewhere) — match them all, not
+  /// just the continue-uri spellings. Missing unauthorized-domain
+  /// here is what broke sign-up on the GitHub Pages domain.
+  static bool isContinueUriProblem(String code) =>
+      code.contains('continue-uri') ||
+      code.contains('unauthorized-domain') ||
+      code.contains('dynamic-link-domain') ||
+      code == 'invalid-continue-uri' ||
+      code == 'missing-continue-uri';
+
   /// Sends an auth email with our continue URL. If Firebase rejects
   /// the URL (domain not authorized yet), retries without it so the
   /// email ALWAYS goes out — a missing continue URL must never
@@ -215,9 +258,7 @@ class FirebaseAuthDatasource {
     try {
       await send(_actionSettings);
     } on FirebaseAuthException catch (e) {
-      if (e.code == 'unauthorized-continue-uri' ||
-          e.code == 'invalid-continue-uri' ||
-          e.code == 'missing-continue-uri') {
+      if (isContinueUriProblem(e.code)) {
         await send(null);
       } else {
         rethrow;

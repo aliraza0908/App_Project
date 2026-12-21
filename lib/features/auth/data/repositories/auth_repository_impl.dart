@@ -129,7 +129,12 @@ class AuthRepositoryImpl implements AuthRepository {
         case 'network-request-failed':
           return 'Check your internet connection.';
         case 'operation-not-allowed':
-          return 'This sign-in option is not available yet. Please use email sign-in for now.';
+          return 'This sign-in method is not enabled yet. Please try another way to sign in.';
+        case 'unauthorized-domain':
+        case 'unauthorized-continue-uri':
+        case 'invalid-continue-uri':
+        case 'missing-continue-uri':
+          return 'This website address is not authorized for sign-in emails yet. Please contact the Talaash team.';
         case 'popup-closed-by-user':
         case 'cancelled-popup-request':
         case 'user-cancelled':
@@ -146,7 +151,9 @@ class AuthRepositoryImpl implements AuthRepository {
           return error.message ??
               'Google sign-in is not fully configured yet. Please use email sign-in for now.';
         default:
-          return error.message ?? 'Something went wrong. Please try again.';
+          // Include the code so a failure is diagnosable from a
+          // screenshot instead of a mystery "something went wrong".
+          return 'Something went wrong (${error.code}). Please try again.';
       }
     }
     final text = error.toString().toLowerCase();

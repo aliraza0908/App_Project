@@ -147,7 +147,7 @@ void main() {
       final vm = vmFor(repo);
       final result = await vm.signInWithGoogle();
       expect(result, isNull);
-      expect(vm.error, contains('not available yet'));
+      expect(vm.error, contains('not enabled yet'));
     });
 
     test('cancelled popup maps to a calm message', () {

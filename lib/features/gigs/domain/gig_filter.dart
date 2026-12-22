@@ -3,7 +3,9 @@ import '../../../shared/models/app_entities.dart';
 enum GigSort { newest, priceLow, priceHigh }
 
 /// Pure gig search/filter/sort logic (unit-tested). Search matches
-/// title, description, category and owner name.
+/// title, description, category and owner name. A multi-word query
+/// matches when every word appears somewhere in those fields, in any
+/// order (so "ui flutter ali" finds Ali's Flutter UI gig).
 List<TGig> filterGigs(
   List<TGig> gigs, {
   String query = '',
@@ -11,14 +13,17 @@ List<TGig> filterGigs(
   int? maxPrice,
   GigSort sort = GigSort.newest,
 }) {
-  final q = query.trim().toLowerCase();
+  final words = query
+      .trim()
+      .toLowerCase()
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty);
   final result = gigs.where((g) {
     if (category != 'All' && g.category != category) return false;
     if (maxPrice != null && g.price > maxPrice) return false;
-    if (q.isEmpty) return true;
-    return '${g.title} ${g.description} ${g.category} ${g.owner}'
-        .toLowerCase()
-        .contains(q);
+    final haystack =
+        '${g.title} ${g.description} ${g.category} ${g.owner}'.toLowerCase();
+    return words.every(haystack.contains);
   }).toList();
   switch (sort) {
     case GigSort.priceLow:

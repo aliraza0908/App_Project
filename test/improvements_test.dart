@@ -3,7 +3,6 @@ import 'package:talaash_app/data/store.dart';
 import 'package:talaash_app/features/gigs/domain/gig_filter.dart';
 import 'package:talaash_app/features/payments/domain/payment_gateway.dart';
 import 'package:talaash_app/features/reviews/domain/review.dart';
-import 'package:talaash_app/shared/models/app_entities.dart';
 
 void main() {
   group('gig search/filter/sort', () {
@@ -15,6 +14,14 @@ void main() {
     test('search matches title and owner', () {
       expect(filterGigs(gigs, query: 'flutter').single.id, 1);
       expect(filterGigs(gigs, query: 'ali').length, 2);
+    });
+    test('multi-word search matches every word in any order', () {
+      // Words spread across title, description and owner, reversed.
+      expect(filterGigs(gigs, query: 'ali screens flutter').single.id, 1);
+      expect(filterGigs(gigs, query: '  flutter   ui ').single.id, 1);
+      // One unmatched word excludes the gig.
+      expect(filterGigs(gigs, query: 'flutter python'), isEmpty);
+      expect(filterGigs(gigs, query: '   ').length, 3);
     });
     test('category and budget filters combine', () {
       expect(filterGigs(gigs, category: 'Design').single.id, 2);

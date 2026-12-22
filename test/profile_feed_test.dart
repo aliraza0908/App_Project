@@ -134,6 +134,11 @@ void main() {
       expect(match(FeedFilter.all, q: 'flutter'), isTrue);
       expect(match(FeedFilter.all, q: 'ali'), isTrue);
       expect(match(FeedFilter.all, q: 'python'), isFalse);
+      // Multi-word: every word must appear, in any order, across
+      // author/text/kind.
+      expect(match(FeedFilter.all, q: 'app ali'), isTrue);
+      expect(match(FeedFilter.all, q: 'update flutter raza'), isTrue);
+      expect(match(FeedFilter.all, q: 'flutter python'), isFalse);
     });
   });
 }

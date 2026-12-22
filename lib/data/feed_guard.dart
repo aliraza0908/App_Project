@@ -74,7 +74,8 @@ extension FeedFilterLabel on FeedFilter {
 }
 
 /// True when a post passes [filter] and the free-text [query]
-/// (author, text or kind). [authorRole] is the resolved role for
+/// (author, text or kind; every word of a multi-word query must
+/// appear somewhere, in any order). [authorRole] is the resolved role for
 /// this post ('' when unknown — unknown-role posts only appear
 /// under All / kind / Saved, never guessed into Students/Clients).
 bool feedPostMatches({
@@ -96,9 +97,11 @@ bool feedPostMatches({
     FeedFilter.saved => saved,
   };
   if (!passesFilter) return false;
-  final q = query.trim().toLowerCase();
-  if (q.isEmpty) return true;
-  return author.toLowerCase().contains(q) ||
-      text.toLowerCase().contains(q) ||
-      kind.toLowerCase().contains(q);
+  final words = query
+      .trim()
+      .toLowerCase()
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty);
+  final haystack = '$author $text $kind'.toLowerCase();
+  return words.every(haystack.contains);
 }

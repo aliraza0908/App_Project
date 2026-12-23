@@ -6,6 +6,8 @@
 /// post shape (text 1–2000 chars, author = signed-in user).
 library;
 
+import '../shared/search_match.dart';
+
 /// Minimum gap between two posts by the same user.
 const postRateLimit = Duration(seconds: 30);
 
@@ -97,11 +99,5 @@ bool feedPostMatches({
     FeedFilter.saved => saved,
   };
   if (!passesFilter) return false;
-  final words = query
-      .trim()
-      .toLowerCase()
-      .split(RegExp(r'\s+'))
-      .where((w) => w.isNotEmpty);
-  final haystack = '$author $text $kind'.toLowerCase();
-  return words.every(haystack.contains);
+  return matchesAllWords('$author $text $kind', query);
 }

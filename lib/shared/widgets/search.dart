@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../data/store.dart';
 import '../../core/theme.dart';
+import '../search_match.dart';
 
 /// A genuine cross-module search, not a static icon or placeholder page.
 class TalaashSearch extends SearchDelegate<void> {
@@ -14,10 +15,10 @@ class TalaashSearch extends SearchDelegate<void> {
   Widget _results(BuildContext context) {
     final q=query.trim().toLowerCase();
     if(q.isEmpty)return const Center(child:Padding(padding:EdgeInsets.all(30),child:Text('Try “Flutter”, “Design”, or “portfolio”.')));
-    final people=store.members.where((x)=>!x.blocked&&x.discoverable&&(x.role.isEmpty||x.role=='student')&&'${x.name} ${x.skill}'.toLowerCase().contains(q)).toList();
-    final gigs=store.gigs.where((x)=>x.ownerId!=store.uid&&'${x.title} ${x.category} ${x.description}'.toLowerCase().contains(q)).toList();
-    final projects=store.projects.where((x)=>'${x.title} ${x.category} ${x.description}'.toLowerCase().contains(q)).toList();
-    final posts=store.posts.where((x)=>'${x.author} ${x.text}'.toLowerCase().contains(q)).toList();
+    final people=store.members.where((x)=>!x.blocked&&x.discoverable&&(x.role.isEmpty||x.role=='student')&&matchesAllWords('${x.name} ${x.skill}',q)).toList();
+    final gigs=store.gigs.where((x)=>x.ownerId!=store.uid&&matchesAllWords('${x.title} ${x.category} ${x.description}',q)).toList();
+    final projects=store.projects.where((x)=>matchesAllWords('${x.title} ${x.category} ${x.description}',q)).toList();
+    final posts=store.posts.where((x)=>matchesAllWords('${x.author} ${x.text}',q)).toList();
     void open(String destination,int id) {
       if(destination=='talent_profile')store.activeMemberId=id;
       if(destination=='gig_details')store.activeGigId=id;

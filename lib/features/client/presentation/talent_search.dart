@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/router.dart';
 import '../../../data/member_directory.dart';
 import '../../../data/store.dart';
+import '../../../shared/search_match.dart';
 import '../../../shared/widgets/member_tile.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../../shared/widgets/states.dart';
@@ -74,10 +75,9 @@ class _TalentSearchPageState extends State<TalentSearchPage> {
               final rate = (doc?['rate'] as num?)?.toInt() ?? m.rate;
               if (rate > 0 && rate > s.maxRate) return false;
               if (_query.isEmpty) return true;
-              final haystack =
-                  '${m.name} ${m.skill} ${doc?['headline'] ?? ''} ${doc?['skills'] ?? ''}'
-                      .toLowerCase();
-              return haystack.contains(_query.toLowerCase());
+              return matchesAllWords(
+                  '${m.name} ${m.skill} ${doc?['headline'] ?? ''} ${doc?['skills'] ?? ''}',
+                  _query);
             }).toList();
             final filtered =
                 _query.isNotEmpty || s.minSemester > 1 || s.maxRate < 40000;

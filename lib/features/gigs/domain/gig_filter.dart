@@ -1,4 +1,5 @@
 import '../../../shared/models/app_entities.dart';
+import '../../../shared/search_match.dart';
 
 enum GigSort { newest, priceLow, priceHigh }
 
@@ -13,17 +14,11 @@ List<TGig> filterGigs(
   int? maxPrice,
   GigSort sort = GigSort.newest,
 }) {
-  final words = query
-      .trim()
-      .toLowerCase()
-      .split(RegExp(r'\s+'))
-      .where((w) => w.isNotEmpty);
   final result = gigs.where((g) {
     if (category != 'All' && g.category != category) return false;
     if (maxPrice != null && g.price > maxPrice) return false;
-    final haystack =
-        '${g.title} ${g.description} ${g.category} ${g.owner}'.toLowerCase();
-    return words.every(haystack.contains);
+    return matchesAllWords(
+        '${g.title} ${g.description} ${g.category} ${g.owner}', query);
   }).toList();
   switch (sort) {
     case GigSort.priceLow:

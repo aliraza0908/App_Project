@@ -29,7 +29,7 @@ UI state.
 | `test/profile_feed_test.dart` | 8 | Education/certificates/achievements sections, 8-section completeness, spam guard, post edit ownership, report guards, feed search/filters |
 | `test/network_messaging_test.dart` | 12 | Graph BFS degrees + mutual counts, TopK heap, deterministic chat id, unread/read receipts, AI input validation + rate limiter, people suggestions, ranked search |
 | `test/long_term_readiness_test.dart` | 8 | Escrow reconciliation balance + anomaly naming, open-dispute frozen money, dispute only while money is held, dispute freeze, error-report formatting bounds, account-deletion removes/retains policy |
-| **Total** | **97** | **97/97 passing** |
+| **Total** | **106** | **106/106 passing** (re-verified 24 Dec 2026, incl. sign-up error and multi-word search tests added after the table above) |
 
 Static analysis (`flutter analyze`) is run alongside the tests; the
 project targets zero errors on the group's Flutter version.

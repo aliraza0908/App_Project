@@ -12,6 +12,7 @@ class ChatThreadModel extends ChatThread {
     super.lastMessageId,
     super.unreadCounts,
     super.blockedBy,
+    super.typing,
     super.updatedAt,
   });
 
@@ -31,6 +32,11 @@ class ChatThreadModel extends ChatThread {
           (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0),
         ),
         blockedBy: List<String>.from(map['blockedBy'] as List? ?? const []),
+        typing: {
+          for (final e in (map['typing'] as Map? ?? const {}).entries)
+            if (e.value is Timestamp)
+              e.key.toString(): (e.value as Timestamp).toDate(),
+        },
         updatedAt: (map['updatedAt'] as Timestamp?)?.toDate(),
       );
 }

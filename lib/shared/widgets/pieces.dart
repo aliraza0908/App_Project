@@ -184,7 +184,11 @@ class TPage extends StatelessWidget {
             IconButton(
               tooltip: 'Notifications',
               onPressed: () => Nav.go(context, 'notifications'),
-              icon: const Icon(Icons.notifications_none_rounded),
+              icon: Badge(
+                isLabelVisible: store.alerts.isNotEmpty,
+                label: Text('${store.alerts.length}'),
+                child: const Icon(Icons.notifications_none_rounded),
+              ),
             ),
             Builder(builder:(menuContext)=>IconButton(tooltip:'Account menu',onPressed:()=>Scaffold.of(menuContext).openDrawer(),icon:avatar(store.name.isEmpty?'Talaash':store.name,radius:17,photoUrl:store.photoUrl.isEmpty?null:store.photoUrl))),
             const SizedBox(width: 6),

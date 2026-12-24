@@ -44,6 +44,12 @@ class MessageRepositoryImpl implements MessageRepository {
     senderId: senderId,
   );
   @override
+  Future<void> setTyping({
+    required String chatId,
+    required String uid,
+    required bool typing,
+  }) => _datasource.setTyping(chatId: chatId, uid: uid, typing: typing);
+  @override
   Future<void> setBlocked({
     required String myUid,
     required String otherUid,

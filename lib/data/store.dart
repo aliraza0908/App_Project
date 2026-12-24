@@ -686,6 +686,9 @@ class TalaashStore extends ChangeNotifier {
   bool get activeChatBlockedByMe => chatThreads
       .where((t) => t.docId == activeChatId)
       .any((t) => t.blockedByMe);
+  bool get activeChatOtherTyping => chatThreads
+      .where((t) => t.docId == activeChatId)
+      .any((t) => t.otherTyping);
   final List<TReport> reports = [];
   String? activeChatId;
   String? activeChatOtherUid;
@@ -945,6 +948,7 @@ class TalaashStore extends ChangeNotifier {
             unreadCount: t.unreadFor(uid),
             blockedByMe: t.blockedByMe(uid),
             blocked: t.isBlocked,
+            otherTyping: t.otherTyping(uid),
           )));
       notifyListeners();
     });
@@ -1620,6 +1624,27 @@ class TalaashStore extends ChangeNotifier {
       lastWriteError = SmartHelper.friendlyError(e);
       notifyListeners();
     }
+  }
+
+  DateTime? _lastTypingSent;
+
+  /// Typing presence for the active thread, throttled so a burst
+  /// of keystrokes writes at most once every 3 seconds. Clearing
+  /// always goes through immediately.
+  void setTyping(bool typing) {
+    final chatId = activeChatId;
+    final uid = _uid;
+    if (chatId == null || uid == null) return;
+    final now = DateTime.now();
+    if (typing &&
+        _lastTypingSent != null &&
+        now.difference(_lastTypingSent!) < const Duration(seconds: 3)) {
+      return;
+    }
+    _lastTypingSent = typing ? now : null;
+    unawaited(SetTyping(messageRepository)(
+            chatId: chatId, uid: uid, typing: typing)
+        .catchError((Object _) {}));
   }
 
   /// Validates, rate-limits and block-checks before sending.

@@ -338,6 +338,7 @@ class TChatThread {
     this.unreadCount = 0,
     this.blockedByMe = false,
     this.blocked = false,
+    this.otherTyping = false,
   });
   final String docId;
   String otherName, lastMessage;
@@ -349,6 +350,9 @@ class TChatThread {
   /// I blocked this person / a block exists in either direction.
   bool blockedByMe;
   bool blocked;
+
+  /// Other participant typed in the last few seconds.
+  bool otherTyping;
 }
 
 class TReport {

@@ -19,24 +19,23 @@ class StudentHomePage extends StatelessWidget {
     // honestly either way. Own gigs never appear.
     final others = s.gigs.where((g) => g.ownerId != s.uid).toList();
     final matched = s.skills.trim().isEmpty
-        ? <TGig>[]
+        ? <({TGig gig, int score, List<String> matched})>[]
         : (others
-                  .map(
-                    (g) => (
-                      gig: g,
-                      score: SmartHelper.matchScore(
-                        gigText: '${g.title} ${g.category} ${g.description}',
-                        skills: s.skills,
-                      ).score,
-                    ),
-                  )
+                  .map((g) {
+                    final m = SmartHelper.matchScore(
+                      gigText: '${g.title} ${g.category} ${g.description}',
+                      skills: s.skills,
+                    );
+                    return (gig: g, score: m.score, matched: m.matched);
+                  })
                   .where((e) => e.score > 0)
                   .toList()
                 ..sort((a, b) => b.score.compareTo(a.score)))
-              .map((e) => e.gig)
               .take(2)
               .toList();
-    final gigSection = matched.isNotEmpty ? matched : others.take(2).toList();
+    final gigSection = matched.isNotEmpty
+        ? matched.map((e) => e.gig).toList()
+        : others.take(2).toList();
     final gigHeading = matched.isNotEmpty
         ? 'Matched to your skills'
         : 'Latest gigs';
@@ -135,7 +134,26 @@ class StudentHomePage extends StatelessWidget {
           () => Nav.go(context, 'discover_gigs'),
         ),
         if (s.loading && gigSection.isEmpty) const SkeletonList(count: 2),
-        for (final g in gigSection) gigTile(context, g),
+        if (matched.isNotEmpty)
+          for (final e in matched) ...[
+            gigTile(context, e.gig),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
+                  tag('${e.score}% match'),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: secondary(
+                      'Matches your skills: ${e.matched.join(', ')}',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ]
+        else
+          for (final g in gigSection) gigTile(context, g),
         if (!s.loading && gigSection.isEmpty)
           EmptyState(
             icon: Icons.work_outline,

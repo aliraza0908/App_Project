@@ -25,6 +25,7 @@ class ChatThread {
     this.lastMessageId,
     this.unreadCounts = const {},
     this.blockedBy = const [],
+    this.typing = const {},
     this.updatedAt,
   });
   final String id;
@@ -42,7 +43,19 @@ class ChatThread {
   /// Uids who blocked this conversation. While non-empty, neither
   /// side can send (enforced in the datasource AND firestore.rules).
   final List<String> blockedBy;
+
+  /// uid -> last keystroke time. A participant counts as typing
+  /// only while their timestamp is fresh (see [otherTyping]), so a
+  /// crashed app never leaves a stuck "typing…" behind.
+  final Map<String, DateTime> typing;
   final DateTime? updatedAt;
+
+  /// True when the other participant typed within [window].
+  bool otherTyping(String myUid, {DateTime? now, Duration window = const Duration(seconds: 6)}) {
+    final at = typing[otherUid(myUid)];
+    if (at == null) return false;
+    return (now ?? DateTime.now()).difference(at) <= window;
+  }
 
   int unreadFor(String uid) => unreadCounts[uid] ?? 0;
   bool get isBlocked => blockedBy.isNotEmpty;

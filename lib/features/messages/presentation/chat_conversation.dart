@@ -217,6 +217,24 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
               ),
             ),
           ),
+        if (s.activeChatOtherTyping && !blocked)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                const Icon(Icons.more_horiz, size: 18, color: Pal.tealDeep),
+                const SizedBox(width: 6),
+                Text(
+                  '${s.activeChatTitle} is typing…',
+                  style: const TextStyle(
+                    color: Pal.tealDeep,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          ),
         TCard(
           child: Form(
             key: form,
@@ -226,6 +244,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                   child: TextFormField(
                     controller: controller,
                     enabled: canSend,
+                    onChanged: (v) => s.setTyping(v.trim().isNotEmpty),
                     maxLength: 2000,
                     validator: (v) =>
                         SmartHelper.validateMessage(v ?? '').error,
@@ -251,6 +270,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                             return;
                           }
                           controller.clear();
+                          s.setTyping(false);
                         },
                   icon: const Icon(Icons.send),
                 ),

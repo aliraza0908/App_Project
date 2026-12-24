@@ -34,6 +34,14 @@ abstract class MessageRepository {
     required String senderId,
   });
 
+  /// Sets/clears my typing timestamp on the thread. Best-effort:
+  /// the indicator expires on its own after a few seconds.
+  Future<void> setTyping({
+    required String chatId,
+    required String uid,
+    required bool typing,
+  });
+
   /// Blocks/unblocks [otherUid]: writes users/{myUid}.blockedUsers,
   /// the private relation flag, and the thread's blockedBy list.
   Future<void> setBlocked({

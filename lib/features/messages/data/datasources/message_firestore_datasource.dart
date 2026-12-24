@@ -173,6 +173,18 @@ class MessageFirestoreDatasource {
     });
   }
 
+  /// Typing presence: stamps typing.{uid}; clearing deletes the
+  /// key. The reader side expires it after a few seconds anyway.
+  Future<void> setTyping({
+    required String chatId,
+    required String uid,
+    required bool typing,
+  }) => _chats.doc(chatId).update({
+    'typing.$uid': typing
+        ? FieldValue.serverTimestamp()
+        : FieldValue.delete(),
+  });
+
   Future<void> markThreadRead({
     required String chatId,
     required String uid,

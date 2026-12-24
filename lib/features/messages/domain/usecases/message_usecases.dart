@@ -61,6 +61,16 @@ class DeleteMessage {
   );
 }
 
+class SetTyping {
+  const SetTyping(this._repository);
+  final MessageRepository _repository;
+  Future<void> call({
+    required String chatId,
+    required String uid,
+    required bool typing,
+  }) => _repository.setTyping(chatId: chatId, uid: uid, typing: typing);
+}
+
 class SetBlocked {
   const SetBlocked(this._repository);
   final MessageRepository _repository;

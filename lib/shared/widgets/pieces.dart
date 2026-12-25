@@ -1815,10 +1815,11 @@ class TeamSection extends StatelessWidget {
                       ClipRRect(
                         borderRadius: BorderRadius.circular(20),
                         child: AspectRatio(
-                          aspectRatio: 3 / 4,
+                          aspectRatio: 4 / 5,
                           child: Image.asset(
                             member.$1,
                             fit: BoxFit.cover,
+                            alignment: Alignment.center,
                             errorBuilder: (_, _, _) =>
                                 Container(color: Pal.lilac),
                           ),

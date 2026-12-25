@@ -198,9 +198,13 @@ class FirebaseAuthDatasource {
       // trust verified/counters from the client payload.
       for (final e in profile.entries)
         if (!const {'verified', 'banned', 'premiumUntil', 'followers',
-              'following', 'profileViews', 'endorsements', 'role', 'email'}
+              'following', 'profileViews', 'endorsements', 'role', 'email',
+              'companyStatus', 'showPhone'}
             .contains(e.key))
           e.key: e.value,
+      // Company approval: new client pages wait for admin approval.
+      'companyStatus': role == 'client' ? 'pending' : 'not_required',
+      'showPhone': false,
       'createdAt': FieldValue.serverTimestamp(),
     });
     try {
@@ -671,6 +675,8 @@ class FirebaseAuthDatasource {
         'name': user.displayName ?? (user.email ?? '').split('@').first,
         'email': user.email ?? '',
         'role': safeRole, // admin is assigned only via Firebase Console
+        'companyStatus': safeRole == 'client' ? 'pending' : 'not_required',
+        'showPhone': false,
         if (user.photoURL != null) 'photoUrl': user.photoURL,
         'createdAt': FieldValue.serverTimestamp(),
       });

@@ -129,6 +129,59 @@ class UsersManagementPage extends StatelessWidget {
             );
           },
         ),
+        Builder(
+          builder: (context) {
+            final pendingCompanies = s.members
+                .where((m) => m.role == 'client' && m.companyStatus == 'pending')
+                .toList();
+            if (pendingCompanies.isEmpty) return const SizedBox.shrink();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                sectionHeader('Companies · ${pendingCompanies.length} pending'),
+                for (final m in pendingCompanies)
+                  TCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          m.company.isNotEmpty ? m.company : m.name,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        secondary(
+                          [
+                            if (m.email.isNotEmpty) m.email,
+                            if (m.businessType.isNotEmpty) m.businessType,
+                            if (m.industry.isNotEmpty) m.industry,
+                            if (m.city.isNotEmpty) m.city,
+                          ].join(' · '),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: () => decideCompany(context, m, true),
+                                icon: const Icon(Icons.verified_rounded),
+                                label: const Text('Approve company'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => decideCompany(context, m, false),
+                                child: const Text('Reject'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
         sectionHeader('${s.members.length} members'),
         if (s.members.isEmpty)
           const EmptyState(

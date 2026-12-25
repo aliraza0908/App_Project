@@ -114,3 +114,39 @@ Future<void> decideVerification(
     if (context.mounted) toast(context, 'Could not update. Please try again.');
   }
 }
+
+/// Admin company-page decision: pending companies cannot publish
+/// until approved (rules-enforced).
+Future<void> decideCompany(
+  BuildContext context,
+  TMember member,
+  bool approve,
+) async {
+  final ok = await confirmAction(
+    context,
+    title: approve ? 'Approve company page?' : 'Reject company page?',
+    message: approve
+        ? '${member.company.isNotEmpty ? member.company : member.name} will be able to post opportunities and gigs.'
+        : '${member.company.isNotEmpty ? member.company : member.name} will stay unable to post.',
+    confirmLabel: approve ? 'Approve' : 'Reject',
+    destructive: !approve,
+  );
+  if (!ok || !context.mounted) return;
+  try {
+    await MemberDirectory.updateOwnProfile(member.uid, {
+      'companyStatus': approve ? 'approved' : 'rejected',
+      if (approve) 'verified': true,
+    });
+    await AdminLog.record(
+      action: approve ? 'approve_company' : 'reject_company',
+      targetType: 'user',
+      targetId: member.uid ?? '',
+      details: member.name,
+    );
+    if (context.mounted) {
+      toast(context, approve ? 'Company approved' : 'Company rejected');
+    }
+  } catch (_) {
+    if (context.mounted) toast(context, 'Could not update. Please try again.');
+  }
+}

@@ -45,12 +45,25 @@ service cloud.firestore {
       return signedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && get(/databases/$(database)/documents/users/$(request.auth.uid))
-             .data.get('verificationMethod', '') == 'student_card'
-        && get(/databases/$(database)/documents/users/$(request.auth.uid))
-             .data.get('verificationStatus', '') != 'verified';
+             .data.get('verificationStatus', '') in ['pending', 'rejected'];
     }
     function canInteract() {
       return canWrite() && (isAdmin() || !verificationPending());
+    }
+    // Company approval: new client accounts are pending until an admin
+    // approves; pending/rejected companies cannot publish listings.
+    // Accounts created before this field existed have no value and
+    // are treated as approved.
+    function companyPending() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid))
+             .data.get('role', '') == 'client'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid))
+             .data.get('companyStatus', 'approved') in ['pending', 'rejected'];
+    }
+    function canPublish() {
+      return canInteract() && (isAdmin() || !companyPending());
     }
     // Students are university-only: their auth email must be .edu.pk.
     function isUniversityEmail() {
@@ -278,6 +291,17 @@ service cloud.firestore {
         // No self-granted tick, premium, counters or ban state, and
         // the stored email must be the real auth email.
         && request.resource.data.get('verified', false) == false
+        && request.resource.data.get('verificationStatus', 'none')
+             in ['none', 'pending', 'not_required']
+        && (request.resource.data.role != 'client'
+            || request.resource.data.get('companyStatus', 'pending') == 'pending')
+        && (request.resource.data.role != 'student'
+            || request.resource.data.get('companyStatus', 'not_required')
+                 in ['not_required', 'none'])
+        && request.resource.data.get('showPhone', false) == false
+        && (!('phone' in request.resource.data)
+            || (request.resource.data.phone is string
+                && request.resource.data.phone.size() <= 20))
         && request.resource.data.get('premiumUntil', null) == null
         && request.resource.data.get('banned', false) == false
         && request.resource.data.get('accountStatus', 'active') != 'banned'
@@ -300,6 +324,22 @@ service cloud.firestore {
         && request.resource.data.get('bannedBy', '') == resource.data.get('bannedBy', '')
         && request.resource.data.get('accountStatus', '') == resource.data.get('accountStatus', '')
         && request.resource.data.get('verificationRejectionReason', '') == resource.data.get('verificationRejectionReason', '')
+        // Verification method is locked once set (pending students
+        // cannot switch method to escape review); only a first
+        // student-card request may set it, with pending status.
+        && (request.resource.data.get('verificationMethod', '')
+              == resource.data.get('verificationMethod', '')
+            || (resource.data.get('verificationMethod', '') in ['', 'none']
+                && request.resource.data.get('verificationMethod', '') == 'student_card'
+                && request.resource.data.get('verificationStatus', '') == 'pending'))
+        && request.resource.data.get('companyStatus', '')
+             == resource.data.get('companyStatus', '')
+        && (!('phone' in request.resource.data)
+            || request.resource.data.phone == null
+            || (request.resource.data.phone is string
+                && request.resource.data.phone.size() <= 20))
+        && (!('showPhone' in request.resource.data)
+            || request.resource.data.showPhone is bool)
         // Users can request verification but never grant their own tick,
         // premium, or inflate their own social counters.
         && request.resource.data.get('verified', false) == resource.data.get('verified', false)
@@ -328,6 +368,11 @@ service cloud.firestore {
         && changedOnly(['verified', 'verificationStatus',
                         'verificationRejectionReason', 'updatedAt']);
       allow update: if isAdmin()
+        && changedOnly(['companyStatus', 'companyRejectionReason',
+                        'verified', 'updatedAt'])
+        && request.resource.data.get('companyStatus', '')
+             in ['approved', 'rejected'];
+      allow update: if isAdmin()
         && changedOnly(['premiumUntil', 'updatedAt']);
       // Admin ban/unban. Admins themselves cannot be banned from the
       // app (Firebase Console only), so no admin can lock out another.
@@ -347,7 +392,7 @@ service cloud.firestore {
       // Own gigs (full CRUD form): owner only.
       match /gigs/{gigId} {
         allow read, delete: if isOwner(userId);
-        allow create: if isOwner(userId) && !isBannedUser()
+        allow create: if isOwner(userId) && canPublish()
           && validGig(request.resource.data)
           && request.resource.data.createdAt == request.time
           && request.resource.data.updatedAt == request.time;
@@ -362,7 +407,12 @@ service cloud.firestore {
       match /notifications/{notificationId} {
         allow read, delete: if isOwner(userId);
         allow update: if isOwner(userId) && !isBannedUser();
-        allow create: if canWrite()
+        allow create: if canInteract()
+          && request.resource.data.get('actorId', null) in
+               [null, request.auth.uid]
+          && request.resource.data.keys().hasOnly(
+               ['title', 'body', 'route', 'read', 'actorId', 'actorName',
+                'actorPhoto', 'type', 'createdAt', 'updatedAt'])
           && request.resource.data.title is string
           && request.resource.data.title.size() >= 1
           && request.resource.data.title.size() <= 300
@@ -401,7 +451,7 @@ service cloud.firestore {
     // Public gig listing (mirror of users/{uid}/gigs for discovery).
     match /gigs/{gigId} {
       allow read: if signedIn();
-      allow create: if canWrite()
+      allow create: if canPublish()
         && request.resource.data.ownerId == request.auth.uid
         && validPublicGig(request.resource.data);
       allow update: if canWrite()
@@ -428,7 +478,7 @@ service cloud.firestore {
     // Client projects.
     match /projects/{projectId} {
       allow read: if signedIn();
-      allow create: if canWrite()
+      allow create: if canPublish()
         && request.resource.data.ownerId == request.auth.uid
         && validProject(request.resource.data);
       allow update: if canWrite()
@@ -451,7 +501,7 @@ service cloud.firestore {
         && validPost(request.resource.data)
         && request.resource.data.get('likes', 0) == 0
         && request.resource.data.get('reposts', 0) == 0;
-      allow update: if canWrite() && (
+      allow update: if canInteract() && (
         // Author edits own text only — never counters or authorship.
         (resource.data.authorId == request.auth.uid
           && request.resource.data.authorId == resource.data.authorId
@@ -472,10 +522,16 @@ service cloud.firestore {
             && !(request.auth.uid in request.resource.data.likedBy)
             && request.resource.data.likedBy.size()
                  == resource.data.get('likedBy', []).size() - 1)))
-        // Comment: appends exactly one comment.
+        // Comment: appends exactly one, old comments all preserved,
+        // new comment carries the commenter's own uid.
         || (changedOnly(['comments', 'updatedAt'])
           && request.resource.data.comments.size()
-               == resource.data.get('comments', []).size() + 1)
+               == resource.data.get('comments', []).size() + 1
+          && request.resource.data.comments
+               .hasAll(resource.data.get('comments', []))
+          && request.resource.data.comments[
+               request.resource.data.comments.size() - 1].get('authorId', '')
+               == request.auth.uid)
         || (changedOnly(['reposts', 'updatedAt']) && counterStep('reposts', 1))
       );
       allow delete: if signedIn()
@@ -495,7 +551,7 @@ service cloud.firestore {
         || isAdmin()
       );
       // Company post: pending only, never self-verified.
-      allow create: if canWrite()
+      allow create: if canPublish()
         && myRole() == 'client'
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.status == 'pending'
@@ -944,9 +1000,7 @@ service cloud.firestore {
       // Content moderation (admin) and account deletion (the two
       // people the review is about may remove it with their data).
       allow delete: if isAdmin()
-        || (signedIn()
-            && (resource.data.reviewerId == request.auth.uid
-                || resource.data.revieweeId == request.auth.uid));
+        || (signedIn() && resource.data.reviewerId == request.auth.uid);
     }
 
     // Safety reports: reporter creates/reads own; admins resolve.
@@ -981,8 +1035,7 @@ service cloud.firestore {
         && (!('resolutionNote' in request.resource.data)
             || (request.resource.data.resolutionNote is string
                 && request.resource.data.resolutionNote.size() <= 500));
-      allow delete: if isAdmin()
-        || (signedIn() && resource.data.reporterId == request.auth.uid);
+      allow delete: if isAdmin();
     }
 
     // Teacher endorsements: student requests, the named endorser (or
@@ -1097,6 +1150,8 @@ service cloud.firestore {
     // checks whether their email is listed); only an existing admin
     // may write it from the app. Ali manages it in Firebase Console.
     match /config/{docId} {
+      // Signed-in read: the app must check the admin allowlist before
+      // it knows the user is an admin. Emails here are not secrets.
       allow read: if signedIn();
       allow write: if isAdmin();
     }

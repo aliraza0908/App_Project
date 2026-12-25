@@ -139,6 +139,7 @@ class TMember {
     this.ratingCount = 0,
     this.verified = false,
     this.verificationStatus = 'none',
+    this.companyStatus = '',
     this.followers = 0,
     this.following = 0,
     this.profileViews = 0,
@@ -187,6 +188,7 @@ class TMember {
   int ratingCount;
   bool verified;
   String verificationStatus;
+  String companyStatus;
   int followers;
   int following;
   int profileViews;

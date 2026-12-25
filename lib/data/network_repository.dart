@@ -13,7 +13,7 @@ class NetworkRepository extends FirestoreRepository {
 
   Stream<NetworkGraph> watchGraph() {
     try {
-      return db.collection('follows').snapshots().map((snap) {
+      return db.collection('follows').limit(500).snapshots().map((snap) {
         return NetworkGraph.fromEdges(
           snap.docs.map((d) {
             final data = d.data();

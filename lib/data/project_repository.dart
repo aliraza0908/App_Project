@@ -5,7 +5,7 @@ import 'firestore_base.dart';
 class ProjectRepository extends FirestoreRepository {
   CollectionReference<Map<String, dynamic>> get _col => db.collection('projects');
 
-  Stream<List<Map<String, dynamic>>> watchProjects() => _col.snapshots().map(
+  Stream<List<Map<String, dynamic>>> watchProjects() => _col.limit(100).snapshots().map(
       (snap) => sortedByCreatedDesc(snap.docs.map(withId).toList()));
 
   Future<String> createProject({required String ownerId, required String ownerName, required String title, required String category, required int budget, required String description}) async {

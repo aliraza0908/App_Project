@@ -5,7 +5,7 @@ import 'firestore_base.dart';
 class PostRepository extends FirestoreRepository {
   CollectionReference<Map<String, dynamic>> get _col => db.collection('posts');
 
-  Stream<List<Map<String, dynamic>>> watchPosts() => _col.snapshots().map(
+  Stream<List<Map<String, dynamic>>> watchPosts() => _col.limit(100).snapshots().map(
       (snap) => sortedByCreatedDesc(snap.docs.map(withId).toList()));
 
   Future<String> createPost({required String authorId, required String authorName, required String text, required String kind, String? mediaName, String? mediaUrl, String? repostOf, String? originalAuthor, String authorRole = ''}) async {

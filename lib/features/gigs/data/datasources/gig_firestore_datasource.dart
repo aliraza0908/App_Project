@@ -50,7 +50,7 @@ class GigFirestoreDatasource {
   }
 
   Stream<List<Gig>> watchPublicGigs() {
-    return _db.collection('gigs').snapshots().map((snap) {
+    return _db.collection('gigs').limit(100).snapshots().map((snap) {
       final gigs = snap.docs
           .map((d) => GigModel.fromMap(d.id, d.data()))
           .where((g) => g.isActive)

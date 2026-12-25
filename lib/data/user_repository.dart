@@ -6,6 +6,7 @@ import 'firestore_base.dart';
 class UserRepository extends FirestoreRepository {
   Stream<List<Map<String, dynamic>>> watchUsers() => db
       .collection('users')
+      .limit(200)
       .snapshots()
       .map((snap) => snap.docs.map(withId).toList());
 

@@ -7,7 +7,7 @@ class NotificationRepository extends FirestoreRepository {
       db.collection('users').doc(uid).collection('notifications');
 
   Stream<List<Map<String, dynamic>>> watchNotifications(String uid) =>
-      _col(uid).snapshots().map((snap) => sortedByCreatedDesc(
+      _col(uid).limit(100).snapshots().map((snap) => sortedByCreatedDesc(
           snap.docs.map(withId).where((d) => d['read'] != true).toList()));
 
   Future<void> add(String uid, String title,

@@ -1143,6 +1143,7 @@ class TalaashStore extends ChangeNotifier {
               photoUrl: d['photoUrl'] as String?,
               verified: d['verified'] == true,
               verificationStatus: d['verificationStatus'] as String? ?? 'none',
+              companyStatus: d['companyStatus'] as String? ?? '',
               followers: (d['followers'] as num?)?.toInt() ?? 0,
               following: (d['following'] as num?)?.toInt() ?? 0,
               profileViews: (d['profileViews'] as num?)?.toInt() ?? 0,

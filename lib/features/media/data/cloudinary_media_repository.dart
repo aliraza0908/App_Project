@@ -102,6 +102,21 @@ class CloudinaryMediaRepository implements MediaRepository {
     );
   }
 
+  bool _magicMatches(Uint8List b, String ext) {
+    bool starts(List<int> sig) =>
+        b.length >= sig.length &&
+        List.generate(sig.length, (i) => b[i] == sig[i]).every((x) => x);
+    return switch (ext) {
+      'jpg' || 'jpeg' => starts([0xFF, 0xD8, 0xFF]),
+      'png' => starts([0x89, 0x50, 0x4E, 0x47]),
+      'webp' => starts([0x52, 0x49, 0x46, 0x46]) &&
+          b.length > 11 && b[8] == 0x57 && b[9] == 0x45,
+      'gif' => starts([0x47, 0x49, 0x46, 0x38]),
+      'pdf' => starts([0x25, 0x50, 0x44, 0x46]), // %PDF
+      _ => false,
+    };
+  }
+
   String _randomId() {
     final random = Random.secure();
     return List.generate(
@@ -141,6 +156,11 @@ class CloudinaryMediaRepository implements MediaRepository {
       );
     }
     final ext = filename.toLowerCase().split('.').last;
+    // Magic-byte check: renamed files (exe -> .jpg/.pdf) are rejected.
+    if (!_magicMatches(bytes, ext)) {
+      throw const MediaException(
+          'That file is not a real image/PDF. Please choose another file.');
+    }
     if (!skipExtensionCheck && !_allowedExtensions.contains(ext)) {
       throw const MediaException(
         'Only JPG, PNG, WebP or GIF images can be uploaded.',

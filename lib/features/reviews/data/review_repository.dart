@@ -9,7 +9,7 @@ class ReviewRepository {
   FirebaseFirestore get _db => _dbOverride ?? FirebaseFirestore.instance;
 
   Stream<List<Review>> watchReviews() =>
-      _db.collection('reviews').snapshots().map((snap) => snap.docs.map((d) {
+      _db.collection('reviews').limit(200).snapshots().map((snap) => snap.docs.map((d) {
             final m = d.data();
             return Review(
               id: d.id,

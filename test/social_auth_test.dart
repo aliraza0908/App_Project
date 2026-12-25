@@ -33,7 +33,8 @@ class FakeAuthRepository implements AuthRepository {
           {required String name,
           required String email,
           required String password,
-          required String role}) =>
+          required String role,
+          Map<String, dynamic> profile = const {}}) =>
       throw UnimplementedError();
   @override
   Future<SocialSignInResult> signInWithGoogle() async {

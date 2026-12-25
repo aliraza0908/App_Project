@@ -83,8 +83,8 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
-  Future<bool> signUp({required String name, required String email, required String password, required String role}) =>
-      _run(() => _signUp(name: name, email: email, password: password, role: role));
+  Future<bool> signUp({required String name, required String email, required String password, required String role, Map<String, dynamic> profile = const {}}) =>
+      _run(() => _signUp(name: name, email: email, password: password, role: role, profile: profile));
 
   Future<bool> sendReset(String email) => _run(() => _sendReset(email));
 

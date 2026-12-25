@@ -111,11 +111,36 @@ class MessageFirestoreDatasource {
     required String chatId,
     required String senderId,
     required String text,
+    String? attachmentUrl,
+    String? attachmentName,
+    String? attachmentType,
+    int? attachmentSize,
   }) async {
+    final hasAttachment =
+        attachmentUrl != null && attachmentUrl.isNotEmpty;
+    if (hasAttachment) {
+      if (!attachmentUrl.startsWith('https://res.cloudinary.com/')) {
+        throw ArgumentError('Invalid attachment.');
+      }
+      if (attachmentType != 'pdf' && attachmentType != 'image') {
+        throw ArgumentError('Only PDF or photo attachments are allowed.');
+      }
+      final maxSize = attachmentType == 'pdf'
+          ? 10 * 1024 * 1024 : 5 * 1024 * 1024;
+      if ((attachmentSize ?? 0) > maxSize) {
+        throw ArgumentError('Attachment is too large.');
+      }
+    }
     // Input validation first: nothing invalid reaches Firestore.
-    final check = SmartHelper.validateMessage(text);
+    // A caption is optional when an attachment carries the message.
+    final check = SmartHelper.validateMessage(
+        text.trim().isEmpty && hasAttachment ? 'Attachment' : text);
     if (!check.isValid) throw ArgumentError(check.error);
-    final clean = check.cleaned;
+    final clean = text.trim().isEmpty && hasAttachment
+        ? '' : check.cleaned;
+    final preview = clean.isNotEmpty
+        ? clean
+        : 'Attachment: ${attachmentName ?? 'file'}';
 
     final chatRef = _chats.doc(chatId);
     final messageRef = chatRef.collection('messages').doc();
@@ -150,6 +175,10 @@ class MessageFirestoreDatasource {
       tx.set(messageRef, {
         'senderId': senderId,
         'text': clean,
+        'attachmentUrl': attachmentUrl,
+        'attachmentName': attachmentName,
+        'attachmentType': attachmentType,
+        'attachmentSize': attachmentSize,
         'createdAt': FieldValue.serverTimestamp(),
         'readBy': [senderId],
         'seenAt': null,
@@ -164,7 +193,7 @@ class MessageFirestoreDatasource {
         counts[otherUid] = (counts[otherUid] ?? 0) + 1;
       }
       tx.set(chatRef, {
-        'lastMessage': clean,
+        'lastMessage': preview,
         'lastSenderId': senderId,
         'lastMessageId': messageRef.id,
         'unreadCounts': counts,

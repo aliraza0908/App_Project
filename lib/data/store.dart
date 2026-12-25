@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/utils.dart';
+import '../core/parity.dart';
 import '../features/applications/data/datasources/application_firestore_datasource.dart';
 import '../features/applications/data/repositories/application_repository_impl.dart';
 import '../features/applications/domain/entities/application.dart';
@@ -58,10 +59,16 @@ class TalaashStore extends ChangeNotifier {
     GigRepository? gigRepository,
     ApplicationRepository? applicationRepository,
     MessageRepository? messageRepository,
-  })  : authRepository = authRepository ?? AuthRepositoryImpl(FirebaseAuthDatasource()),
-        gigRepository = gigRepository ?? GigRepositoryImpl(GigFirestoreDatasource()),
-        applicationRepository = applicationRepository ?? ApplicationRepositoryImpl(ApplicationFirestoreDatasource()),
-        messageRepository = messageRepository ?? MessageRepositoryImpl(MessageFirestoreDatasource());
+  }) : authRepository =
+           authRepository ?? AuthRepositoryImpl(FirebaseAuthDatasource()),
+       gigRepository =
+           gigRepository ?? GigRepositoryImpl(GigFirestoreDatasource()),
+       applicationRepository =
+           applicationRepository ??
+           ApplicationRepositoryImpl(ApplicationFirestoreDatasource()),
+       messageRepository =
+           messageRepository ??
+           MessageRepositoryImpl(MessageFirestoreDatasource());
 
   final AuthRepository authRepository;
   final GigRepository gigRepository;
@@ -82,8 +89,9 @@ class TalaashStore extends ChangeNotifier {
   double myRatingAverage = 0;
   int myRatingCount = 0;
 
-  bool hasReviewed(String applicationId) =>
-      reviews.any((r) => r.applicationId == applicationId && r.reviewerId == _uid);
+  bool hasReviewed(String applicationId) => reviews.any(
+    (r) => r.applicationId == applicationId && r.reviewerId == _uid,
+  );
 
   void _applyRatings() {
     final uid = _uid;
@@ -101,6 +109,7 @@ class TalaashStore extends ChangeNotifier {
   }
 
   Future<void> submitReview(TApplication a, int rating, String text) async {
+    if (!canInteract) throw PaymentException(verificationBanner);
     final uid = _uid;
     if (uid == null) throw const PaymentException('Please sign in again.');
     if (a.docId == null) {
@@ -111,17 +120,21 @@ class TalaashStore extends ChangeNotifier {
     }
     final reviewee = a.applicantId == uid ? a.ownerId : a.applicantId;
     if (reviewee == null || reviewee.isEmpty) {
-      throw const PaymentException('Could not find the other person to review.');
+      throw const PaymentException(
+        'Could not find the other person to review.',
+      );
     }
-    await _reviewsRepo.submit(Review(
-      id: '${a.docId}_$uid',
-      applicationId: a.docId!,
-      reviewerId: uid,
-      revieweeId: reviewee,
-      rating: rating,
-      text: text,
-      reviewerName: name,
-    ));
+    await _reviewsRepo.submit(
+      Review(
+        id: '${a.docId}_$uid',
+        applicationId: a.docId!,
+        reviewerId: uid,
+        revieweeId: reviewee,
+        rating: rating,
+        text: text,
+        reviewerName: name,
+      ),
+    );
     _notify(reviewee, '$name left you a $rating-star review');
   }
 
@@ -146,14 +159,19 @@ class TalaashStore extends ChangeNotifier {
     final uid = _uid;
     if (uid == null) throw const PaymentException('Please sign in again.');
     if (a.docId == null) {
-      throw const PaymentException('This application is not saved yet. Please try again in a moment.');
+      throw const PaymentException(
+        'This application is not saved yet. Please try again in a moment.',
+      );
     }
     if (a.amount <= 0) {
-      throw const PaymentException('This application has no valid amount to fund.');
+      throw const PaymentException(
+        'This application has no valid amount to fund.',
+      );
     }
     if (a.status != 'Accepted') {
       throw const PaymentException(
-          'Escrow can be funded only after the application is Accepted.');
+        'Escrow can be funded only after the application is Accepted.',
+      );
     }
     if (payerIdFor(a) != uid) {
       throw const PaymentException('Only the payer can fund this escrow.');
@@ -161,18 +179,21 @@ class TalaashStore extends ChangeNotifier {
     final cleanPayerNumber = normalizePkMobile(payerNumber);
     if (cleanPayerNumber == null) {
       throw const PaymentException(
-          'Enter the JazzCash/Easypaisa number you paid from (03XX-XXXXXXX).');
+        'Enter the JazzCash/Easypaisa number you paid from (03XX-XXXXXXX).',
+      );
     }
     if (!manualPaymentMethods.containsKey(paymentMethod)) {
       throw const PaymentException('Please choose JazzCash or Easypaisa.');
     }
     if (!isValidTid(tid)) {
       throw const PaymentException(
-          'Please enter a valid Transaction ID (TID) from your JazzCash/Easypaisa receipt.');
+        'Please enter a valid Transaction ID (TID) from your JazzCash/Easypaisa receipt.',
+      );
     }
     if (!canTransitionPayment(a.paymentStatus, 'pending_verification')) {
       throw PaymentException(
-          'Payment cannot be submitted while it is ${paymentStatusLabel(a.paymentStatus).toLowerCase()}.');
+        'Payment cannot be submitted while it is ${paymentStatusLabel(a.paymentStatus).toLowerCase()}.',
+      );
     }
     final cleanTid = tid.trim();
     // Duplicate TID guard: (1) any application already visible to me,
@@ -181,7 +202,8 @@ class TalaashStore extends ChangeNotifier {
     // (whose application I cannot read) is still rejected.
     if (applications.any((x) => x.docId != a.docId && x.tid == cleanTid)) {
       throw const PaymentException(
-          'This Transaction ID (TID) was already used. Enter the TID from this payment only.');
+        'This Transaction ID (TID) was already used. Enter the TID from this payment only.',
+      );
     }
     final db = FirebaseFirestore.instance;
     try {
@@ -192,7 +214,8 @@ class TalaashStore extends ChangeNotifier {
           .get();
       if (dup.docs.any((d) => d.id != a.docId)) {
         throw const PaymentException(
-            'This Transaction ID (TID) was already used. Enter the TID from this payment only.');
+          'This Transaction ID (TID) was already used. Enter the TID from this payment only.',
+        );
       }
     } on PaymentException {
       rethrow;
@@ -221,7 +244,8 @@ class TalaashStore extends ChangeNotifier {
     } on FirebaseException catch (e) {
       if (e.code == 'permission-denied' || e.code == 'already-exists') {
         throw const PaymentException(
-            'This Transaction ID (TID) was already used. Enter the TID from this payment only.');
+          'This Transaction ID (TID) was already used. Enter the TID from this payment only.',
+        );
       }
       rethrow;
     }
@@ -242,7 +266,9 @@ class TalaashStore extends ChangeNotifier {
       });
     } catch (_) {
       // Free the TID so the payer can retry the same real payment.
-      try { await tidRef.delete(); } catch (_) {}
+      try {
+        await tidRef.delete();
+      } catch (_) {}
       rethrow;
     }
     payerNumberByApplication[a.docId!] = cleanPayerNumber;
@@ -256,9 +282,11 @@ class TalaashStore extends ChangeNotifier {
     a.rejectionNote = '';
     final seller = sellerIdFor(a);
     if (seller != null && seller != uid) {
-      _notify(seller,
-          'Payment for ${a.targetTitle} was submitted and is pending verification',
-          route: '/payments_overview');
+      _notify(
+        seller,
+        'Payment for ${a.targetTitle} was submitted and is pending verification',
+        route: '/payments_overview',
+      );
     }
     refresh();
   }
@@ -269,7 +297,8 @@ class TalaashStore extends ChangeNotifier {
     if (uid == null || a.docId == null) return;
     if (!canTransitionPayment(a.paymentStatus, 'funded')) {
       throw PaymentException(
-          'Only a payment pending verification can be verified.');
+        'Only a payment pending verification can be verified.',
+      );
     }
     await applicationRepository.verifyManualPayment(a.docId!, verifiedBy: uid);
     a.paymentStatus = 'funded';
@@ -279,8 +308,11 @@ class TalaashStore extends ChangeNotifier {
     pendingVerificationPayments.removeWhere((p) => p.docId == a.docId);
     for (final other in [a.ownerId, a.applicantId]) {
       if (other != null && other != uid) {
-        _notify(other, 'Payment for ${a.targetTitle} is verified and funded in escrow',
-            route: '/payments_overview');
+        _notify(
+          other,
+          'Payment for ${a.targetTitle} is verified and funded in escrow',
+          route: '/payments_overview',
+        );
       }
     }
     refresh();
@@ -293,13 +325,17 @@ class TalaashStore extends ChangeNotifier {
     if (uid == null || a.docId == null) return;
     if (!canTransitionPayment(a.paymentStatus, 'pending')) {
       throw PaymentException(
-          'Only a payment pending verification can be rejected.');
+        'Only a payment pending verification can be rejected.',
+      );
     }
     final cleanNote = note.trim().isEmpty
         ? 'We could not verify this payment. Please check the amount and TID, then submit again.'
         : note.trim();
-    await applicationRepository.rejectManualPayment(a.docId!,
-        verifiedBy: uid, rejectionNote: cleanNote);
+    await applicationRepository.rejectManualPayment(
+      a.docId!,
+      verifiedBy: uid,
+      rejectionNote: cleanNote,
+    );
     a.paymentStatus = 'pending';
     a.verifiedBy = uid;
     a.verifiedAt = DateTime.now();
@@ -307,8 +343,11 @@ class TalaashStore extends ChangeNotifier {
     pendingVerificationPayments.removeWhere((p) => p.docId == a.docId);
     final payer = a.submittedBy ?? a.ownerId;
     if (payer != null && payer != uid) {
-      _notify(payer, 'Payment for ${a.targetTitle} could not be verified. Please review and resubmit.',
-          route: '/payments_overview');
+      _notify(
+        payer,
+        'Payment for ${a.targetTitle} could not be verified. Please review and resubmit.',
+        route: '/payments_overview',
+      );
     }
     refresh();
   }
@@ -324,26 +363,41 @@ class TalaashStore extends ChangeNotifier {
       throw const PaymentException('This application has no valid amount.');
     }
     if ((next == 'released' || next == 'refunded') && payerIdFor(a) != _uid) {
-      throw const PaymentException('Only the payer can release or refund this escrow.');
+      throw const PaymentException(
+        'Only the payer can release or refund this escrow.',
+      );
     }
     if (disputeFreezesMoney(a.disputeStatus)) {
       throw const PaymentException(
-          'A dispute is open on this escrow. The money stays frozen until our team resolves it.');
+        'A dispute is open on this escrow. The money stays frozen until our team resolves it.',
+      );
     }
     if (!canTransitionPayment(a.paymentStatus, next)) {
-      throw PaymentException('Cannot move payment from ${a.paymentStatus} to $next.');
+      throw PaymentException(
+        'Cannot move payment from ${a.paymentStatus} to $next.',
+      );
     }
     if (next == 'funded' && paymentGateway is! StripePaymentGateway) {
       throw const PaymentException(
-          'Please pay via JazzCash or Easypaisa and submit your Transaction ID (TID) for verification.');
+        'Please pay via JazzCash or Easypaisa and submit your Transaction ID (TID) for verification.',
+      );
     }
     switch (next) {
       case 'funded':
-        await paymentGateway.fundEscrow(applicationId: a.docId!, amountPkr: a.amount);
+        await paymentGateway.fundEscrow(
+          applicationId: a.docId!,
+          amountPkr: a.amount,
+        );
       case 'released':
-        await paymentGateway.releaseEscrow(applicationId: a.docId!, amountPkr: a.amount);
+        await paymentGateway.releaseEscrow(
+          applicationId: a.docId!,
+          amountPkr: a.amount,
+        );
       case 'refunded':
-        await paymentGateway.refundEscrow(applicationId: a.docId!, amountPkr: a.amount);
+        await paymentGateway.refundEscrow(
+          applicationId: a.docId!,
+          amountPkr: a.amount,
+        );
     }
     if (next == 'released') {
       // Release creates the admin payout queue record on the same doc:
@@ -355,13 +409,13 @@ class TalaashStore extends ChangeNotifier {
           .collection('applications')
           .doc(a.docId!)
           .update({
-        'paymentStatus': 'released',
-        'payoutStatus': 'pending_payout',
-        'payoutSellerId': seller,
-        'payoutAmount': a.amount,
-        'payoutRequestedAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+            'paymentStatus': 'released',
+            'payoutStatus': 'pending_payout',
+            'payoutSellerId': seller,
+            'payoutAmount': a.amount,
+            'payoutRequestedAt': FieldValue.serverTimestamp(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
       payoutStatusByApplication[a.docId!] = 'pending_payout';
     } else {
       await applicationRepository.updatePaymentStatus(a.docId!, next);
@@ -369,8 +423,11 @@ class TalaashStore extends ChangeNotifier {
     a.paymentStatus = next;
     final seller = sellerIdFor(a);
     if (seller != null && seller != _uid) {
-      _notify(seller, 'Payment for ${a.targetTitle} is now $next',
-          route: '/payments_overview');
+      _notify(
+        seller,
+        'Payment for ${a.targetTitle} is now $next',
+        route: '/payments_overview',
+      );
     }
     refresh();
   }
@@ -391,33 +448,38 @@ class TalaashStore extends ChangeNotifier {
     final clean = reason.trim();
     if (clean.length < 10 || clean.length > 500) {
       throw const PaymentException(
-          'Please describe the problem in 10 to 500 characters.');
+        'Please describe the problem in 10 to 500 characters.',
+      );
     }
     if (!canRaiseDispute(
-        paymentStatus: a.paymentStatus,
-        payoutStatus: payoutStatusFor(a),
-        disputeStatus: a.disputeStatus)) {
+      paymentStatus: a.paymentStatus,
+      payoutStatus: payoutStatusFor(a),
+      disputeStatus: a.disputeStatus,
+    )) {
       throw const PaymentException(
-          'A dispute can be raised only while the escrow is funded or the payout is still pending.');
+        'A dispute can be raised only while the escrow is funded or the payout is still pending.',
+      );
     }
     await FirebaseFirestore.instance
         .collection('applications')
         .doc(a.docId!)
         .update({
-      'disputeStatus': 'open',
-      'disputeBy': uid,
-      'disputeReason': clean,
-      'disputeOpenedAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+          'disputeStatus': 'open',
+          'disputeBy': uid,
+          'disputeReason': clean,
+          'disputeOpenedAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
     a.disputeStatus = 'open';
     a.disputeBy = uid;
     a.disputeReason = clean;
     final other = uid == a.applicantId ? a.ownerId : a.applicantId;
     if (other != null && other != uid) {
-      _notify(other,
-          'A dispute was opened on ${a.targetTitle}. The escrow is frozen until our team reviews it.',
-          route: '/payments_overview');
+      _notify(
+        other,
+        'A dispute was opened on ${a.targetTitle}. The escrow is frozen until our team reviews it.',
+        route: '/payments_overview',
+      );
     }
     refresh();
   }
@@ -445,7 +507,8 @@ class TalaashStore extends ChangeNotifier {
     final cleanNote = note.trim();
     if (cleanNote.length < 5 || cleanNote.length > 500) {
       throw const PaymentException(
-          'Add a short resolution note both parties can read.');
+        'Add a short resolution note both parties can read.',
+      );
     }
     final update = <String, Object?>{
       'disputeStatus': 'resolved_$outcome',
@@ -474,21 +537,32 @@ class TalaashStore extends ChangeNotifier {
         .update(update);
     for (final party in [sellerId, payerId]) {
       if (party != null && party != uid) {
-        _notify(party,
-            'Dispute on $targetTitle resolved: ${disputeOutcomes[outcome]}. $cleanNote',
-            route: '/payments_overview');
+        _notify(
+          party,
+          'Dispute on $targetTitle resolved: ${disputeOutcomes[outcome]}. $cleanNote',
+          route: '/payments_overview',
+        );
       }
     }
     refresh();
   }
 
   /// Uploads an image for the signed-in user; returns download URL.
-  Future<String> uploadImage(String folder, Uint8List bytes, String filename,
-      {void Function(double)? onProgress}) {
+  Future<String> uploadImage(
+    String folder,
+    Uint8List bytes,
+    String filename, {
+    void Function(double)? onProgress,
+  }) {
     final uid = _uid;
     if (uid == null) throw const MediaException('Please sign in again.');
     return mediaRepository.uploadImage(
-        uid: uid, folder: folder, bytes: bytes, filename: filename, onProgress: onProgress);
+      uid: uid,
+      folder: folder,
+      bytes: bytes,
+      filename: filename,
+      onProgress: onProgress,
+    );
   }
 
   String role = 'student';
@@ -498,31 +572,45 @@ class TalaashStore extends ChangeNotifier {
   String skills = '';
   String university = '';
   int semester = 1;
+
   /// users/{uid}.blockedUsers — people I blocked (messaging guard).
   Set<String> blockedUsers = {};
+
   /// Client-side message spam guard: max 20/minute, 700ms cooldown.
   final RateLimiter _messageRateLimiter = RateLimiter();
   bool signedIn = false;
+
   /// True while the first Firestore streams are still arriving.
   bool loading = false;
+
   /// Set when a Firestore stream/profile load fails, so screens can
   /// show an error instead of a skeleton that never ends.
   String? loadError;
+
   /// Last background-write failure, surfaced instead of swallowed so
   /// the UI never claims success for a write the server rejected.
   String? lastWriteError;
+
   /// Seller payout destination (private doc users/{uid}/private/payout).
   String payoutNumber = '';
   String payoutMethod = 'jazzcash';
+
   /// application docId -> payoutStatus ('pending_payout' | 'paid').
   final Map<String, String> payoutStatusByApplication = {};
+
   /// application docId -> payer's own JazzCash/Easypaisa number.
   final Map<String, String> payerNumberByApplication = {};
 
   String? payerIdFor(TApplication a) => applicationPayerId(
-      targetType: a.targetType, applicantId: a.applicantId, ownerId: a.ownerId);
+    targetType: a.targetType,
+    applicantId: a.applicantId,
+    ownerId: a.ownerId,
+  );
   String? sellerIdFor(TApplication a) => applicationSellerId(
-      targetType: a.targetType, applicantId: a.applicantId, ownerId: a.ownerId);
+    targetType: a.targetType,
+    applicantId: a.applicantId,
+    ownerId: a.ownerId,
+  );
   bool isPayer(TApplication a) => _uid != null && payerIdFor(a) == _uid;
   bool isSeller(TApplication a) => _uid != null && sellerIdFor(a) == _uid;
 
@@ -534,18 +622,22 @@ class TalaashStore extends ChangeNotifier {
 
   bool hasAppliedToGig(TGig g) =>
       gigApplications.containsKey(g.id) ||
-      applications.any((a) =>
-          a.targetType == 'gig' &&
-          a.projectId == g.id &&
-          a.applicantId == _uid &&
-          a.status != 'Rejected' &&
-          a.status != 'Withdrawn');
-  bool hasAppliedToProject(TProject p) => applications.any((a) =>
-      a.targetType == 'project' &&
-      a.projectId == p.id &&
-      a.applicantId == _uid &&
-      a.status != 'Rejected' &&
-      a.status != 'Withdrawn');
+      applications.any(
+        (a) =>
+            a.targetType == 'gig' &&
+            a.projectId == g.id &&
+            a.applicantId == _uid &&
+            a.status != 'Rejected' &&
+            a.status != 'Withdrawn',
+      );
+  bool hasAppliedToProject(TProject p) => applications.any(
+    (a) =>
+        a.targetType == 'project' &&
+        a.projectId == p.id &&
+        a.applicantId == _uid &&
+        a.status != 'Rejected' &&
+        a.status != 'Withdrawn',
+  );
 
   /// Saves the seller payout destination to the private subcollection
   /// (owner + admin read only; never on the public profile doc).
@@ -558,7 +650,8 @@ class TalaashStore extends ChangeNotifier {
     final clean = normalizePkMobile(number);
     if (clean == null) {
       throw const PaymentException(
-          'Enter a valid JazzCash/Easypaisa number (03XX-XXXXXXX).');
+        'Enter a valid JazzCash/Easypaisa number (03XX-XXXXXXX).',
+      );
     }
     await FirebaseFirestore.instance
         .collection('users')
@@ -566,25 +659,34 @@ class TalaashStore extends ChangeNotifier {
         .collection('private')
         .doc('payout')
         .set({
-      'payoutNumber': clean,
-      'payoutMethod': method,
-      'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+          'payoutNumber': clean,
+          'payoutMethod': method,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
     payoutNumber = clean;
     payoutMethod = method;
     refresh();
   }
+
   /// 'system' | 'light' | 'dark' — persisted UI preference.
   String themeModeName = 'system';
   ThemeMode get themeMode => switch (themeModeName) {
-        'light' => ThemeMode.light,
-        'dark' => ThemeMode.dark,
-        _ => ThemeMode.system,
-      };
-  void setThemeMode(String name) { themeModeName = name; refresh(); }
+    'light' => ThemeMode.light,
+    'dark' => ThemeMode.dark,
+    _ => ThemeMode.system,
+  };
+  void setThemeMode(String name) {
+    themeModeName = name;
+    refresh();
+  }
+
   /// First-launch onboarding shown once.
   bool onboardingSeen = false;
-  void markOnboardingSeen() { onboardingSeen = true; refresh(); }
+  void markOnboardingSeen() {
+    onboardingSeen = true;
+    refresh();
+  }
+
   String photoUrl = '';
 
   /// LinkedIn-style profile sections (users/{uid} lists of
@@ -596,16 +698,15 @@ class TalaashStore extends ChangeNotifier {
   /// (label, done, weight) for every completeness ingredient, so the
   /// % and the "what's missing" hints can never disagree.
   List<(String, bool, int)> get _profileSteps => [
-        ('Add your name', name.trim().isNotEmpty, 10),
-        ('Add a profile photo', photoUrl.isNotEmpty, 15),
-        ('Write an about section (20+ characters)',
-            about.trim().length >= 20, 15),
-        ('Add your skills', skills.trim().isNotEmpty, 15),
-        ('Add portfolio work', portfolio.isNotEmpty, 15),
-        ('Add your education', education.isNotEmpty, 10),
-        ('Add a certificate', certificates.isNotEmpty, 10),
-        ('Add an achievement', achievements.isNotEmpty, 10),
-      ];
+    ('Add your name', name.trim().isNotEmpty, 10),
+    ('Add a profile photo', photoUrl.isNotEmpty, 15),
+    ('Write an about section (20+ characters)', about.trim().length >= 20, 15),
+    ('Add your skills', skills.trim().isNotEmpty, 15),
+    ('Add portfolio work', portfolio.isNotEmpty, 15),
+    ('Add your education', education.isNotEmpty, 10),
+    ('Add a certificate', certificates.isNotEmpty, 10),
+    ('Add an achievement', achievements.isNotEmpty, 10),
+  ];
 
   /// 0-100 based on filled profile fields (see [_profileSteps]).
   int get profileCompleteness => _profileSteps
@@ -613,13 +714,35 @@ class TalaashStore extends ChangeNotifier {
       .fold(0, (total, step) => total + step.$3);
 
   /// Labels of the sections still missing, for the completeness card.
-  List<String> get profileMissingSteps =>
-      [for (final step in _profileSteps) if (!step.$2) step.$1];
+  List<String> get profileMissingSteps => [
+    for (final step in _profileSteps)
+      if (!step.$2) step.$1,
+  ];
   bool notificationsEnabled = true;
   bool onlySavedFeed = false;
   bool discoverable = true;
   bool myVerified = false;
   String myVerificationStatus = 'none';
+  String myVerificationMethod = '';
+  String degree = '', rollNumber = '', studentCardUrl = '';
+  String company = '', businessType = '', industry = '', city = '';
+  String verificationRejectionReason = '';
+
+  /// Pending/rejected student-card account: browse only.
+  bool get verificationPending => StudentVerification.isPendingCard(
+    myVerificationMethod,
+    myVerificationStatus,
+  );
+  bool get canInteract => StudentVerification.canInteract(
+    role,
+    myVerificationMethod,
+    myVerificationStatus,
+  );
+  String get verificationBanner => verificationPending
+      ? 'Verification pending hai. Verification ke baad account active ho jayega.'
+      : '';
+  String get myBadgeLabel =>
+      StudentVerification.badgeLabel(myVerificationMethod, myVerified);
   bool premiumWaitlist = false;
   // Product-level state (real Firestore data).
   final List<TEndorsement> endorsements = [];
@@ -637,12 +760,14 @@ class TalaashStore extends ChangeNotifier {
   bool get isPremium =>
       premiumUntil != null && premiumUntil!.isAfter(DateTime.now());
   int get myCompletedOrders => completedOrdersFor(
-      applications.map((a) => (applicantId: a.applicantId, status: a.status)),
-      _uid ?? '');
+    applications.map((a) => (applicantId: a.applicantId, status: a.status)),
+    _uid ?? '',
+  );
   SellerLevel get mySellerLevel => sellerLevel(
-      completedOrders: myCompletedOrders,
-      ratingAverage: myRatingAverage,
-      ratingCount: myRatingCount);
+    completedOrders: myCompletedOrders,
+    ratingAverage: myRatingAverage,
+    ratingCount: myRatingCount,
+  );
   List<TEndorsement> get myApprovedEndorsements => endorsements
       .where((e) => e.studentId == _uid && e.status == 'approved')
       .toList();
@@ -677,12 +802,12 @@ class TalaashStore extends ChangeNotifier {
   final List<TApplication> applications = [];
   final List<TChat> chats = [];
   final List<TChatThread> chatThreads = [];
+
   /// Exact total unread across threads (sum of unreadCounts).
   int get totalUnreadMessages =>
       chatThreads.fold(0, (total, t) => total + t.unreadCount);
-  bool get activeChatBlocked => chatThreads
-      .where((t) => t.docId == activeChatId)
-      .any((t) => t.blocked);
+  bool get activeChatBlocked =>
+      chatThreads.where((t) => t.docId == activeChatId).any((t) => t.blocked);
   bool get activeChatBlockedByMe => chatThreads
       .where((t) => t.docId == activeChatId)
       .any((t) => t.blockedByMe);
@@ -703,13 +828,16 @@ class TalaashStore extends ChangeNotifier {
   // Lazy: constructing the store must not touch platform plugins
   // (keeps unit tests and first frame safe).
   SharedPreferencesAsync? _prefsInstance;
-  SharedPreferencesAsync get _prefs => _prefsInstance ??= SharedPreferencesAsync();
+  SharedPreferencesAsync get _prefs =>
+      _prefsInstance ??= SharedPreferencesAsync();
   static const _storageKey = 'talaash_settings_v3';
 
   void refresh() {
     notifyListeners();
     _saveTimer?.cancel();
-    _saveTimer = Timer(const Duration(milliseconds: 180), () { unawaited(saveSnapshot()); });
+    _saveTimer = Timer(const Duration(milliseconds: 180), () {
+      unawaited(saveSnapshot());
+    });
   }
 
   /// Loads local UI preferences and starts listening to auth state.
@@ -719,10 +847,12 @@ class TalaashStore extends ChangeNotifier {
       final raw = await _prefs.getString(_storageKey);
       if (raw != null) {
         final data = jsonDecode(raw) as Map<String, dynamic>;
-        notificationsEnabled = data['notificationsEnabled'] as bool? ?? notificationsEnabled;
+        notificationsEnabled =
+            data['notificationsEnabled'] as bool? ?? notificationsEnabled;
         onlySavedFeed = data['onlySavedFeed'] as bool? ?? onlySavedFeed;
         discoverable = data['discoverable'] as bool? ?? discoverable;
-        moderationEnabled = data['moderationEnabled'] as bool? ?? moderationEnabled;
+        moderationEnabled =
+            data['moderationEnabled'] as bool? ?? moderationEnabled;
         hiringEnabled = data['hiringEnabled'] as bool? ?? hiringEnabled;
         role = data['role'] as String? ?? role;
         themeModeName = data['themeModeName'] as String? ?? themeModeName;
@@ -732,7 +862,14 @@ class TalaashStore extends ChangeNotifier {
       // Preferences are optional; the app remains usable without them.
     }
     try {
-      _authSub ??= authRepository.authStateChanges().listen(_onAuthChanged, onError: (Object e) { loading = false; loadError = 'Sign-in state could not be loaded.'; notifyListeners(); });
+      _authSub ??= authRepository.authStateChanges().listen(
+        _onAuthChanged,
+        onError: (Object e) {
+          loading = false;
+          loadError = 'Sign-in state could not be loaded.';
+          notifyListeners();
+        },
+      );
     } catch (_) {
       // Firebase not initialized (e.g. widget tests): stay signed out.
     }
@@ -740,18 +877,20 @@ class TalaashStore extends ChangeNotifier {
   }
 
   Map<String, dynamic> snapshot() => {
-        'role': role,
-        'themeModeName': themeModeName,
-        'onboardingSeen': onboardingSeen,
-        'notificationsEnabled': notificationsEnabled,
-        'onlySavedFeed': onlySavedFeed,
-        'discoverable': discoverable,
-        'moderationEnabled': moderationEnabled,
-        'hiringEnabled': hiringEnabled,
-      };
+    'role': role,
+    'themeModeName': themeModeName,
+    'onboardingSeen': onboardingSeen,
+    'notificationsEnabled': notificationsEnabled,
+    'onlySavedFeed': onlySavedFeed,
+    'discoverable': discoverable,
+    'moderationEnabled': moderationEnabled,
+    'hiringEnabled': hiringEnabled,
+  };
 
   Future<void> saveSnapshot() async {
-    try { await _prefs.setString(_storageKey, jsonEncode(snapshot())); } catch (_) {}
+    try {
+      await _prefs.setString(_storageKey, jsonEncode(snapshot()));
+    } catch (_) {}
   }
 
   void _onAuthChanged(String? uid) {
@@ -771,40 +910,76 @@ class TalaashStore extends ChangeNotifier {
   }
 
   void _clearContent() {
-    posts.clear(); gigs.clear(); projects.clear(); members.clear();
-    applications.clear(); chats.clear(); chatThreads.clear(); reports.clear(); reviews.clear();
-    pendingVerificationPayments.clear(); _adminPaymentsWatching = false;
-    alerts.clear(); portfolio.clear(); portfolioDetails.clear(); portfolioImages.clear();
-    _portfolioDocIds.clear(); gigApplications.clear(); savedProjects.clear();
+    posts.clear();
+    gigs.clear();
+    projects.clear();
+    members.clear();
+    applications.clear();
+    chats.clear();
+    chatThreads.clear();
+    reports.clear();
+    reviews.clear();
+    pendingVerificationPayments.clear();
+    _adminPaymentsWatching = false;
+    alerts.clear();
+    portfolio.clear();
+    portfolioDetails.clear();
+    portfolioImages.clear();
+    _portfolioDocIds.clear();
+    gigApplications.clear();
+    savedProjects.clear();
     activeChatId = null;
-    endorsements.clear(); pendingEndorsements.clear();
-    premiumSubscriptions.clear(); pendingPremium.clear();
-    milestones.clear(); milestonesApplicationId = null;
-    followingIds = {}; myFollowers = 0; myFollowing = 0;
-    myProfileViews = 0; myEndorsements = 0; premiumUntil = null;
-    education = []; certificates = []; achievements = [];
-    _reportedPostIds.clear(); _lastOwnPostAt = null;
-    _viewedProfilesToday.clear(); _viewedGigsSession.clear();
-    blockedUsers = {}; university = '';
+    endorsements.clear();
+    pendingEndorsements.clear();
+    premiumSubscriptions.clear();
+    pendingPremium.clear();
+    milestones.clear();
+    milestonesApplicationId = null;
+    followingIds = {};
+    myFollowers = 0;
+    myFollowing = 0;
+    myProfileViews = 0;
+    myEndorsements = 0;
+    premiumUntil = null;
+    education = [];
+    certificates = [];
+    achievements = [];
+    _reportedPostIds.clear();
+    _lastOwnPostAt = null;
+    _viewedProfilesToday.clear();
+    _viewedGigsSession.clear();
+    blockedUsers = {};
+    university = '';
     _adminProductWatching = false;
-    loadError = null; lastWriteError = null;
-    payoutNumber = ''; payoutMethod = 'jazzcash';
-    payoutStatusByApplication.clear(); payerNumberByApplication.clear();
+    loadError = null;
+    lastWriteError = null;
+    payoutNumber = '';
+    payoutMethod = 'jazzcash';
+    payoutStatusByApplication.clear();
+    payerNumberByApplication.clear();
   }
 
   void _cancelSubs() {
-    for (final sub in _subs) { unawaited(sub.cancel()); }
+    for (final sub in _subs) {
+      unawaited(sub.cancel());
+    }
     _subs.clear();
     unawaited(_chatSub?.cancel() ?? Future.value());
     _chatSub = null;
   }
 
   void _listen<T>(Stream<T> stream, void Function(T) onData) {
-    _subs.add(stream.listen(onData, onError: (Object e) {
-      loading = false;
-      loadError = 'Could not load data. Check your connection and try again.';
-      notifyListeners();
-    }));
+    _subs.add(
+      stream.listen(
+        onData,
+        onError: (Object e) {
+          loading = false;
+          loadError =
+              'Could not load data. Check your connection and try again.';
+          notifyListeners();
+        },
+      ),
+    );
   }
 
   /// Subscribes to every real collection the views read. Each stream
@@ -815,112 +990,176 @@ class TalaashStore extends ChangeNotifier {
     unawaited(_loadProfile(uid));
     _listen(_posts.watchPosts(), (docs) {
       final savedIds = posts.where((p) => p.saved).map((p) => p.docId).toSet();
-      posts..clear()..addAll(docs.map((d) => TPost(
-            stableIntId(d['_id'] as String),
-            d['authorName'] as String? ?? 'Talaash user',
-            d['text'] as String? ?? '',
-            kind: d['kind'] as String? ?? 'Update',
-            likes: (d['likes'] as num?)?.toInt() ?? 0,
-            liked: (d['likedBy'] as List? ?? const []).contains(uid),
-            saved: savedIds.contains(d['_id']),
-            comments: (d['comments'] as List? ?? const []).map((c) {
-              if (c is Map) return '${c['author'] ?? ''}: ${c['text'] ?? ''}';
-              return c.toString();
-            }).toList(),
-            mediaName: d['mediaName'] as String?,
-            mediaUrl: d['mediaUrl'] as String?,
-            docId: d['_id'] as String,
-            ownerId: d['authorId'] as String?,
-            reposts: (d['reposts'] as num?)?.toInt() ?? 0,
-            repostOf: d['repostOf'] as String?,
-            originalAuthor: d['originalAuthor'] as String?,
-            authorRole: d['authorRole'] as String? ?? '',
-            createdAt: _timestampToDate(d['createdAt']),
-            editedAt: _timestampToDate(d['editedAt']),
-          )));
+      posts
+        ..clear()
+        ..addAll(
+          docs.map(
+            (d) => TPost(
+              stableIntId(d['_id'] as String),
+              d['authorName'] as String? ?? 'Talaash user',
+              d['text'] as String? ?? '',
+              kind: d['kind'] as String? ?? 'Update',
+              likes: (d['likes'] as num?)?.toInt() ?? 0,
+              liked: (d['likedBy'] as List? ?? const []).contains(uid),
+              saved: savedIds.contains(d['_id']),
+              comments: (d['comments'] as List? ?? const []).map((c) {
+                if (c is Map) return '${c['author'] ?? ''}: ${c['text'] ?? ''}';
+                return c.toString();
+              }).toList(),
+              likedBy: (d['likedBy'] as List? ?? const [])
+                  .map((e) => '$e')
+                  .toList(),
+              commentDetails: (d['comments'] as List? ?? const []).map((c) {
+                if (c is Map) {
+                  return TComment(
+                    author: '${c['author'] ?? ''}',
+                    text: '${c['text'] ?? ''}',
+                    authorId: c['authorId'] as String?,
+                    authorPhoto: c['authorPhoto'] as String?,
+                  );
+                }
+                return TComment(author: '', text: c.toString());
+              }).toList(),
+              mediaName: d['mediaName'] as String?,
+              mediaUrl: d['mediaUrl'] as String?,
+              docId: d['_id'] as String,
+              ownerId: d['authorId'] as String?,
+              reposts: (d['reposts'] as num?)?.toInt() ?? 0,
+              repostOf: d['repostOf'] as String?,
+              originalAuthor: d['originalAuthor'] as String?,
+              authorRole: d['authorRole'] as String? ?? '',
+              createdAt: _timestampToDate(d['createdAt']),
+              editedAt: _timestampToDate(d['editedAt']),
+            ),
+          ),
+        );
       _applySaved();
       notifyListeners();
     });
     _listen(gigRepository.watchPublicGigs(), (list) {
       final savedIds = gigs.where((g) => g.saved).map((g) => g.docId).toSet();
-      gigs..clear()..addAll(list.map((g) => TGig(
-            stableIntId(g.id), g.title, g.category, g.price, g.description,
-            g.ownerName.isEmpty ? 'Talaash user' : g.ownerName,
-            saved: savedIds.contains(g.id), docId: g.id, ownerId: g.ownerId,
-            imageUrl: g.imageUrl.isEmpty ? null : g.imageUrl,
-            deliveryDays: g.deliveryDays,
-            packages: g.effectivePackages,
-            views: g.views,
-            applicationsCount: g.applicationsCount,
-            savesCount: g.savesCount,
-          )));
+      gigs
+        ..clear()
+        ..addAll(
+          list.map(
+            (g) => TGig(
+              stableIntId(g.id),
+              g.title,
+              g.category,
+              g.price,
+              g.description,
+              g.ownerName.isEmpty ? 'Talaash user' : g.ownerName,
+              saved: savedIds.contains(g.id),
+              docId: g.id,
+              ownerId: g.ownerId,
+              imageUrl: g.imageUrl.isEmpty ? null : g.imageUrl,
+              deliveryDays: g.deliveryDays,
+              packages: g.effectivePackages,
+              views: g.views,
+              applicationsCount: g.applicationsCount,
+              savesCount: g.savesCount,
+            ),
+          ),
+        );
       _applySaved();
       loading = false;
       notifyListeners();
     });
     _listen(_projects.watchProjects(), (docs) {
-      projects..clear()..addAll(docs.map((d) => TProject(
-            stableIntId(d['_id'] as String),
-            d['title'] as String? ?? '',
-            d['category'] as String? ?? 'Development',
-            (d['budget'] as num?)?.toInt() ?? 0,
-            d['description'] as String? ?? '',
-            d['ownerName'] as String? ?? 'Talaash user',
-            status: d['status'] as String? ?? 'Open',
-            docId: d['_id'] as String,
-            ownerId: d['ownerId'] as String?,
-          )));
+      projects
+        ..clear()
+        ..addAll(
+          docs.map(
+            (d) => TProject(
+              stableIntId(d['_id'] as String),
+              d['title'] as String? ?? '',
+              d['category'] as String? ?? 'Development',
+              (d['budget'] as num?)?.toInt() ?? 0,
+              d['description'] as String? ?? '',
+              d['ownerName'] as String? ?? 'Talaash user',
+              status: d['status'] as String? ?? 'Open',
+              docId: d['_id'] as String,
+              ownerId: d['ownerId'] as String?,
+            ),
+          ),
+        );
       _applySaved();
       notifyListeners();
     });
     _listen(_users.watchUsers(), (docs) {
       final flags = {for (final m in members) m.uid: m};
-      members..clear()..addAll(docs.where((d) => d['_id'] != uid).map((d) {
-        final old = flags[d['_id']];
-        return TMember(
-          stableIntId(d['_id'] as String),
-          d['name'] as String? ?? 'Talaash user',
-          (d['skills'] as String?)?.trim().isNotEmpty == true ? d['skills'] as String : (d['role'] as String? ?? 'student'),
-          (d['semester'] as num?)?.toInt() ?? 1,
-          (d['rate'] as num?)?.toInt() ?? 0,
-          connected: old?.connected ?? false,
-          shortlisted: old?.shortlisted ?? false,
-          blocked: old?.blocked ?? false,
-          uid: d['_id'] as String,
-          photoUrl: d['photoUrl'] as String?,
-          verified: d['verified'] == true,
-          verificationStatus: d['verificationStatus'] as String? ?? 'none',
-          followers: (d['followers'] as num?)?.toInt() ?? 0,
-          following: (d['following'] as num?)?.toInt() ?? 0,
-          profileViews: (d['profileViews'] as num?)?.toInt() ?? 0,
-          endorsements: (d['endorsements'] as num?)?.toInt() ?? 0,
-          premium: _premiumFromDoc(d),
-          // Real profile fields so feed role filters and profile
-          // sections never guess (see TMember doc).
-          role: d['role'] as String? ?? '',
-          discoverable: d['discoverable'] as bool? ?? true,
-          about: d['about'] as String? ?? '',
-          headline: d['headline'] as String? ?? '',
-          university: d['university'] as String? ?? '',
-          location: d['location'] as String? ?? '',
-          education: profileEntriesFrom(d['education']),
-          certificates: profileEntriesFrom(d['certificates']),
-          achievements: profileEntriesFrom(d['achievements']),
+      members
+        ..clear()
+        ..addAll(
+          docs.where((d) => d['_id'] != uid).map((d) {
+            final old = flags[d['_id']];
+            return TMember(
+              stableIntId(d['_id'] as String),
+              d['name'] as String? ?? 'Talaash user',
+              (d['skills'] as String?)?.trim().isNotEmpty == true
+                  ? d['skills'] as String
+                  : (d['role'] as String? ?? 'student'),
+              (d['semester'] as num?)?.toInt() ?? 1,
+              (d['rate'] as num?)?.toInt() ?? 0,
+              connected: old?.connected ?? false,
+              shortlisted: old?.shortlisted ?? false,
+              blocked: old?.blocked ?? false,
+              uid: d['_id'] as String,
+              photoUrl: d['photoUrl'] as String?,
+              verified: d['verified'] == true,
+              verificationStatus: d['verificationStatus'] as String? ?? 'none',
+              followers: (d['followers'] as num?)?.toInt() ?? 0,
+              following: (d['following'] as num?)?.toInt() ?? 0,
+              profileViews: (d['profileViews'] as num?)?.toInt() ?? 0,
+              endorsements: (d['endorsements'] as num?)?.toInt() ?? 0,
+              premium: _premiumFromDoc(d),
+              // Real profile fields so feed role filters and profile
+              // sections never guess (see TMember doc).
+              role: d['role'] as String? ?? '',
+              discoverable: d['discoverable'] as bool? ?? true,
+              about: d['about'] as String? ?? '',
+              headline: d['headline'] as String? ?? '',
+              university: d['university'] as String? ?? '',
+              location: d['location'] as String? ?? '',
+              verificationMethod: d['verificationMethod'] as String? ?? '',
+              company: d['company'] as String? ?? '',
+              businessType: d['businessType'] as String? ?? '',
+              industry: d['industry'] as String? ?? '',
+              city: d['city'] as String? ?? '',
+              degree: d['degree'] as String? ?? '',
+              rollNumber: d['rollNumber'] as String? ?? '',
+              studentCardUrl: d['studentCardUrl'] as String? ?? '',
+              email: d['email'] as String? ?? '',
+              education: profileEntriesFrom(d['education']),
+              certificates: profileEntriesFrom(d['certificates']),
+              achievements: profileEntriesFrom(d['achievements']),
+            );
+          }),
         );
-      }));
       _applyRelations();
       _applyRatings();
       _applySellerLevels();
       notifyListeners();
     });
-    _listen(WatchMyApplications(applicationRepository)(uid), (list) => _mergeApplications(list, mine: true));
-    _listen(WatchReceivedApplications(applicationRepository)(uid), (list) => _mergeApplications(list, mine: false));
+    _listen(
+      WatchMyApplications(applicationRepository)(uid),
+      (list) => _mergeApplications(list, mine: true),
+    );
+    _listen(
+      WatchReceivedApplications(applicationRepository)(uid),
+      (list) => _mergeApplications(list, mine: false),
+    );
     _listen(_notifications.watchNotifications(uid), (docs) {
-      alerts..clear()..addAll(docs.map((d) => d['title'] as String? ?? ''));
+      alerts
+        ..clear()
+        ..addAll(docs.map((d) => d['title'] as String? ?? ''));
       notifyListeners();
     });
     _listen(_portfolioRepo.watchPortfolio(uid), (docs) {
-      portfolio.clear(); portfolioDetails.clear(); portfolioImages.clear(); _portfolioDocIds.clear();
+      portfolio.clear();
+      portfolioDetails.clear();
+      portfolioImages.clear();
+      _portfolioDocIds.clear();
       for (final d in docs) {
         final title = d['title'] as String? ?? '';
         if (title.isEmpty) continue;
@@ -932,33 +1171,49 @@ class TalaashStore extends ChangeNotifier {
       notifyListeners();
     });
     _listen(_saved.watchSaved(uid), (docs) {
-      _savedDocKeys..clear()..addAll(docs.map((d) => '${d['type']}_${d['targetId']}'));
+      _savedDocKeys
+        ..clear()
+        ..addAll(docs.map((d) => '${d['type']}_${d['targetId']}'));
       _applySaved();
       notifyListeners();
     });
     _listen(_saved.watchRelations(uid), (docs) {
-      _relations..clear()..addEntries(docs.map((d) => MapEntry(d['_id'] as String, d)));
+      _relations
+        ..clear()
+        ..addEntries(docs.map((d) => MapEntry(d['_id'] as String, d)));
       _applyRelations();
       notifyListeners();
     });
     _listen(WatchThreads(messageRepository)(uid), (threads) {
-      chatThreads..clear()..addAll(threads.map((t) => TChatThread(
-            t.id, t.otherName(uid), t.lastMessage,
-            otherUid: t.otherUid(uid).isEmpty ? null : t.otherUid(uid),
-            unreadCount: t.unreadFor(uid),
-            blockedByMe: t.blockedByMe(uid),
-            blocked: t.isBlocked,
-            otherTyping: t.otherTyping(uid),
-          )));
+      chatThreads
+        ..clear()
+        ..addAll(
+          threads.map(
+            (t) => TChatThread(
+              t.id,
+              t.otherName(uid),
+              t.lastMessage,
+              otherUid: t.otherUid(uid).isEmpty ? null : t.otherUid(uid),
+              unreadCount: t.unreadFor(uid),
+              blockedByMe: t.blockedByMe(uid),
+              blocked: t.isBlocked,
+              otherTyping: t.otherTyping(uid),
+            ),
+          ),
+        );
       notifyListeners();
     });
     _listen(_reviewsRepo.watchReviews(), (list) {
-      reviews..clear()..addAll(list);
+      reviews
+        ..clear()
+        ..addAll(list);
       _applyRatings();
       notifyListeners();
     });
     _listen(_product.watchEndorsementsFor(uid), (docs) {
-      endorsements..clear()..addAll(docs.map(_toEndorsement));
+      endorsements
+        ..clear()
+        ..addAll(docs.map(_toEndorsement));
       notifyListeners();
     });
     _listen(_product.watchFollowing(uid), (ids) {
@@ -969,24 +1224,33 @@ class TalaashStore extends ChangeNotifier {
       notifyListeners();
     });
     _listen(_product.watchMyPremium(uid), (docs) {
-      premiumSubscriptions..clear()..addAll(docs.map(_toPremium));
+      premiumSubscriptions
+        ..clear()
+        ..addAll(docs.map(_toPremium));
       notifyListeners();
     });
     _listen(_reports.watchReports(), (docs) {
-      reports..clear()..addAll(docs.map((d) => TReport(
-            stableIntId(d['_id'] as String),
-            d['topic'] as String? ?? 'Report',
-            resolved: d['resolved'] == true || d['status'] == 'resolved',
-            docId: d['_id'] as String,
-            reporterId: d['reporterId'] as String?,
-            targetType: d['targetType'] as String? ?? '',
-            targetId: d['targetId'] as String? ?? '',
-            createdAt: _timestampToDate(d['createdAt']),
-            postId: d['postId'] as String? ?? '',
-            reason: d['reason'] as String? ?? '',
-            status: d['status'] as String? ??
-                (d['resolved'] == true ? 'resolved' : 'pending'),
-          )));
+      reports
+        ..clear()
+        ..addAll(
+          docs.map(
+            (d) => TReport(
+              stableIntId(d['_id'] as String),
+              d['topic'] as String? ?? 'Report',
+              resolved: d['resolved'] == true || d['status'] == 'resolved',
+              docId: d['_id'] as String,
+              reporterId: d['reporterId'] as String?,
+              targetType: d['targetType'] as String? ?? '',
+              targetId: d['targetId'] as String? ?? '',
+              createdAt: _timestampToDate(d['createdAt']),
+              postId: d['postId'] as String? ?? '',
+              reason: d['reason'] as String? ?? '',
+              status:
+                  d['status'] as String? ??
+                  (d['resolved'] == true ? 'resolved' : 'pending'),
+            ),
+          ),
+        );
       notifyListeners();
     });
   }
@@ -995,11 +1259,19 @@ class TalaashStore extends ChangeNotifier {
   final Map<String, Map<String, dynamic>> _relations = {};
 
   void _applySaved() {
-    for (final p in posts) { p.saved = _savedDocKeys.contains('post_${p.docId}'); }
-    for (final g in gigs) { g.saved = _savedDocKeys.contains('gig_${g.docId}'); }
-    savedProjects..clear()..addAll(projects
-        .where((p) => _savedDocKeys.contains('project_${p.docId}'))
-        .map((p) => p.id));
+    for (final p in posts) {
+      p.saved = _savedDocKeys.contains('post_${p.docId}');
+    }
+    for (final g in gigs) {
+      g.saved = _savedDocKeys.contains('gig_${g.docId}');
+    }
+    savedProjects
+      ..clear()
+      ..addAll(
+        projects
+            .where((p) => _savedDocKeys.contains('project_${p.docId}'))
+            .map((p) => p.id),
+      );
   }
 
   void _applyRelations() {
@@ -1013,44 +1285,52 @@ class TalaashStore extends ChangeNotifier {
   }
 
   TApplication _toTApplication(Application a) => TApplication(
-        stableIntId(a.targetId),
-        a.applicantId == _uid ? 0 : stableIntId(a.applicantId),
-        a.message,
-        status: a.status,
-        docId: a.id,
-        targetType: a.targetType,
-        targetTitle: a.targetTitle,
-        applicantId: a.applicantId,
-        ownerId: a.ownerId,
-        applicantName: a.applicantName,
-        paymentStatus: a.paymentStatus,
-        amount: a.amount,
-        paymentMethod: a.paymentMethod,
-        paymentNumber: a.paymentNumber,
-        tid: a.tid,
-        screenshotUrl: a.screenshotUrl,
-        submittedBy: a.submittedBy,
-        submittedAt: a.submittedAt,
-        verifiedBy: a.verifiedBy,
-        verifiedAt: a.verifiedAt,
-        rejectionNote: a.rejectionNote,
-        packageName: a.packageName,
-        packagePrice: a.packagePrice,
-        disputeStatus: a.disputeStatus,
-        disputeBy: a.disputeBy,
-        disputeReason: a.disputeReason,
-        disputeResolutionNote: a.disputeResolutionNote,
-      );
+    stableIntId(a.targetId),
+    a.applicantId == _uid ? 0 : stableIntId(a.applicantId),
+    a.message,
+    status: a.status,
+    docId: a.id,
+    targetType: a.targetType,
+    targetTitle: a.targetTitle,
+    applicantId: a.applicantId,
+    ownerId: a.ownerId,
+    applicantName: a.applicantName,
+    paymentStatus: a.paymentStatus,
+    amount: a.amount,
+    paymentMethod: a.paymentMethod,
+    paymentNumber: a.paymentNumber,
+    tid: a.tid,
+    screenshotUrl: a.screenshotUrl,
+    submittedBy: a.submittedBy,
+    submittedAt: a.submittedAt,
+    verifiedBy: a.verifiedBy,
+    verifiedAt: a.verifiedAt,
+    rejectionNote: a.rejectionNote,
+    packageName: a.packageName,
+    packagePrice: a.packagePrice,
+    disputeStatus: a.disputeStatus,
+    disputeBy: a.disputeBy,
+    disputeReason: a.disputeReason,
+    disputeResolutionNote: a.disputeResolutionNote,
+  );
 
   final Map<String, TApplication> _myApps = {};
   final Map<String, TApplication> _receivedApps = {};
   void _mergeApplications(List<Application> list, {required bool mine}) {
     final target = mine ? _myApps : _receivedApps;
-    target..clear()..addEntries(list.map((a) => MapEntry(a.id, _toTApplication(a))));
-    applications..clear()..addAll({..._receivedApps, ..._myApps}.values);
-    gigApplications..clear()..addEntries(_myApps.values
-        .where((a) => a.targetType == 'gig')
-        .map((a) => MapEntry(a.projectId, a.message)));
+    target
+      ..clear()
+      ..addEntries(list.map((a) => MapEntry(a.id, _toTApplication(a))));
+    applications
+      ..clear()
+      ..addAll({..._receivedApps, ..._myApps}.values);
+    gigApplications
+      ..clear()
+      ..addEntries(
+        _myApps.values
+            .where((a) => a.targetType == 'gig')
+            .map((a) => MapEntry(a.projectId, a.message)),
+      );
     _applySellerLevels();
     notifyListeners();
     unawaited(_refreshPayoutStatuses());
@@ -1088,12 +1368,23 @@ class TalaashStore extends ChangeNotifier {
       skills = profile['skills'] as String? ?? skills;
       university = profile['university'] as String? ?? university;
       blockedUsers = List<String>.from(
-          profile['blockedUsers'] as List? ?? const []).toSet();
+        profile['blockedUsers'] as List? ?? const [],
+      ).toSet();
       semester = (profile['semester'] as num?)?.toInt() ?? semester;
       discoverable = profile['discoverable'] as bool? ?? discoverable;
       photoUrl = profile['photoUrl'] as String? ?? photoUrl;
       myVerified = profile['verified'] == true;
       myVerificationStatus = profile['verificationStatus'] as String? ?? 'none';
+      myVerificationMethod = profile['verificationMethod'] as String? ?? '';
+      degree = profile['degree'] as String? ?? degree;
+      rollNumber = profile['rollNumber'] as String? ?? rollNumber;
+      studentCardUrl = profile['studentCardUrl'] as String? ?? studentCardUrl;
+      company = profile['company'] as String? ?? company;
+      businessType = profile['businessType'] as String? ?? businessType;
+      industry = profile['industry'] as String? ?? industry;
+      city = profile['city'] as String? ?? city;
+      verificationRejectionReason =
+          profile['verificationRejectionReason'] as String? ?? '';
       premiumWaitlist = profile['premiumWaitlist'] == true;
       myFollowers = (profile['followers'] as num?)?.toInt() ?? 0;
       myFollowing = (profile['following'] as num?)?.toInt() ?? 0;
@@ -1103,7 +1394,10 @@ class TalaashStore extends ChangeNotifier {
       certificates = profileEntriesFrom(profile['certificates']);
       achievements = profileEntriesFrom(profile['achievements']);
       premiumUntil = _timestampToDate(profile['premiumUntil']);
-      if (role == 'admin') { _watchAdminPayments(); _watchAdminProduct(); }
+      if (role == 'admin') {
+        _watchAdminPayments();
+        _watchAdminProduct();
+      }
       notifyListeners();
       unawaited(_loadPayout(uid));
     } catch (_) {
@@ -1151,16 +1445,20 @@ class TalaashStore extends ChangeNotifier {
   /// [rollback] is given) instead of swallowed, so the UI cannot keep
   /// showing a success the server rejected.
   void _write(Future<void> future, {void Function()? rollback}) {
-    unawaited(future.then((_) {
-      if (lastWriteError != null) {
-        lastWriteError = null;
-        notifyListeners();
-      }
-    }).catchError((Object e) {
-      rollback?.call();
-      lastWriteError = 'A change could not be saved: $e';
-      notifyListeners();
-    }));
+    unawaited(
+      future
+          .then((_) {
+            if (lastWriteError != null) {
+              lastWriteError = null;
+              notifyListeners();
+            }
+          })
+          .catchError((Object e) {
+            rollback?.call();
+            lastWriteError = 'A change could not be saved: $e';
+            notifyListeners();
+          }),
+    );
   }
 
   @override
@@ -1172,40 +1470,92 @@ class TalaashStore extends ChangeNotifier {
   }
 
   int nextId() => _next++;
-  void setRole(String next) { role = next; refresh(); }
-  void login(String value, String nextRole) {
-    email = value; role = nextRole; signedIn = true;
-    final uid = authRepository.currentUid;
-    if (uid != null && _uid != uid) { _uid = uid; _hydrate(uid); }
+  void setRole(String next) {
+    role = next;
     refresh();
   }
-  void editProfile(String nextName, String nextAbout, String nextSkills, int nextSemester, {String? nextPhotoUrl, List<ProfileEntry>? nextEducation, List<ProfileEntry>? nextCertificates, List<ProfileEntry>? nextAchievements}) {
-    name = nextName; about = nextAbout; skills = nextSkills; semester = nextSemester;
-    if (nextPhotoUrl != null && nextPhotoUrl.isNotEmpty) photoUrl = nextPhotoUrl;
+
+  void login(String value, String nextRole) {
+    email = value;
+    role = nextRole;
+    signedIn = true;
+    final uid = authRepository.currentUid;
+    if (uid != null && _uid != uid) {
+      _uid = uid;
+      _hydrate(uid);
+    }
+    refresh();
+  }
+
+  void editProfile(
+    String nextName,
+    String nextAbout,
+    String nextSkills,
+    int nextSemester, {
+    String? nextPhotoUrl,
+    List<ProfileEntry>? nextEducation,
+    List<ProfileEntry>? nextCertificates,
+    List<ProfileEntry>? nextAchievements,
+  }) {
+    name = nextName;
+    about = nextAbout;
+    skills = nextSkills;
+    semester = nextSemester;
+    if (nextPhotoUrl != null && nextPhotoUrl.isNotEmpty)
+      photoUrl = nextPhotoUrl;
     if (nextEducation != null) education = nextEducation;
     if (nextCertificates != null) certificates = nextCertificates;
     if (nextAchievements != null) achievements = nextAchievements;
     final uid = _uid;
     if (uid != null) {
-      _write(_users.updateProfile(uid, {
-        'name': nextName, 'about': nextAbout, 'skills': nextSkills, 'semester': nextSemester,
-        'photoUrl': photoUrl,
-        if (nextEducation != null)
-          'education': [for (final e in nextEducation) e.toMap()],
-        if (nextCertificates != null)
-          'certificates': [for (final e in nextCertificates) e.toMap()],
-        if (nextAchievements != null)
-          'achievements': [for (final e in nextAchievements) e.toMap()],
-      }));
+      _write(
+        _users.updateProfile(uid, {
+          'name': nextName,
+          'about': nextAbout,
+          'skills': nextSkills,
+          'semester': nextSemester,
+          'photoUrl': photoUrl,
+          if (nextEducation != null)
+            'education': [for (final e in nextEducation) e.toMap()],
+          if (nextCertificates != null)
+            'certificates': [for (final e in nextCertificates) e.toMap()],
+          if (nextAchievements != null)
+            'achievements': [for (final e in nextAchievements) e.toMap()],
+        }),
+      );
     }
     refresh();
   }
+
   // Not-found returns null — never a wrong first item. Callers show
   // an "unavailable" state instead of somebody else's content.
-  TPost? post(int? id) { for (final p in posts) { if (p.id == id) return p; } return null; }
-  TGig? gig(int? id) { for (final g in gigs) { if (g.id == id) return g; } return null; }
-  TProject? project(int? id) { for (final p in projects) { if (p.id == id) return p; } return null; }
-  TMember? member(int? id) { for (final m in members) { if (m.id == id) return m; } return null; }
+  TPost? post(int? id) {
+    for (final p in posts) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  TGig? gig(int? id) {
+    for (final g in gigs) {
+      if (g.id == id) return g;
+    }
+    return null;
+  }
+
+  TProject? project(int? id) {
+    for (final p in projects) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  TMember? member(int? id) {
+    for (final m in members) {
+      if (m.id == id) return m;
+    }
+    return null;
+  }
 
   /// True when [p] is mine: by uid when known, else (local/legacy
   /// posts without an owner id) by author name.
@@ -1228,7 +1578,17 @@ class TalaashStore extends ChangeNotifier {
   /// (duplicate / link dump / rate limit). Returns a user-facing
   /// error and publishes nothing when a check fails, else null.
   /// The rate limit only applies to real signed-in publishing.
-  String? createPost(String text, String kind, {Uint8List? mediaBytes, String? mediaName, String? mediaUrl}) {
+  String? createPost(
+    String text,
+    String kind, {
+    Uint8List? mediaBytes,
+    String? mediaName,
+    String? mediaUrl,
+  }) {
+    if (!canInteract) return verificationBanner;
+    if (text.trim().length > Limits.description) {
+      return 'Post cannot be longer than ${Limits.description} characters.';
+    }
     final error = postSpamError(
       text,
       recentOwnTexts: posts.where(isOwnPost).map((p) => p.text),
@@ -1236,13 +1596,37 @@ class TalaashStore extends ChangeNotifier {
       checkRateLimit: _uid != null,
     );
     if (error != null) return error;
-    final local = TPost(nextId(), name, text.trim(), kind: kind, mediaBytes: mediaBytes, mediaName: mediaName, mediaUrl: mediaUrl, ownerId: _uid, authorRole: role, createdAt: DateTime.now());
+    final local = TPost(
+      nextId(),
+      name,
+      text.trim(),
+      kind: kind,
+      mediaBytes: mediaBytes,
+      mediaName: mediaName,
+      mediaUrl: mediaUrl,
+      ownerId: _uid,
+      authorRole: role,
+      createdAt: DateTime.now(),
+    );
     posts.insert(0, local);
     _lastOwnPostAt = DateTime.now();
     final uid = _uid;
     if (uid != null) {
-      _write(_posts.createPost(authorId: uid, authorName: name, text: text.trim(), kind: kind, mediaName: mediaName, mediaUrl: mediaUrl, authorRole: role)
-          .then((id) { local.docId = id; }));
+      _write(
+        _posts
+            .createPost(
+              authorId: uid,
+              authorName: name,
+              text: text.trim(),
+              kind: kind,
+              mediaName: mediaName,
+              mediaUrl: mediaUrl,
+              authorRole: role,
+            )
+            .then((id) {
+              local.docId = id;
+            }),
+      );
       _notify(uid, 'Your $kind was published');
     }
     refresh();
@@ -1256,8 +1640,9 @@ class TalaashStore extends ChangeNotifier {
     if (!isOwnPost(p)) return 'Only the author can edit this post.';
     final error = postSpamError(
       text,
-      recentOwnTexts:
-          posts.where((x) => isOwnPost(x) && x != p).map((x) => x.text),
+      recentOwnTexts: posts
+          .where((x) => isOwnPost(x) && x != p)
+          .map((x) => x.text),
       checkRateLimit: false,
     );
     if (error != null) return error;
@@ -1266,12 +1651,14 @@ class TalaashStore extends ChangeNotifier {
     p.kind = kind;
     p.editedAt = DateTime.now();
     if (p.docId != null && _uid != null) {
-      _write(_posts.updatePost(p.docId!, text: p.text, kind: kind),
-          rollback: () {
-        p.text = oldText;
-        p.kind = oldKind;
-        p.editedAt = oldEditedAt;
-      });
+      _write(
+        _posts.updatePost(p.docId!, text: p.text, kind: kind),
+        rollback: () {
+          p.text = oldText;
+          p.kind = oldKind;
+          p.editedAt = oldEditedAt;
+        },
+      );
     }
     refresh();
     return null;
@@ -1281,8 +1668,9 @@ class TalaashStore extends ChangeNotifier {
     final id = p.docId;
     if (id == null) return false;
     if (_reportedPostIds.contains(id)) return true;
-    return reports.any((r) =>
-        r.reporterId == _uid && (r.postId == id || r.targetId == id));
+    return reports.any(
+      (r) => r.reporterId == _uid && (r.postId == id || r.targetId == id),
+    );
   }
 
   /// Files a pending report on someone else's post
@@ -1292,45 +1680,102 @@ class TalaashStore extends ChangeNotifier {
     final uid = _uid;
     if (uid == null) return 'Please sign in again to report a post.';
     if (isOwnPost(p)) return 'You cannot report your own post.';
-    if (p.docId == null) return 'This post is still publishing. Try again in a moment.';
+    if (p.docId == null)
+      return 'This post is still publishing. Try again in a moment.';
     if (reason.trim().isEmpty) return 'Choose a reason for the report.';
     if (hasReportedPost(p)) {
       return 'You already reported this post. Our team will review it.';
     }
     _reportedPostIds.add(p.docId!);
-    final local = TReport(nextId(), 'Post report: ${reason.trim()}',
-        reporterId: uid,
-        targetType: 'post',
-        targetId: p.docId!,
-        postId: p.docId!,
-        reason: reason.trim(),
-        status: 'pending',
-        createdAt: DateTime.now());
+    final local = TReport(
+      nextId(),
+      'Post report: ${reason.trim()}',
+      reporterId: uid,
+      targetType: 'post',
+      targetId: p.docId!,
+      postId: p.docId!,
+      reason: reason.trim(),
+      status: 'pending',
+      createdAt: DateTime.now(),
+    );
     reports.insert(0, local);
-    _write(_reports
-        .createPostReport(reporterId: uid, postId: p.docId!, reason: reason)
-        .then((id) { local.docId = id; }));
+    _write(
+      _reports
+          .createPostReport(reporterId: uid, postId: p.docId!, reason: reason)
+          .then((id) {
+            local.docId = id;
+          }),
+    );
     refresh();
     return null;
   }
+
   void toggleLike(TPost p) {
-    p.liked = !p.liked; p.likes += p.liked ? 1 : -1;
-    if (p.docId != null && _uid != null) _write(_posts.setLiked(p.docId!, _uid!, p.liked), rollback: () { p.liked = !p.liked; p.likes += p.liked ? 1 : -1; });
+    if (!canInteract) {
+      lastWriteError = verificationBanner;
+      notifyListeners();
+      return;
+    }
+    p.liked = !p.liked;
+    p.likes += p.liked ? 1 : -1;
+    if (_uid != null) {
+      p.liked ? p.likedBy.add(_uid!) : p.likedBy.remove(_uid);
+    }
+    if (p.docId != null && _uid != null)
+      _write(
+        _posts.setLiked(p.docId!, _uid!, p.liked),
+        rollback: () {
+          p.liked = !p.liked;
+          p.likes += p.liked ? 1 : -1;
+        },
+      );
     refresh();
   }
+
   void togglePostSave(TPost p) {
     p.saved = !p.saved;
-    if (p.docId != null && _uid != null) _write(_saved.setSaved(_uid!, 'post', p.docId!, p.saved), rollback: () => p.saved = !p.saved);
+    if (p.docId != null && _uid != null)
+      _write(
+        _saved.setSaved(_uid!, 'post', p.docId!, p.saved),
+        rollback: () => p.saved = !p.saved,
+      );
     refresh();
   }
+
   void deletePost(TPost p) {
     posts.remove(p);
     if (p.docId != null) _write(_posts.deletePost(p.docId!));
     refresh();
   }
+
   void comment(TPost p, String comment) {
-    p.comments.add('$name: $comment');
-    if (p.docId != null) _write(_posts.addComment(p.docId!, name, comment));
+    if (!canInteract) {
+      lastWriteError = verificationBanner;
+      notifyListeners();
+      return;
+    }
+    final text = comment.trim();
+    if (text.isEmpty || text.length > Limits.comment) return;
+    p.comments.add('$name: $text');
+    p.commentDetails.add(
+      TComment(
+        author: name,
+        text: text,
+        authorId: _uid,
+        authorPhoto: photoUrl.isEmpty ? null : photoUrl,
+      ),
+    );
+    if (p.docId != null) {
+      _write(
+        _posts.addComment(
+          p.docId!,
+          name,
+          text,
+          authorId: _uid,
+          authorPhoto: photoUrl.isEmpty ? null : photoUrl,
+        ),
+      );
+    }
     refresh();
   }
 
@@ -1338,52 +1783,123 @@ class TalaashStore extends ChangeNotifier {
   /// create/edit form (My Gigs) goes through GigsViewModel instead,
   /// which also writes users/{uid}/gigs.
   void createGig(String title, String category, int price, String description) {
-    gigs.insert(0, TGig(nextId(), title, category, price, description, name, ownerId: _uid));
+    gigs.insert(
+      0,
+      TGig(nextId(), title, category, price, description, name, ownerId: _uid),
+    );
     refresh();
   }
-  void editGig(TGig g, String title, String category, int price, String description) {
-    g.title = title; g.category = category; g.price = price; g.description = description;
+
+  void editGig(
+    TGig g,
+    String title,
+    String category,
+    int price,
+    String description,
+  ) {
+    g.title = title;
+    g.category = category;
+    g.price = price;
+    g.description = description;
     refresh();
   }
+
   void deleteGig(TGig g) {
     gigs.remove(g);
-    if (g.docId != null && g.ownerId == _uid) _write(gigRepository.deleteGig(g.docId!));
+    if (g.docId != null && g.ownerId == _uid)
+      _write(gigRepository.deleteGig(g.docId!));
     refresh();
   }
+
   void toggleGigSave(TGig g) {
     g.saved = !g.saved;
     g.savesCount += g.saved ? 1 : -1;
     if (g.docId != null && _uid != null) {
-      _write(_saved.setSaved(_uid!, 'gig', g.docId!, g.saved),
-          rollback: () { g.saved = !g.saved; g.savesCount += g.saved ? 1 : -1; });
+      _write(
+        _saved.setSaved(_uid!, 'gig', g.docId!, g.saved),
+        rollback: () {
+          g.saved = !g.saved;
+          g.savesCount += g.saved ? 1 : -1;
+        },
+      );
       if (g.ownerId != _uid) _write(_product.recordGigSave(g.docId!, g.saved));
     }
     refresh();
   }
 
-  void createProject(String title, String category, int budget, String description) {
-    final local = TProject(nextId(), title, category, budget, description, name, ownerId: _uid);
+  void createProject(
+    String title,
+    String category,
+    int budget,
+    String description,
+  ) {
+    final local = TProject(
+      nextId(),
+      title,
+      category,
+      budget,
+      description,
+      name,
+      ownerId: _uid,
+    );
     projects.insert(0, local);
     final uid = _uid;
     if (uid != null) {
-      _write(_projects.createProject(ownerId: uid, ownerName: name, title: title, category: category, budget: budget, description: description)
-          .then((id) { local.docId = id; }));
-      alertMatchingMembers(title: title, description: description, category: category, kind: 'project');
+      _write(
+        _projects
+            .createProject(
+              ownerId: uid,
+              ownerName: name,
+              title: title,
+              category: category,
+              budget: budget,
+              description: description,
+            )
+            .then((id) {
+              local.docId = id;
+            }),
+      );
+      alertMatchingMembers(
+        title: title,
+        description: description,
+        category: category,
+        kind: 'project',
+      );
     }
     refresh();
   }
-  void editProject(TProject p, String title, String category, int budget, String description) {
-    p.title = title; p.category = category; p.budget = budget; p.description = description;
+
+  void editProject(
+    TProject p,
+    String title,
+    String category,
+    int budget,
+    String description,
+  ) {
+    p.title = title;
+    p.category = category;
+    p.budget = budget;
+    p.description = description;
     if (p.docId != null) {
-      _write(_projects.updateProject(p.docId!, title: title, category: category, budget: budget, description: description));
+      _write(
+        _projects.updateProject(
+          p.docId!,
+          title: title,
+          category: category,
+          budget: budget,
+          description: description,
+        ),
+      );
     }
     refresh();
   }
+
   void setProjectStatus(TProject p, String status) {
     p.status = status;
     if (p.docId != null) _write(_projects.setStatus(p.docId!, status));
     refresh();
   }
+
   void deleteProject(TProject p) {
     projects.remove(p);
     if (p.docId != null) _write(_projects.deleteProject(p.docId!));
@@ -1391,24 +1907,45 @@ class TalaashStore extends ChangeNotifier {
   }
 
   Future<bool> apply(TProject p, String message) async {
+    if (!canInteract) {
+      lastWriteError = verificationBanner;
+      notifyListeners();
+      return false;
+    }
     if (p.ownerId != null && p.ownerId == _uid) {
       lastWriteError = 'You cannot apply to your own project.';
       notifyListeners();
       return false;
     }
     if (hasAppliedToProject(p)) return false;
-    final local = TApplication(p.id, 0, message, targetType: 'project', targetTitle: p.title, applicantId: _uid, ownerId: p.ownerId, applicantName: name, amount: p.budget);
+    final local = TApplication(
+      p.id,
+      0,
+      message,
+      targetType: 'project',
+      targetTitle: p.title,
+      applicantId: _uid,
+      ownerId: p.ownerId,
+      applicantName: name,
+      amount: p.budget,
+    );
     applications.add(local);
     final uid = _uid;
     refresh();
     if (uid != null && p.docId != null) {
       try {
-        local.docId = await ApplyToTarget(applicationRepository)(Application(
-          targetType: 'project', targetId: p.docId!, targetTitle: p.title,
-          applicantId: uid, applicantName: name, ownerId: p.ownerId ?? '',
-          message: message,
-          amount: p.budget,
-        ));
+        local.docId = await ApplyToTarget(applicationRepository)(
+          Application(
+            targetType: 'project',
+            targetId: p.docId!,
+            targetTitle: p.title,
+            applicantId: uid,
+            applicantName: name,
+            ownerId: p.ownerId ?? '',
+            message: message,
+            amount: p.budget,
+          ),
+        );
       } catch (e) {
         applications.remove(local);
         lastWriteError = 'Application could not be submitted: $e';
@@ -1417,13 +1954,27 @@ class TalaashStore extends ChangeNotifier {
       }
       _notify(uid, 'Application submitted for ${p.title}');
       if (p.ownerId != null && p.ownerId != uid) {
-        _notify(p.ownerId!, '$name applied to ${p.title}', route: '/applications_received');
+        _notify(
+          p.ownerId!,
+          '$name applied to ${p.title}',
+          route: '/applications_received',
+        );
       }
     }
     refresh();
     return true;
   }
-  Future<bool> applyToGig(TGig gig, String proposal, {GigPackage? package}) async {
+
+  Future<bool> applyToGig(
+    TGig gig,
+    String proposal, {
+    GigPackage? package,
+  }) async {
+    if (!canInteract) {
+      lastWriteError = verificationBanner;
+      notifyListeners();
+      return false;
+    }
     if (gig.ownerId != null && gig.ownerId == _uid) {
       lastWriteError = 'You cannot apply to your own gig.';
       notifyListeners();
@@ -1435,14 +1986,20 @@ class TalaashStore extends ChangeNotifier {
     refresh();
     if (uid != null && gig.docId != null) {
       try {
-        await ApplyToTarget(applicationRepository)(Application(
-          targetType: 'gig', targetId: gig.docId!, targetTitle: gig.title,
-          applicantId: uid, applicantName: name, ownerId: gig.ownerId ?? '',
-          message: proposal,
-          amount: package?.price ?? gig.price,
-          packageName: package?.name ?? '',
-          packagePrice: package?.price ?? 0,
-        ));
+        await ApplyToTarget(applicationRepository)(
+          Application(
+            targetType: 'gig',
+            targetId: gig.docId!,
+            targetTitle: gig.title,
+            applicantId: uid,
+            applicantName: name,
+            ownerId: gig.ownerId ?? '',
+            message: proposal,
+            amount: package?.price ?? gig.price,
+            packageName: package?.name ?? '',
+            packagePrice: package?.price ?? 0,
+          ),
+        );
       } catch (e) {
         gigApplications.remove(gig.id);
         lastWriteError = 'Application could not be submitted: $e';
@@ -1453,19 +2010,27 @@ class TalaashStore extends ChangeNotifier {
       _write(_product.recordGigApplication(gig.docId!));
       _notify(uid, 'Applied to gig: ${gig.title}');
       if (gig.ownerId != null && gig.ownerId != uid) {
-        _notify(gig.ownerId!, '$name applied to your gig ${gig.title}', route: '/applications_received');
+        _notify(
+          gig.ownerId!,
+          '$name applied to your gig ${gig.title}',
+          route: '/applications_received',
+        );
       }
     }
     refresh();
     return true;
   }
+
   /// Gated status change. Returns false (and changes nothing) for an
   /// invalid transition or a rejected write — never fake success.
   /// Owner decides Shortlisted/Accepted/Completed/Rejected; the
   /// applicant may only Withdraw their own Pending/Shortlisted one.
   Future<bool> updateApplication(TApplication a, String status) async {
-    if (!canTransitionApplicationStatus(a.status, status,
-        paymentStatus: a.paymentStatus)) {
+    if (!canTransitionApplicationStatus(
+      a.status,
+      status,
+      paymentStatus: a.paymentStatus,
+    )) {
       lastWriteError = status == 'Completed'
           ? 'Completed needs funded escrow first.'
           : 'Application cannot move from ${a.status} to $status.';
@@ -1497,11 +2062,13 @@ class TalaashStore extends ChangeNotifier {
       }
       final other = isWithdraw ? a.ownerId : a.applicantId;
       if (other != null && other != _uid) {
-        _notify(other,
-            isWithdraw
-                ? '$name withdrew the application for ${a.targetTitle}'
-                : 'Your application for ${a.targetTitle} is $status',
-            route: isWithdraw ? '/applications_received' : '/my_applications');
+        _notify(
+          other,
+          isWithdraw
+              ? '$name withdrew the application for ${a.targetTitle}'
+              : 'Your application for ${a.targetTitle} is $status',
+          route: isWithdraw ? '/applications_received' : '/my_applications',
+        );
       }
     }
     refresh();
@@ -1511,13 +2078,36 @@ class TalaashStore extends ChangeNotifier {
   /// Verification tick flow: user requests (submits ID details note),
   /// admin approves in User management, tick appears everywhere.
   /// Rules stop users setting their own verified flag.
-  Future<void> requestVerification(String idNote) async {
+  Future<void> requestVerification(
+    String idNote, {
+    String? cardUrl,
+    String? institute,
+    String? degreeValue,
+    int? semesterValue,
+    String? roll,
+  }) async {
     if (_uid == null) return;
     myVerificationStatus = 'pending';
+    if (cardUrl != null) {
+      myVerificationMethod = StudentVerification.methodCard;
+      studentCardUrl = cardUrl;
+    }
+    if (institute != null) university = institute;
+    if (degreeValue != null) degree = degreeValue;
+    if (semesterValue != null) semester = semesterValue;
+    if (roll != null) rollNumber = roll;
     notifyListeners();
     await _users.updateProfile(_uid!, {
       'verificationStatus': 'pending',
       'verificationNote': idNote.trim(),
+      if (cardUrl != null) ...{
+        'verificationMethod': StudentVerification.methodCard,
+        'studentCardUrl': cardUrl,
+      },
+      if (institute != null) 'university': institute,
+      if (degreeValue != null) 'degree': degreeValue,
+      if (semesterValue != null) 'semester': semesterValue,
+      if (roll != null) 'rollNumber': roll,
     });
   }
 
@@ -1530,6 +2120,13 @@ class TalaashStore extends ChangeNotifier {
       'verified': verified,
       'verificationStatus': m.verificationStatus,
     });
+    _notify(
+      m.uid!,
+      verified
+          ? 'Your student verification is approved. Your account is active.'
+          : 'Your student verification was not approved. Open your profile to see the reason.',
+      route: '/my_profile',
+    );
   }
 
   Future<void> joinPremiumWaitlist() async {
@@ -1540,15 +2137,24 @@ class TalaashStore extends ChangeNotifier {
   }
 
   void toggleConnection(TMember m) {
+    if (!canInteract) {
+      lastWriteError = verificationBanner;
+      notifyListeners();
+      return;
+    }
     m.connected = !m.connected;
-    if (m.uid != null && _uid != null) _write(_saved.setRelation(_uid!, m.uid!, 'connected', m.connected));
+    if (m.uid != null && _uid != null)
+      _write(_saved.setRelation(_uid!, m.uid!, 'connected', m.connected));
     refresh();
   }
+
   void toggleShortlist(TMember m) {
     m.shortlisted = !m.shortlisted;
-    if (m.uid != null && _uid != null) _write(_saved.setRelation(_uid!, m.uid!, 'shortlisted', m.shortlisted));
+    if (m.uid != null && _uid != null)
+      _write(_saved.setRelation(_uid!, m.uid!, 'shortlisted', m.shortlisted));
     refresh();
   }
+
   void toggleBlocked(TMember m) {
     m.blocked = !m.blocked;
     final uid = _uid;
@@ -1558,15 +2164,27 @@ class TalaashStore extends ChangeNotifier {
     if (m.uid != null && uid != null) {
       // Writes blockedUsers + relation flag + thread blockedBy, so
       // the blocked person genuinely cannot message me again.
-      _write(SetBlocked(messageRepository)(
-          myUid: uid, otherUid: m.uid!, blocked: m.blocked));
+      _write(
+        SetBlocked(messageRepository)(
+          myUid: uid,
+          otherUid: m.uid!,
+          blocked: m.blocked,
+        ),
+      );
     }
     refresh();
   }
+
   void toggleProjectSave(TProject p) {
     final saved = !savedProjects.contains(p.id);
     saved ? savedProjects.add(p.id) : savedProjects.remove(p.id);
-    if (p.docId != null && _uid != null) _write(_saved.setSaved(_uid!, 'project', p.docId!, saved), rollback: () { saved ? savedProjects.remove(p.id) : savedProjects.add(p.id); });
+    if (p.docId != null && _uid != null)
+      _write(
+        _saved.setSaved(_uid!, 'project', p.docId!, saved),
+        rollback: () {
+          saved ? savedProjects.remove(p.id) : savedProjects.add(p.id);
+        },
+      );
     refresh();
   }
 
@@ -1580,12 +2198,25 @@ class TalaashStore extends ChangeNotifier {
     // the receipt write fires once per new batch, not per rebuild.
     var markedSignature = '';
     _chatSub = WatchMessages(messageRepository)(thread.docId).listen((list) {
-      chats..clear()..addAll(list.map((m) => TChat(
-            m.text, m.senderId == _uid, timeLabel(m.createdAt),
-            docId: m.id, senderId: m.senderId,
-            seenByOther: _uid != null && m.seenByOther(_uid!),
-            deleted: m.deleted,
-          )));
+      chats
+        ..clear()
+        ..addAll(
+          list.map(
+            (m) => TChat(
+              m.text,
+              m.senderId == _uid,
+              timeLabel(m.createdAt),
+              docId: m.id,
+              senderId: m.senderId,
+              seenByOther: _uid != null && m.seenByOther(_uid!),
+              deleted: m.deleted,
+              attachmentUrl: m.attachmentUrl,
+              attachmentName: m.attachmentName,
+              attachmentType: m.attachmentType,
+              attachmentSize: m.attachmentSize,
+            ),
+          ),
+        );
       notifyListeners();
       // Read receipts: opening (or staying in) the thread marks
       // incoming messages seen and zeroes my unread count.
@@ -1597,9 +2228,12 @@ class TalaashStore extends ChangeNotifier {
             .join(',');
         if (unreadIds.isNotEmpty && unreadIds != markedSignature) {
           markedSignature = unreadIds;
-          unawaited(MarkThreadRead(messageRepository)(
-                  chatId: thread.docId, uid: uid)
-              .catchError((Object _) {}));
+          unawaited(
+            MarkThreadRead(messageRepository)(
+              chatId: thread.docId,
+              uid: uid,
+            ).catchError((Object _) {}),
+          );
         }
       }
     }, onError: (_) {});
@@ -1610,14 +2244,16 @@ class TalaashStore extends ChangeNotifier {
     final uid = _uid;
     if (uid == null || member.uid == null) return;
     if (member.blocked || blockedUsers.contains(member.uid)) {
-      lastWriteError =
-          'Messaging is blocked between you and this person.';
+      lastWriteError = 'Messaging is blocked between you and this person.';
       notifyListeners();
       return;
     }
     try {
       final chatId = await StartChat(messageRepository)(
-        myUid: uid, myName: name, otherUid: member.uid!, otherName: member.name,
+        myUid: uid,
+        myName: name,
+        otherUid: member.uid!,
+        otherName: member.name,
       );
       openChat(TChatThread(chatId, member.name, '', otherUid: member.uid));
     } catch (e) {
@@ -1642,19 +2278,23 @@ class TalaashStore extends ChangeNotifier {
       return;
     }
     _lastTypingSent = typing ? now : null;
-    unawaited(SetTyping(messageRepository)(
-            chatId: chatId, uid: uid, typing: typing)
-        .catchError((Object _) {}));
+    unawaited(
+      SetTyping(messageRepository)(
+        chatId: chatId,
+        uid: uid,
+        typing: typing,
+      ).catchError((Object _) {}),
+    );
   }
 
   /// Validates, rate-limits and block-checks before sending.
   /// Returns a friendly error for the UI, or null when accepted.
   String? sendMessage(String value) {
+    if (!canInteract) return verificationBanner;
     final check = SmartHelper.validateMessage(value);
     if (!check.isValid) return check.error;
     final other = activeChatOtherUid;
-    if (activeChatBlocked ||
-        (other != null && blockedUsers.contains(other))) {
+    if (activeChatBlocked || (other != null && blockedUsers.contains(other))) {
       return 'Messaging is blocked between you and this person.';
     }
     final chatId = activeChatId;
@@ -1666,21 +2306,98 @@ class TalaashStore extends ChangeNotifier {
     chats.add(optimistic);
     if (chatId != null && _uid != null) {
       final uid = _uid!;
-      unawaited(SendMessage(messageRepository)(
-              chatId: chatId, senderId: uid, text: check.cleaned)
-          .then((_) {
-        // Notify only after the message really landed.
-        if (other != null && other != uid) {
-          _notify(other, '$name sent you a message', route: '/messages');
-        }
-      }).catchError((Object e) {
-        chats.remove(optimistic);
-        lastWriteError = SmartHelper.friendlyError(e);
-        notifyListeners();
-      }));
+      unawaited(
+        SendMessage(messageRepository)(
+              chatId: chatId,
+              senderId: uid,
+              text: check.cleaned,
+            )
+            .then((_) {
+              // Notify only after the message really landed.
+              if (other != null && other != uid) {
+                _notify(other, '$name sent you a message', route: '/messages');
+              }
+            })
+            .catchError((Object e) {
+              chats.remove(optimistic);
+              lastWriteError = SmartHelper.friendlyError(e);
+              notifyListeners();
+            }),
+      );
     }
     refresh();
     return null;
+  }
+
+  /// Sends a PDF/photo attachment (already uploaded to Cloudinary)
+  /// with an optional caption. Returns an error or null.
+  String? sendAttachmentMessage({
+    required String url,
+    required String fileName,
+    required String type, // pdf | image
+    required int size,
+    String caption = '',
+  }) {
+    if (!canInteract) return verificationBanner;
+    final chatId = activeChatId;
+    final uid = _uid;
+    if (chatId == null || uid == null) {
+      return 'Open a conversation first.';
+    }
+    if (activeChatBlocked) {
+      return 'Messaging is blocked between you and this person.';
+    }
+    final limitError = _messageRateLimiter.tryAcquire();
+    if (limitError != null) return limitError;
+    final optimistic = TChat(
+      caption.trim(),
+      true,
+      'Now',
+      senderId: uid,
+      attachmentUrl: url,
+      attachmentName: fileName,
+      attachmentType: type,
+      attachmentSize: size,
+    );
+    chats.add(optimistic);
+    final other = activeChatOtherUid;
+    unawaited(
+      SendMessage(messageRepository)(
+            chatId: chatId,
+            senderId: uid,
+            text: caption.trim(),
+            attachmentUrl: url,
+            attachmentName: fileName,
+            attachmentType: type,
+            attachmentSize: size,
+          )
+          .then((_) {
+            if (other != null && other != uid) {
+              _notify(
+                other,
+                '$name sent you an attachment',
+                route: '/messages',
+              );
+            }
+          })
+          .catchError((Object e) {
+            chats.remove(optimistic);
+            lastWriteError = SmartHelper.friendlyError(e);
+            notifyListeners();
+          }),
+    );
+    refresh();
+    return null;
+  }
+
+  Future<String> uploadChatAttachment(Uint8List bytes, String filename) {
+    final uid = _uid;
+    if (uid == null) throw const MediaException('Please sign in again.');
+    return mediaRepository.uploadAttachment(
+      uid: uid,
+      bytes: bytes,
+      filename: filename,
+    );
   }
 
   /// Soft-deletes one of my own messages in the active thread.
@@ -1692,19 +2409,33 @@ class TalaashStore extends ChangeNotifier {
     final oldText = message.text;
     // TChat text is final in the entity; swap the row optimistically.
     final index = chats.indexOf(message);
-    final replacement = TChat('Message deleted', true, message.time,
-        docId: message.docId, senderId: message.senderId,
-        seenByOther: message.seenByOther, deleted: true);
+    final replacement = TChat(
+      'Message deleted',
+      true,
+      message.time,
+      docId: message.docId,
+      senderId: message.senderId,
+      seenByOther: message.seenByOther,
+      deleted: true,
+    );
     if (index >= 0) chats[index] = replacement;
     _write(
       DeleteMessage(messageRepository)(
-          chatId: chatId, messageId: message.docId!, senderId: uid),
+        chatId: chatId,
+        messageId: message.docId!,
+        senderId: uid,
+      ),
       rollback: () {
         final i = chats.indexOf(replacement);
         if (i >= 0) {
-          chats[i] = TChat(oldText, true, message.time,
-              docId: message.docId, senderId: message.senderId,
-              seenByOther: message.seenByOther);
+          chats[i] = TChat(
+            oldText,
+            true,
+            message.time,
+            docId: message.docId,
+            senderId: message.senderId,
+            seenByOther: message.seenByOther,
+          );
         }
       },
     );
@@ -1727,51 +2458,92 @@ class TalaashStore extends ChangeNotifier {
         if (!blocked) t.blocked = false;
       }
     }
-    _write(SetBlocked(messageRepository)(
-        myUid: uid, otherUid: other, blocked: blocked,
-        chatId: activeChatId));
+    _write(
+      SetBlocked(messageRepository)(
+        myUid: uid,
+        otherUid: other,
+        blocked: blocked,
+        chatId: activeChatId,
+      ),
+    );
     refresh();
   }
 
-  void addPortfolio(String title, {String description = '', String imageUrl = ''}) {
+  void addPortfolio(
+    String title, {
+    String description = '',
+    String imageUrl = '',
+  }) {
     if (!portfolio.contains(title)) portfolio.add(title);
     portfolioDetails[title] = description;
     portfolioImages[title] = imageUrl;
     final uid = _uid;
     if (uid != null) {
-      _write(_portfolioRepo.add(uid, title, description, imageUrl: imageUrl)
-          .then((id) { _portfolioDocIds[title] = id; }));
+      _write(
+        _portfolioRepo.add(uid, title, description, imageUrl: imageUrl).then((
+          id,
+        ) {
+          _portfolioDocIds[title] = id;
+        }),
+      );
     }
     refresh();
   }
+
   void removePortfolio(String title) {
     portfolio.remove(title);
     portfolioDetails.remove(title);
     portfolioImages.remove(title);
     final docId = _portfolioDocIds.remove(title);
-    if (docId != null && _uid != null) _write(_portfolioRepo.remove(_uid!, docId));
+    if (docId != null && _uid != null)
+      _write(_portfolioRepo.remove(_uid!, docId));
     refresh();
   }
 
-  void fileReport(String topic, {String targetType = '', String targetId = ''}) {
+  void fileReport(
+    String topic, {
+    String targetType = '',
+    String targetId = '',
+  }) {
     final local = TReport(nextId(), topic, reporterId: _uid);
     reports.insert(0, local);
     final uid = _uid;
     if (uid != null) {
-      _write(_reports.createReport(reporterId: uid, topic: topic, targetType: targetType, targetId: targetId)
-          .then((id) { local.docId = id; }));
+      _write(
+        _reports
+            .createReport(
+              reporterId: uid,
+              topic: topic,
+              targetType: targetType,
+              targetId: targetId,
+            )
+            .then((id) {
+              local.docId = id;
+            }),
+      );
     }
     refresh();
   }
+
   void toggleReport(TReport report) {
     report.resolved = !report.resolved;
-    if (report.docId != null) _write(_reports.setResolved(report.docId!, report.resolved));
+    if (report.docId != null)
+      _write(_reports.setResolved(report.docId!, report.resolved));
     refresh();
   }
 
   void _notify(String uid, String title, {String route = '/notifications'}) {
     if (uid == _uid) alerts.insert(0, title);
-    _write(_notifications.add(uid, title, route: route));
+    _write(
+      _notifications.add(
+        uid,
+        title,
+        route: route,
+        actorId: _uid,
+        actorName: name,
+        actorPhoto: photoUrl.isEmpty ? null : photoUrl,
+      ),
+    );
   }
 
   // ---------------- Product-level features ----------------
@@ -1791,15 +2563,15 @@ class TalaashStore extends ChangeNotifier {
   }
 
   TEndorsement _toEndorsement(Map<String, dynamic> d) => TEndorsement(
-        docId: d['_id'] as String?,
-        studentId: d['studentId'] as String? ?? '',
-        studentName: d['studentName'] as String? ?? '',
-        skill: d['skill'] as String? ?? '',
-        endorserId: d['endorserId'] as String? ?? '',
-        endorserName: d['endorserName'] as String? ?? '',
-        status: d['status'] as String? ?? 'pending',
-        note: d['note'] as String? ?? '',
-      );
+    docId: d['_id'] as String?,
+    studentId: d['studentId'] as String? ?? '',
+    studentName: d['studentName'] as String? ?? '',
+    skill: d['skill'] as String? ?? '',
+    endorserId: d['endorserId'] as String? ?? '',
+    endorserName: d['endorserName'] as String? ?? '',
+    status: d['status'] as String? ?? 'pending',
+    note: d['note'] as String? ?? '',
+  );
 
   TPremiumSubscription _toPremium(Map<String, dynamic> d) =>
       TPremiumSubscription(
@@ -1820,8 +2592,9 @@ class TalaashStore extends ChangeNotifier {
     for (final m in members) {
       if (m.uid == null) continue;
       m.completedOrders = completedOrdersFor(
-          applications.map((a) => (applicantId: a.applicantId, status: a.status)),
-          m.uid!);
+        applications.map((a) => (applicantId: a.applicantId, status: a.status)),
+        m.uid!,
+      );
     }
   }
 
@@ -1829,11 +2602,15 @@ class TalaashStore extends ChangeNotifier {
     if (_adminProductWatching) return;
     _adminProductWatching = true;
     _listen(_product.watchPendingEndorsements(), (docs) {
-      pendingEndorsements..clear()..addAll(docs.map(_toEndorsement));
+      pendingEndorsements
+        ..clear()
+        ..addAll(docs.map(_toEndorsement));
       notifyListeners();
     });
     _listen(_product.watchPendingPremium(), (docs) {
-      pendingPremium..clear()..addAll(docs.map(_toPremium));
+      pendingPremium
+        ..clear()
+        ..addAll(docs.map(_toPremium));
       notifyListeners();
     });
   }
@@ -1843,9 +2620,13 @@ class TalaashStore extends ChangeNotifier {
     final uid = _uid;
     if (uid == null || teacher.uid == null) return;
     if (!canRequestEndorsement(
-        requesterId: uid, endorserId: teacher.uid!, skill: skill)) {
+      requesterId: uid,
+      endorserId: teacher.uid!,
+      skill: skill,
+    )) {
       throw const PaymentException(
-          'Choose a teacher and enter a skill (2-60 characters). You cannot endorse yourself.');
+        'Choose a teacher and enter a skill (2-60 characters). You cannot endorse yourself.',
+      );
     }
     await _product.requestEndorsement(
       studentId: uid,
@@ -1854,9 +2635,11 @@ class TalaashStore extends ChangeNotifier {
       endorserId: teacher.uid!,
       endorserName: teacher.name,
     );
-    _notify(teacher.uid!,
-        '$name requested your endorsement for ${skill.trim()}',
-        route: '/endorsements');
+    _notify(
+      teacher.uid!,
+      '$name requested your endorsement for ${skill.trim()}',
+      route: '/endorsements',
+    );
     refresh();
   }
 
@@ -1865,26 +2648,32 @@ class TalaashStore extends ChangeNotifier {
     final uid = _uid;
     if (uid == null || e.docId == null) return;
     if (!canDecideEndorsement(
-        actorId: uid,
-        studentId: e.studentId,
-        endorserId: e.endorserId,
-        actorIsAdmin: role == 'admin',
-        status: e.status)) {
+      actorId: uid,
+      studentId: e.studentId,
+      endorserId: e.endorserId,
+      actorIsAdmin: role == 'admin',
+      status: e.status,
+    )) {
       throw const PaymentException(
-          'Only the requested teacher or an admin can decide this endorsement.');
+        'Only the requested teacher or an admin can decide this endorsement.',
+      );
     }
-    await _product.decideEndorsement(e.docId!,
-        status: approve ? 'approved' : 'declined',
-        studentId: e.studentId,
-        decidedBy: uid);
+    await _product.decideEndorsement(
+      e.docId!,
+      status: approve ? 'approved' : 'declined',
+      studentId: e.studentId,
+      decidedBy: uid,
+    );
     e.status = approve ? 'approved' : 'declined';
     pendingEndorsements.removeWhere((x) => x.docId == e.docId);
     if (e.studentId != uid) {
-      _notify(e.studentId,
-          approve
-              ? '${e.endorserName} endorsed your ${e.skill} skill'
-              : 'Your ${e.skill} endorsement request was declined',
-          route: '/endorsements');
+      _notify(
+        e.studentId,
+        approve
+            ? '${e.endorserName} endorsed your ${e.skill} skill'
+            : 'Your ${e.skill} endorsement request was declined',
+        route: '/endorsements',
+      );
     }
     refresh();
   }
@@ -1898,7 +2687,11 @@ class TalaashStore extends ChangeNotifier {
     myFollowing += next ? 1 : -1;
     if (next) {
       followingIds = {...followingIds, m.uid!};
-      _notify(m.uid!, '$name started following you', route: '/people_discovery');
+      _notify(
+        m.uid!,
+        '$name started following you',
+        route: '/people_discovery',
+      );
     } else {
       followingIds = {...followingIds}..remove(m.uid);
     }
@@ -1926,9 +2719,10 @@ class TalaashStore extends ChangeNotifier {
   }
 
   GigAnalytics analyticsFor(TGig g) => GigAnalytics(
-      views: g.views,
-      applications: g.applicationsCount,
-      saves: g.savesCount);
+    views: g.views,
+    applications: g.applicationsCount,
+    saves: g.savesCount,
+  );
 
   List<TGig> get myGigs =>
       gigs.where((g) => g.ownerId != null && g.ownerId == _uid).toList();
@@ -1944,13 +2738,23 @@ class TalaashStore extends ChangeNotifier {
     }
     p.reposts += 1;
     final text = p.text;
-    final local = TPost(nextId(), name, text,
-        kind: p.kind, ownerId: uid, authorRole: role,
-        createdAt: DateTime.now(),
-        repostOf: p.docId, originalAuthor: p.author,
-        mediaUrl: p.mediaUrl, mediaName: p.mediaName);
+    final local = TPost(
+      nextId(),
+      name,
+      text,
+      kind: p.kind,
+      ownerId: uid,
+      authorRole: role,
+      createdAt: DateTime.now(),
+      repostOf: p.docId,
+      originalAuthor: p.author,
+      mediaUrl: p.mediaUrl,
+      mediaName: p.mediaName,
+    );
     posts.insert(0, local);
-    _write(_posts.createPost(
+    _write(
+      _posts
+          .createPost(
             authorId: uid,
             authorName: name,
             text: text,
@@ -1959,8 +2763,12 @@ class TalaashStore extends ChangeNotifier {
             mediaUrl: p.mediaUrl,
             repostOf: p.docId,
             originalAuthor: p.author,
-            authorRole: role)
-        .then((id) { local.docId = id; }));
+            authorRole: role,
+          )
+          .then((id) {
+            local.docId = id;
+          }),
+    );
     if (p.docId != null) _write(_product.recordRepost(p.docId!));
     if (p.ownerId != null && p.ownerId != uid) {
       _notify(p.ownerId!, '$name reposted your post', route: '/explore_feed');
@@ -1982,12 +2790,16 @@ class TalaashStore extends ChangeNotifier {
     for (final m in members) {
       if (m.uid == null || m.uid == uid) continue;
       if (matchesSkills(
-          userSkills: m.skill,
-          title: title,
-          description: description,
-          category: category)) {
-        _notify(m.uid!, 'New $kind matching your skills: $title',
-            route: kind == 'gig' ? '/discover_gigs' : '/my_projects');
+        userSkills: m.skill,
+        title: title,
+        description: description,
+        category: category,
+      )) {
+        _notify(
+          m.uid!,
+          'New $kind matching your skills: $title',
+          route: kind == 'gig' ? '/discover_gigs' : '/my_projects',
+        );
       }
     }
   }
@@ -2000,37 +2812,57 @@ class TalaashStore extends ChangeNotifier {
     milestones.clear();
     unawaited(_milestoneSub?.cancel() ?? Future.value());
     _milestoneSub = _product.watchMilestones(applicationId).listen((docs) {
-      milestones..clear()..addAll(docs.map((d) => TMilestone(
-            docId: d['_id'] as String?,
-            applicationId: applicationId,
-            title: d['title'] as String? ?? '',
-            status: d['status'] as String? ?? 'proposed',
-            proposedBy: d['proposedBy'] as String? ?? '',
-            proposedByName: d['proposedByName'] as String? ?? '',
-          )));
+      milestones
+        ..clear()
+        ..addAll(
+          docs.map(
+            (d) => TMilestone(
+              docId: d['_id'] as String?,
+              applicationId: applicationId,
+              title: d['title'] as String? ?? '',
+              status: d['status'] as String? ?? 'proposed',
+              proposedBy: d['proposedBy'] as String? ?? '',
+              proposedByName: d['proposedByName'] as String? ?? '',
+            ),
+          ),
+        );
       notifyListeners();
     }, onError: (_) {});
   }
 
   Future<void> proposeMilestone(
-      TApplication a, String title, String otherUid) async {
+    TApplication a,
+    String title,
+    String otherUid,
+  ) async {
     final uid = _uid;
     if (uid == null || a.docId == null || title.trim().isEmpty) return;
-    await _product.proposeMilestone(a.docId!,
-        title: title, proposedBy: uid, proposedByName: name);
+    await _product.proposeMilestone(
+      a.docId!,
+      title: title,
+      proposedBy: uid,
+      proposedByName: name,
+    );
     if (otherUid.isNotEmpty && otherUid != uid) {
-      _notify(otherUid, '$name proposed a milestone: ${title.trim()}',
-          route: '/messages');
+      _notify(
+        otherUid,
+        '$name proposed a milestone: ${title.trim()}',
+        route: '/messages',
+      );
     }
     refresh();
   }
 
   Future<void> setMilestoneStatus(
-      TApplication a, TMilestone m, String status) async {
+    TApplication a,
+    TMilestone m,
+    String status,
+  ) async {
     if (a.docId == null || m.docId == null) return;
     if (!canTransitionMilestone(m.status, status)) {
       throw PaymentException(
-          'Milestone cannot move from ${m.status} to $status.');
+        'Milestone cannot move from ${m.status} to $status.',
+      );
     }
     await _product.setMilestoneStatus(a.docId!, m.docId!, status);
     m.status = status;
@@ -2041,16 +2873,26 @@ class TalaashStore extends ChangeNotifier {
   Future<TPremiumSubscription> startPremium(PremiumPlan plan) async {
     final uid = _uid;
     if (uid == null) throw const PaymentException('Please sign in again.');
-    final existing = premiumSubscriptions.where((s) =>
-        s.planId == plan.id &&
-        (s.status == 'pending_payment' ||
-            s.status == 'pending_verification' ||
-            s.isActive));
+    final existing = premiumSubscriptions.where(
+      (s) =>
+          s.planId == plan.id &&
+          (s.status == 'pending_payment' ||
+              s.status == 'pending_verification' ||
+              s.isActive),
+    );
     if (existing.isNotEmpty) return existing.first;
     final id = await _product.createPremiumSubscription(
-        userId: uid, userName: name, planId: plan.id, amount: plan.pricePkr);
+      userId: uid,
+      userName: name,
+      planId: plan.id,
+      amount: plan.pricePkr,
+    );
     final sub = TPremiumSubscription(
-        docId: id, userId: uid, planId: plan.id, amount: plan.pricePkr);
+      docId: id,
+      userId: uid,
+      planId: plan.id,
+      amount: plan.pricePkr,
+    );
     premiumSubscriptions.insert(0, sub);
     refresh();
     return sub;
@@ -2072,11 +2914,13 @@ class TalaashStore extends ChangeNotifier {
     }
     if (!isValidTid(tid)) {
       throw const PaymentException(
-          'Please enter a valid Transaction ID (TID) from your JazzCash/Easypaisa receipt.');
+        'Please enter a valid Transaction ID (TID) from your JazzCash/Easypaisa receipt.',
+      );
     }
     if (!canTransitionPremium(sub.status, 'pending_verification')) {
       throw PaymentException(
-          'Premium payment cannot be submitted while it is ${sub.status}.');
+        'Premium payment cannot be submitted while it is ${sub.status}.',
+      );
     }
     var screenshotUrl = '';
     if (screenshotBytes != null) {
@@ -2087,12 +2931,14 @@ class TalaashStore extends ChangeNotifier {
         filename: screenshotName ?? 'premium_payment.jpg',
       );
     }
-    await _product.submitPremiumPayment(sub.docId!,
-        paymentMethod: paymentMethod,
-        paymentNumber: manualPaymentNumber,
-        tid: tid.trim(),
-        screenshotUrl: screenshotUrl,
-        submittedBy: uid);
+    await _product.submitPremiumPayment(
+      sub.docId!,
+      paymentMethod: paymentMethod,
+      paymentNumber: manualPaymentNumber,
+      tid: tid.trim(),
+      screenshotUrl: screenshotUrl,
+      submittedBy: uid,
+    );
     sub.status = 'pending_verification';
     sub.paymentMethod = paymentMethod;
     sub.tid = tid.trim();
@@ -2107,41 +2953,54 @@ class TalaashStore extends ChangeNotifier {
     if (uid == null || sub.docId == null || plan == null) return;
     if (!canTransitionPremium(sub.status, 'active')) {
       throw const PaymentException(
-          'Only a premium payment pending verification can be activated.');
+        'Only a premium payment pending verification can be activated.',
+      );
     }
     final expires = premiumExpiry(DateTime.now(), plan);
-    await _product.activatePremium(sub.docId!,
-        userId: sub.userId, verifiedBy: uid, expiresAt: expires);
+    await _product.activatePremium(
+      sub.docId!,
+      userId: sub.userId,
+      verifiedBy: uid,
+      expiresAt: expires,
+    );
     sub.status = 'active';
     sub.expiresAt = expires;
     pendingPremium.removeWhere((x) => x.docId == sub.docId);
     if (sub.userId != uid) {
-      _notify(sub.userId, 'Your Talaash Premium is now active',
-          route: '/premium_plans');
+      _notify(
+        sub.userId,
+        'Your Talaash Premium is now active',
+        route: '/premium_plans',
+      );
     }
     refresh();
   }
 
-  Future<void> adminRejectPremium(
-      TPremiumSubscription sub, String note) async {
+  Future<void> adminRejectPremium(TPremiumSubscription sub, String note) async {
     final uid = _uid;
     if (uid == null || sub.docId == null) return;
     if (!canTransitionPremium(sub.status, 'pending_payment')) {
       throw const PaymentException(
-          'Only a premium payment pending verification can be rejected.');
+        'Only a premium payment pending verification can be rejected.',
+      );
     }
     final clean = note.trim().isEmpty
         ? 'We could not verify this payment. Please check the amount and TID, then submit again.'
         : note.trim();
-    await _product.rejectPremium(sub.docId!,
-        verifiedBy: uid, rejectionNote: clean);
+    await _product.rejectPremium(
+      sub.docId!,
+      verifiedBy: uid,
+      rejectionNote: clean,
+    );
     sub.status = 'pending_payment';
     sub.rejectionNote = clean;
     pendingPremium.removeWhere((x) => x.docId == sub.docId);
     if (sub.userId != uid) {
-      _notify(sub.userId,
-          'Premium payment could not be verified. Please review and resubmit.',
-          route: '/premium_plans');
+      _notify(
+        sub.userId,
+        'Premium payment could not be verified. Please review and resubmit.',
+        route: '/premium_plans',
+      );
     }
     refresh();
   }

@@ -21,6 +21,10 @@ abstract class MessageRepository {
     required String chatId,
     required String senderId,
     required String text,
+    String? attachmentUrl,
+    String? attachmentName,
+    String? attachmentType,
+    int? attachmentSize,
   });
 
   /// Marks every incoming message read by [uid] (readBy + seenAt)

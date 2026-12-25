@@ -39,6 +39,19 @@ service cloud.firestore {
     function canWrite() {
       return signedIn() && (isAdmin() || !isBannedUser());
     }
+    // Pending/rejected student-card accounts browse only: no posts,
+    // messages or applications until an admin approves the card.
+    function verificationPending() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid))
+             .data.get('verificationMethod', '') == 'student_card'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid))
+             .data.get('verificationStatus', '') != 'verified';
+    }
+    function canInteract() {
+      return canWrite() && (isAdmin() || !verificationPending());
+    }
     // Students are university-only: their auth email must be .edu.pk.
     function isUniversityEmail() {
       return signedIn()
@@ -61,21 +74,21 @@ service cloud.firestore {
       return d.keys().hasOnly(['title', 'titleLower', 'category', 'price', 'deliveryDays',
                                'description', 'contactEmail', 'isActive', 'imageUrl', 'packages', 'createdAt', 'updatedAt'])
         && (!('packages' in d) || (d.packages is list && d.packages.size() == 3))
-        && d.title is string && d.title.size() >= 5 && d.title.size() <= 60
+        && d.title is string && d.title.size() >= 5 && d.title.size() <= 120
         && d.titleLower is string
         && d.category in ['Development', 'Design', 'AI & Data', 'Writing', 'Marketing']
-        && d.price is int && d.price >= 500 && d.price <= 500000
+        && d.price is int && d.price >= 500 && d.price <= 10000000
         && d.deliveryDays is int && d.deliveryDays >= 1 && d.deliveryDays <= 60
-        && d.description is string && d.description.size() >= 20 && d.description.size() <= 500
+        && d.description is string && d.description.size() >= 20 && d.description.size() <= 3000
         && d.contactEmail is string && d.contactEmail.size() <= 100
         && d.isActive is bool
         && (!('imageUrl' in d) || (d.imageUrl is string && d.imageUrl.size() <= 1000));
     }
     function validPublicGig(d) {
-      return d.title is string && d.title.size() >= 5 && d.title.size() <= 60
+      return d.title is string && d.title.size() >= 5 && d.title.size() <= 120
         && d.category in ['Development', 'Design', 'AI & Data', 'Writing', 'Marketing']
-        && d.price is int && d.price >= 500 && d.price <= 500000
-        && d.description is string && d.description.size() >= 20 && d.description.size() <= 500
+        && d.price is int && d.price >= 500 && d.price <= 10000000
+        && d.description is string && d.description.size() >= 20 && d.description.size() <= 3000
         && d.isActive is bool
         && (!('imageUrl' in d) || (d.imageUrl is string && d.imageUrl.size() <= 1000))
         && (!('packages' in d) || (d.packages is list && d.packages.size() == 3))
@@ -85,12 +98,12 @@ service cloud.firestore {
       return d.title is string && d.title.size() >= 6 && d.title.size() <= 120
         && d.category in ['Development', 'Design', 'AI & Data', 'Writing', 'Marketing']
         && d.budget is int && d.budget > 0 && d.budget <= 10000000
-        && d.description is string && d.description.size() >= 20 && d.description.size() <= 2000
+        && d.description is string && d.description.size() >= 20 && d.description.size() <= 3000
         && d.status in ['Open', 'Paused', 'Closed']
         && d.ownerId is string && d.ownerName is string;
     }
     function validPost(d) {
-      return d.text is string && d.text.size() >= 1 && d.text.size() <= 2000
+      return d.text is string && d.text.size() >= 1 && d.text.size() <= 3000
         && d.authorId is string && d.authorName is string
         && d.kind in ['Update', 'Photo', 'Video', 'Project']
         && (!('repostOf' in d) || d.repostOf == null || d.repostOf is string)
@@ -116,7 +129,9 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if isOwner(userId)
         && request.resource.data.role in ['student', 'client']
-        && (request.resource.data.role != 'student' || isUniversityEmail())
+        && (request.resource.data.role != 'student' || isUniversityEmail()
+            || (request.resource.data.get('verificationMethod', '') == 'student_card'
+                && request.resource.data.get('verificationStatus', '') == 'pending'))
         // No self-granted tick, premium, counters or ban state, and
         // the stored email must be the real auth email.
         && request.resource.data.get('verified', false) == false
@@ -144,6 +159,9 @@ service cloud.firestore {
         // Users can request verification but never grant their own tick,
         // premium, or inflate their own social counters.
         && request.resource.data.get('verified', false) == resource.data.get('verified', false)
+        // Owner may request/re-request verification, never self-verify.
+        && (request.resource.data.get('verificationStatus', 'none') != 'verified'
+            || resource.data.get('verificationStatus', 'none') == 'verified')
         && request.resource.data.get('premiumUntil', null) == resource.data.get('premiumUntil', null)
         && request.resource.data.get('followers', 0) == resource.data.get('followers', 0)
         && request.resource.data.get('profileViews', 0) == resource.data.get('profileViews', 0)
@@ -283,7 +301,7 @@ service cloud.firestore {
     // Community feed posts. Others may only like/comment.
     match /posts/{postId} {
       allow read: if signedIn();
-      allow create: if canWrite()
+      allow create: if canInteract()
         && request.resource.data.authorId == request.auth.uid
         && validPost(request.resource.data)
         && request.resource.data.get('likes', 0) == 0
@@ -326,7 +344,7 @@ service cloud.firestore {
         || resource.data.ownerId == request.auth.uid
         || isAdmin()
       );
-      allow create: if canWrite()
+      allow create: if canInteract()
         && request.resource.data.applicantId == request.auth.uid
         && request.resource.data.ownerId is string
         && request.resource.data.ownerId.size() >= 1
@@ -632,16 +650,29 @@ service cloud.firestore {
       match /messages/{messageId} {
         allow read: if signedIn()
           && request.auth.uid in chatData().participantIds;
-        allow create: if canWrite()
+        allow create: if canInteract()
           && request.resource.data.senderId == request.auth.uid
           && request.auth.uid in chatData().participantIds
           && !blockInPlace(chatData().participantIds,
                chatData().get('blockedBy', []))
           && request.resource.data.keys().hasOnly(
-               ['senderId', 'text', 'createdAt', 'readBy', 'seenAt', 'deleted'])
+               ['senderId', 'text', 'createdAt', 'readBy', 'seenAt', 'deleted',
+                'attachmentUrl', 'attachmentName', 'attachmentType',
+                'attachmentSize'])
           && request.resource.data.text is string
-          && request.resource.data.text.size() >= 1
           && request.resource.data.text.size() <= 2000
+          && (request.resource.data.text.size() >= 1
+              || request.resource.data.get('attachmentUrl', null) is string)
+          && (!('attachmentUrl' in request.resource.data)
+              || request.resource.data.attachmentUrl == null
+              || (request.resource.data.attachmentUrl is string
+                  && request.resource.data.attachmentUrl
+                       .matches('https://res\\.cloudinary\\.com/.*')
+                  && request.resource.data.get('attachmentType', '')
+                       in ['pdf', 'image']
+                  && request.resource.data.get('attachmentSize', 0) is int
+                  && request.resource.data.get('attachmentSize', 0)
+                       <= 10485760))
           && request.resource.data.deleted == false
           && request.resource.data.readBy == [request.auth.uid];
         // Two narrow updates: soft-delete my OWN message, or the

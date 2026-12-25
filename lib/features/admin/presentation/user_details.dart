@@ -99,6 +99,37 @@ class UserDetailsPage extends StatelessWidget {
                     const SizedBox(height: 5),
                     SelectableText(banReason),
                   ],
+                  if (m.verificationMethod == 'student_card') ...[
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Student card',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 5),
+                    secondary(
+                      [
+                        if (m.email.isNotEmpty) m.email,
+                        if (university.isNotEmpty) university,
+                        if (m.degree.isNotEmpty) m.degree,
+                        'Semester ${m.semester}',
+                        if (m.rollNumber.isNotEmpty) 'Roll ${m.rollNumber}',
+                      ].join(' · '),
+                    ),
+                    if (m.studentCardUrl.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: Image.network(
+                          m.studentCardUrl,
+                          height: 240,
+                          width: double.infinity,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) =>
+                              secondary('Card image could not load.'),
+                        ),
+                      ),
+                    ],
+                  ],
                   if (note.isNotEmpty) ...[
                     const SizedBox(height: 14),
                     const Text(

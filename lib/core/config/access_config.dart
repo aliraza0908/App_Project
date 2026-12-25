@@ -27,10 +27,14 @@ class AccessConfig {
     return domain == 'edu.pk' || domain.endsWith('.edu.pk');
   }
 
-  /// Student accounts require a .edu.pk email; every other role
-  /// (client, admin) may use any valid email.
-  static bool canRegisterAs(String role, String email) =>
-      role != 'student' || isUniversityEmail(email);
+  /// Student accounts use a .edu.pk email OR the student-card
+  /// route (any valid email + card photo, admin review). Every
+  /// other role (client, admin) may use any valid email.
+  static bool canRegisterAs(String role, String email,
+          {String verificationMethod = 'university_email'}) =>
+      role != 'student' ||
+      verificationMethod == 'student_card' ||
+      isUniversityEmail(email);
 
   /// Shown when a banned account tries to sign in or re-enter the app.
   static const bannedError =

@@ -10,6 +10,7 @@ import 'pieces.dart';
 import '../../core/router.dart';
 import '../../core/theme.dart';
 import '../../core/config/access_config.dart';
+import '../../core/parity.dart';
 
 class EntryEditor extends StatefulWidget {
   const EntryEditor({super.key, required this.mode, this.initialKind});
@@ -36,6 +37,9 @@ class _EntryEditorState extends State<EntryEditor> {
   final education = TextEditingController(),
       certificates = TextEditingController(),
       achievements = TextEditingController();
+  final company = TextEditingController(), city = TextEditingController();
+  String businessType = 'Startup';
+  String industry = 'Technology';
   bool photoRemoved = false;
   String category = 'Development';
   bool initialized = false;
@@ -138,6 +142,8 @@ class _EntryEditorState extends State<EntryEditor> {
     education.dispose();
     certificates.dispose();
     achievements.dispose();
+    company.dispose();
+    city.dispose();
     super.dispose();
   }
 
@@ -160,18 +166,27 @@ class _EntryEditorState extends State<EntryEditor> {
             headline.text = doc['headline'] as String? ?? '';
             university.text = doc['university'] as String? ?? '';
             location.text = doc['location'] as String? ?? '';
+            company.text = doc['company'] as String? ?? '';
+            city.text = doc['city'] as String? ?? '';
+            final bt = doc['businessType'] as String? ?? '';
+            if (businessTypes.contains(bt)) businessType = bt;
+            final ind = doc['industry'] as String? ?? '';
+            if (industries.contains(ind)) industry = ind;
             // Store may not have loaded sections yet on first frame.
             if (education.text.isEmpty) {
-              education.text =
-                  formatProfileEntries(profileEntriesFrom(doc['education']));
+              education.text = formatProfileEntries(
+                profileEntriesFrom(doc['education']),
+              );
             }
             if (certificates.text.isEmpty) {
               certificates.text = formatProfileEntries(
-                  profileEntriesFrom(doc['certificates']));
+                profileEntriesFrom(doc['certificates']),
+              );
             }
             if (achievements.text.isEmpty) {
               achievements.text = formatProfileEntries(
-                  profileEntriesFrom(doc['achievements']));
+                profileEntriesFrom(doc['achievements']),
+              );
             }
           });
         });
@@ -259,6 +274,7 @@ class _EntryEditorState extends State<EntryEditor> {
                     controller: a,
                     validator: requiredText,
                     maxLines: 5,
+                    maxLength: Limits.description,
                     hint: 'Share a win, a project or a question...',
                   ),
                   const Text(
@@ -300,6 +316,7 @@ class _EntryEditorState extends State<EntryEditor> {
                     'Full name',
                     controller: a,
                     validator: requiredText,
+                    maxLength: Limits.name,
                     icon: Icons.person_outline,
                     hint: 'Your full name',
                   ),
@@ -314,20 +331,94 @@ class _EntryEditorState extends State<EntryEditor> {
                     'About (optional)',
                     controller: b,
                     maxLines: 3,
+                    maxLength: Limits.bio,
                     helper:
                         'Who you are, what you build, what you are looking for.',
                   ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: () => setState(() {
+                        b.text = templateDescription(
+                          role: s.role,
+                          name: a.text,
+                          skills: c.text,
+                          company: company.text,
+                          businessType: businessType,
+                          industry: industry,
+                          city: city.text,
+                          institute: university.text,
+                        );
+                      }),
+                      icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                      label: const Text('Suggest with AI (template)'),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  if (s.role == 'client') ...[
+                    TInput(
+                      'Company / startup name',
+                      controller: company,
+                      maxLength: Limits.company,
+                      icon: Icons.business_outlined,
+                      hint: 'Your company or startup',
+                    ),
+                    const Text(
+                      'Business type',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      initialValue: businessType,
+                      items: [
+                        for (final v in businessTypes)
+                          DropdownMenuItem(value: v, child: Text(v)),
+                      ],
+                      onChanged: (v) =>
+                          setState(() => businessType = v ?? businessType),
+                    ),
+                    const SizedBox(height: 15),
+                    const Text(
+                      'Industry',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      initialValue: industry,
+                      items: [
+                        for (final v in industries)
+                          DropdownMenuItem(value: v, child: Text(v)),
+                      ],
+                      onChanged: (v) =>
+                          setState(() => industry = v ?? industry),
+                    ),
+                    const SizedBox(height: 15),
+                    TInput(
+                      'City',
+                      controller: city,
+                      maxLength: Limits.city,
+                      icon: Icons.location_city_outlined,
+                      hint: 'Your city',
+                    ),
+                  ],
                   TInput(
                     'Skills (optional)',
                     controller: c,
                     icon: Icons.bolt_outlined,
                     hint: 'Flutter, AI, Python',
                     helper:
-                        'Separate skills with commas. Smart matching uses these.',
+                        'Separate skills with commas (max 15). Smart matching uses these.',
                   ),
                   TInput(
                     'University (optional)',
                     controller: university,
+                    maxLength: Limits.institute,
                     icon: Icons.account_balance_outlined,
                     hint: 'Your university name',
                   ),
@@ -343,8 +434,7 @@ class _EntryEditorState extends State<EntryEditor> {
                     maxLines: 3,
                     icon: Icons.school_outlined,
                     hint: 'BS Computer Science | COMSATS University | 2027',
-                    helper:
-                        'One entry per line: Degree | University | Year.',
+                    helper: 'One entry per line: Degree | University | Year.',
                   ),
                   TInput(
                     'Certificates (optional)',
@@ -352,8 +442,7 @@ class _EntryEditorState extends State<EntryEditor> {
                     maxLines: 3,
                     icon: Icons.workspace_premium_outlined,
                     hint: 'Flutter Development | Google | 2026',
-                    helper:
-                        'One entry per line: Certificate | Issuer | Year.',
+                    helper: 'One entry per line: Certificate | Issuer | Year.',
                   ),
                   TInput(
                     'Achievements (optional)',
@@ -361,8 +450,7 @@ class _EntryEditorState extends State<EntryEditor> {
                     maxLines: 3,
                     icon: Icons.emoji_events_outlined,
                     hint: 'Hackathon winner | TechVoyage Society | 2026',
-                    helper:
-                        'One entry per line: Achievement | Where | Year.',
+                    helper: 'One entry per line: Achievement | Where | Year.',
                   ),
                   TInput(
                     'Semester',
@@ -423,6 +511,7 @@ class _EntryEditorState extends State<EntryEditor> {
                         ? 'I will build your Flutter app UI'
                         : 'Need a landing page for my shop',
                     helper: 'Clear titles get more clicks.',
+                    maxLength: Limits.title,
                     validator: (v) => v == null || v.trim().length < 6
                         ? 'Title must have at least 6 characters'
                         : null,
@@ -469,6 +558,7 @@ class _EntryEditorState extends State<EntryEditor> {
                     'Detailed description',
                     controller: c,
                     maxLines: 5,
+                    maxLength: Limits.description,
                     helper:
                         'What is included, delivery time and what you need from the client.',
                     validator: (v) => v == null || v.trim().length < 20
@@ -522,15 +612,23 @@ class _EntryEditorState extends State<EntryEditor> {
                         int.parse(d.text),
                         nextPhotoUrl: url,
                         nextEducation: parseProfileEntries(education.text),
-                        nextCertificates:
-                            parseProfileEntries(certificates.text),
-                        nextAchievements:
-                            parseProfileEntries(achievements.text),
+                        nextCertificates: parseProfileEntries(
+                          certificates.text,
+                        ),
+                        nextAchievements: parseProfileEntries(
+                          achievements.text,
+                        ),
                       );
                       await MemberDirectory.updateOwnProfile(s.uid, {
                         'headline': headline.text.trim(),
                         'university': university.text.trim(),
                         'location': location.text.trim(),
+                        if (s.role == 'client') ...{
+                          'company': company.text.trim(),
+                          'businessType': businessType,
+                          'industry': industry,
+                          'city': city.text.trim(),
+                        },
                         if (photoRemoved && url == null) 'photoUrl': '',
                       });
                       if (!context.mounted) return;
@@ -660,7 +758,20 @@ class _AuthEditorState extends State<AuthEditor> {
   final email = TextEditingController(),
       password = TextEditingController(),
       confirmPassword = TextEditingController(),
-      fullName = TextEditingController();
+      fullName = TextEditingController(),
+      institute = TextEditingController(),
+      degree = TextEditingController(),
+      roll = TextEditingController(),
+      company = TextEditingController(),
+      city = TextEditingController(),
+      description = TextEditingController();
+  String verificationMethod = StudentVerification.methodEmail;
+  int semester = 1;
+  String businessType = 'Startup';
+  String industry = 'Technology';
+  Uint8List? cardBytes;
+  String? cardName;
+  bool cardUploading = false;
   bool hidden = true;
   bool resetSent = false;
   int _resendCooldown = 0;
@@ -696,6 +807,12 @@ class _AuthEditorState extends State<AuthEditor> {
     password.dispose();
     confirmPassword.dispose();
     fullName.dispose();
+    institute.dispose();
+    degree.dispose();
+    roll.dispose();
+    company.dispose();
+    city.dispose();
+    description.dispose();
     super.dispose();
   }
 
@@ -732,16 +849,70 @@ class _AuthEditorState extends State<AuthEditor> {
         );
         break;
       case 'sign_up':
+        final isStudent = s.role != 'client';
+        final cardRoute =
+            isStudent && verificationMethod == StudentVerification.methodCard;
+        if (cardRoute && cardBytes == null) {
+          toast(context, 'Student card ki tasveer lagayein.');
+          return;
+        }
+        final profile = <String, dynamic>{
+          if (isStudent) ...{
+            'verificationMethod': verificationMethod,
+            'verificationStatus': cardRoute ? 'pending' : 'none',
+            if (cardRoute) ...{
+              'university': institute.text.trim(),
+              'degree': degree.text.trim(),
+              'semester': semester,
+              'rollNumber': roll.text.trim(),
+            },
+          } else ...{
+            'company': company.text.trim(),
+            'businessType': businessType,
+            'industry': industry,
+            'city': city.text.trim(),
+            'about': description.text.trim(),
+          },
+        };
         final ok = await vm.signUp(
           name: fullName.text.trim(),
           email: email.text.trim(),
           password: password.text,
           role: s.role,
+          profile: profile,
         );
         if (!mounted) return;
         if (!ok) {
           toast(context, vm.error ?? 'Sign up failed');
           return;
+        }
+        if (cardRoute && cardBytes != null) {
+          setState(() => cardUploading = true);
+          try {
+            final url = await s.uploadImage(
+              'student-card',
+              cardBytes!,
+              cardName ?? 'student-card.jpg',
+            );
+            await s.requestVerification(
+              'Student card',
+              cardUrl: url,
+              institute: institute.text.trim(),
+              degreeValue: degree.text.trim(),
+              semesterValue: semester,
+              roll: roll.text.trim(),
+            );
+          } catch (_) {
+            if (mounted) {
+              toast(
+                context,
+                'Account ban gaya hai. Student card profile se dobara lagayein.',
+              );
+            }
+          } finally {
+            if (mounted) setState(() => cardUploading = false);
+          }
+          if (!mounted) return;
         }
         s.name = fullName.text.trim();
         s.email = email.text.trim();
@@ -824,7 +995,7 @@ class _AuthEditorState extends State<AuthEditor> {
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 subtitle: const Text(
-                  'Showcase skills and find projects. Student accounts require a university email (.edu.pk) — if this account uses another email, choose Client or sign in with your university email.',
+                  'Showcase skills and find projects. Student accounts need a university email (.edu.pk) or student card verification.',
                 ),
                 onTap: () => Navigator.pop(dialogContext, 'student'),
               ),
@@ -1086,10 +1257,236 @@ class _AuthEditorState extends State<AuthEditor> {
                     TInput(
                       'Full name',
                       controller: fullName,
-                      validator: requiredText,
+                      maxLength: Limits.name,
+                      validator: (v) {
+                        final text = (v ?? '').trim();
+                        if (text.length < 2) {
+                          return 'Enter your full name';
+                        }
+                        if (!RegExp(
+                          r"^[A-Za-z][A-Za-z .'-]*$",
+                        ).hasMatch(text)) {
+                          return 'Use letters only for your name';
+                        }
+                        return null;
+                      },
                       icon: Icons.person_outline,
                       hint: 'Your full name',
                     ),
+                  if (signup && s.role != 'client') ...[
+                    const Text(
+                      'Student verification',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 9,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('University email'),
+                          selected:
+                              verificationMethod ==
+                              StudentVerification.methodEmail,
+                          onSelected: (_) => setState(
+                            () => verificationMethod =
+                                StudentVerification.methodEmail,
+                          ),
+                        ),
+                        ChoiceChip(
+                          label: const Text('Student card'),
+                          selected:
+                              verificationMethod ==
+                              StudentVerification.methodCard,
+                          onSelected: (_) => setState(
+                            () => verificationMethod =
+                                StudentVerification.methodCard,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    if (verificationMethod ==
+                        StudentVerification.methodCard) ...[
+                      secondary(
+                        'Student card ki tasveer lagayein, verification ke baad account active ho jayega.',
+                      ),
+                      const SizedBox(height: 12),
+                      TInput(
+                        'Institute',
+                        controller: institute,
+                        maxLength: Limits.institute,
+                        validator: requiredText,
+                        icon: Icons.account_balance_outlined,
+                        hint: 'Your institute name',
+                      ),
+                      TInput(
+                        'Degree',
+                        controller: degree,
+                        maxLength: Limits.degree,
+                        validator: requiredText,
+                        icon: Icons.school_outlined,
+                        hint: 'BS Computer Science',
+                      ),
+                      const Text(
+                        'Semester',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<int>(
+                        initialValue: semester,
+                        items: [
+                          for (var i = 1; i <= 12; i++)
+                            DropdownMenuItem(
+                              value: i,
+                              child: Text('Semester $i'),
+                            ),
+                        ],
+                        onChanged: (v) =>
+                            setState(() => semester = v ?? semester),
+                      ),
+                      const SizedBox(height: 15),
+                      TInput(
+                        'Roll number',
+                        controller: roll,
+                        maxLength: Limits.rollNumber,
+                        validator: StudentVerification.rollNumber,
+                        icon: Icons.badge_outlined,
+                        hint: 'FA24-BSE-105',
+                      ),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: cardUploading
+                              ? null
+                              : () async {
+                                  final file = await ImagePicker().pickImage(
+                                    source: ImageSource.gallery,
+                                    maxWidth: 1600,
+                                    imageQuality: 85,
+                                  );
+                                  if (file == null) return;
+                                  final size = await file.length();
+                                  if (!mounted) return;
+                                  if (size > 5 * 1024 * 1024) {
+                                    toast(
+                                      context,
+                                      'Choose an image smaller than 5 MB',
+                                    );
+                                    return;
+                                  }
+                                  final bytes = await file.readAsBytes();
+                                  if (!mounted) return;
+                                  setState(() {
+                                    cardBytes = bytes;
+                                    cardName = file.name;
+                                  });
+                                },
+                          icon: const Icon(Icons.badge_outlined),
+                          label: Text(
+                            cardName == null
+                                ? 'Student card ki tasveer lagayein'
+                                : 'Card selected: $cardName',
+                          ),
+                        ),
+                      ),
+                      if (cardBytes != null) ...[
+                        const SizedBox(height: 10),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: Image.memory(
+                            cardBytes!,
+                            height: 170,
+                            width: double.infinity,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                    ],
+                  ],
+                  if (signup && s.role == 'client') ...[
+                    TInput(
+                      'Company / startup name',
+                      controller: company,
+                      maxLength: Limits.company,
+                      validator: requiredText,
+                      icon: Icons.business_outlined,
+                      hint: 'Your company or startup',
+                    ),
+                    const Text(
+                      'Business type',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      initialValue: businessType,
+                      items: [
+                        for (final v in businessTypes)
+                          DropdownMenuItem(value: v, child: Text(v)),
+                      ],
+                      onChanged: (v) =>
+                          setState(() => businessType = v ?? businessType),
+                    ),
+                    const SizedBox(height: 15),
+                    const Text(
+                      'Industry',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      initialValue: industry,
+                      items: [
+                        for (final v in industries)
+                          DropdownMenuItem(value: v, child: Text(v)),
+                      ],
+                      onChanged: (v) =>
+                          setState(() => industry = v ?? industry),
+                    ),
+                    const SizedBox(height: 15),
+                    TInput(
+                      'City',
+                      controller: city,
+                      maxLength: Limits.city,
+                      icon: Icons.location_city_outlined,
+                      hint: 'Your city',
+                    ),
+                    TInput(
+                      'Short description',
+                      controller: description,
+                      maxLength: Limits.bio,
+                      maxLines: 3,
+                      hint: 'What does your business do?',
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        onPressed: () => setState(() {
+                          description.text = templateDescription(
+                            role: 'client',
+                            company: company.text,
+                            businessType: businessType,
+                            industry: industry,
+                            city: city.text,
+                          );
+                        }),
+                        icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                        label: const Text('Suggest with AI (template)'),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
                   if (!verify)
                     TInput(
                       'Email address',
@@ -1097,18 +1494,24 @@ class _AuthEditorState extends State<AuthEditor> {
                       keyboardType: TextInputType.emailAddress,
                       icon: Icons.mail_outline_rounded,
                       hint: 'you@example.com',
-                      helper: signup && s.role == 'student'
+                      maxLength: Limits.email,
+                      helper:
+                          signup &&
+                              s.role == 'student' &&
+                              verificationMethod ==
+                                  StudentVerification.methodEmail
                           ? 'Students must register with their university email (.edu.pk)'
                           : null,
                       validator: (v) {
                         final text = (v ?? '').trim();
-                        if (!RegExp(
-                          r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                        ).hasMatch(text)) {
-                          return 'Enter a valid email address';
-                        }
+                        final error = EmailValidation.validate(text);
+                        if (error != null) return error;
                         if (signup &&
-                            !AccessConfig.canRegisterAs(s.role, text)) {
+                            !AccessConfig.canRegisterAs(
+                              s.role,
+                              text,
+                              verificationMethod: verificationMethod,
+                            )) {
                           return AccessConfig.studentEmailError;
                         }
                         return null;
@@ -1121,10 +1524,9 @@ class _AuthEditorState extends State<AuthEditor> {
                       icon: Icons.lock_outline_rounded,
                       controller: password,
                       obscure: hidden,
+                      maxLength: Limits.password,
                       validator: (v) {
                         if ((v ?? '').isEmpty) return 'Enter your password';
-                        // Length rule applies to NEW passwords only —
-                        // existing accounts sign in as they are.
                         if (signup && (v ?? '').length < 8) {
                           return 'Password must have 8+ characters';
                         }

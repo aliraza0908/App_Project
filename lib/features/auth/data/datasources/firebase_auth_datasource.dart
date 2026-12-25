@@ -72,7 +72,8 @@ class FirebaseAuthDatasource {
     final data = doc.data();
     await _enforceNotBanned(data);
     final role = await _effectiveRole(email, data?['role'] as String?);
-    await _enforceStudentEmail(role, email);
+    await _enforceStudentEmail(role, email,
+        method: data?['verificationMethod'] as String?);
     return {
       'uid': cred.user!.uid,
       'email': email,
@@ -85,8 +86,11 @@ class FirebaseAuthDatasource {
   /// Student accounts are university-only: a student profile whose
   /// email is not .edu.pk is signed straight back out with a clear
   /// message. Clients and admins are unaffected.
-  Future<void> _enforceStudentEmail(String? role, String email) async {
-    if (role == 'student' && !AccessConfig.isUniversityEmail(email)) {
+  Future<void> _enforceStudentEmail(String? role, String email,
+      {String? method}) async {
+    if (role == 'student' &&
+        method != 'student_card' &&
+        !AccessConfig.isUniversityEmail(email)) {
       await _auth.signOut();
       throw FirebaseAuthException(
         code: 'student-email-required',
@@ -162,8 +166,12 @@ class FirebaseAuthDatasource {
     required String email,
     required String password,
     required String role,
+    Map<String, dynamic> profile = const {},
   }) async {
-    if (!AccessConfig.canRegisterAs(role, email)) {
+    final method = profile['verificationMethod'] as String? ??
+        'university_email';
+    if (!AccessConfig.canRegisterAs(role, email,
+        verificationMethod: method)) {
       throw FirebaseAuthException(
         code: 'student-email-required',
         message: AccessConfig.studentEmailError,
@@ -186,6 +194,13 @@ class FirebaseAuthDatasource {
       'role': role == 'client'
           ? 'client'
           : 'student', // admin is assigned only via Firebase Console
+      // Onboarding fields (student card / client company). Never
+      // trust verified/counters from the client payload.
+      for (final e in profile.entries)
+        if (!const {'verified', 'banned', 'premiumUntil', 'followers',
+              'following', 'profileViews', 'endorsements', 'role', 'email'}
+            .contains(e.key))
+          e.key: e.value,
       'createdAt': FieldValue.serverTimestamp(),
     });
     try {
@@ -619,7 +634,8 @@ class FirebaseAuthDatasource {
     final email = user.email ?? (data?['email'] as String?) ?? '';
     if (data != null) await _enforceNotBanned(data);
     final role = await _effectiveRole(email, data?['role'] as String?);
-    if (data != null) await _enforceStudentEmail(role, email);
+    if (data != null) await _enforceStudentEmail(role, email,
+        method: data['verificationMethod'] as String?);
     return {
       'uid': user.uid,
       'name': (data?['name'] as String?) ?? user.displayName ?? '',

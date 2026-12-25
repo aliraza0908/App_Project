@@ -86,18 +86,20 @@ Future<void> decideVerification(
     ),
   );
   if (confirmed != true || !context.mounted) return;
+  final reason = reasonController.text.trim();
+  if (!member.verified && reason.isEmpty) {
+    toast(context, 'Reject karne ki wajah likhein.');
+    return;
+  }
   try {
     await s.adminSetVerified(member, false);
-    final reason = reasonController.text.trim();
     if (reason.isNotEmpty) {
       await MemberDirectory.updateOwnProfile(member.uid, {
         'verificationRejectionReason': reason,
       });
     }
     await AdminLog.record(
-      action: member.verified
-          ? 'remove_verification'
-          : 'reject_verification',
+      action: member.verified ? 'remove_verification' : 'reject_verification',
       targetType: 'user',
       targetId: member.uid ?? '',
       details: reason.isEmpty ? member.name : '${member.name} — $reason',

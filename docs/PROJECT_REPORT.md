@@ -320,4 +320,4 @@ Five checks for running with real users over time, with honest limits:
    until an admin resolves it (release / refund / keep) with a
    note both parties can read, recorded in the admin log.
 
-Test suite after these changes: 97/97 passing; with the later sign-up and search fixes the suite is 112/112 passing (re-verified 24 Dec 2026, incl. advancement-feature tests).
+Test suite after these changes: 97/97 passing; with the later sign-up and search fixes the suite is 123/123 passing (re-verified 25 Dec 2026, incl. web-parity tests).

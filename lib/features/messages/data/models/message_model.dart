@@ -51,6 +51,10 @@ class ChatMessageModel extends ChatMessage {
     super.seenAt,
     super.deleted,
     super.deletedAt,
+    super.attachmentUrl,
+    super.attachmentName,
+    super.attachmentType,
+    super.attachmentSize,
   });
 
   Map<String, dynamic> toMap() => {'senderId': senderId, 'text': text};
@@ -69,5 +73,10 @@ class ChatMessageModel extends ChatMessage {
         seenAt: (map['seenAt'] as Timestamp?)?.toDate(),
         deleted: map['deleted'] == true,
         deletedAt: (map['deletedAt'] as Timestamp?)?.toDate(),
+        attachmentUrl: map['deleted'] == true
+            ? null : map['attachmentUrl'] as String?,
+        attachmentName: map['attachmentName'] as String?,
+        attachmentType: map['attachmentType'] as String?,
+        attachmentSize: (map['attachmentSize'] as num?)?.toInt(),
       );
 }

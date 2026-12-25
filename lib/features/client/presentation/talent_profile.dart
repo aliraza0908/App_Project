@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/parity.dart';
 import '../../../core/router.dart';
 import '../../../core/theme.dart';
 import '../../../data/member_directory.dart';
@@ -54,6 +55,9 @@ class TalentProfilePage extends StatelessWidget {
               else if (m.skill.isNotEmpty)
                 m.skill,
               if (university.isNotEmpty) university,
+              if (m.company.isNotEmpty) m.company,
+              if (m.businessType.isNotEmpty) m.businessType,
+              if (m.city.isNotEmpty) m.city,
               if (location.isNotEmpty) location,
             ].join(' · ');
             return TCard(
@@ -89,6 +93,12 @@ class TalentProfilePage extends StatelessWidget {
                     children: [
                       sellerLevelBadge(m.sellerLevel),
                       if (m.premium) premiumBadge(),
+                      if (m.verified &&
+                          StudentVerification.badgeLabel(
+                                  m.verificationMethod, true)
+                              .isNotEmpty)
+                        tag(StudentVerification.badgeLabel(
+                            m.verificationMethod, true)),
                     ],
                   ),
                   if (rate > 0) ...[space, tTitle('From PKR $rate', size: 20)],

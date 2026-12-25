@@ -36,11 +36,13 @@ class AuthRepositoryImpl implements AuthRepository {
     required String email,
     required String password,
     required String role,
+    Map<String, dynamic> profile = const {},
   }) => _datasource.signUp(
     name: name,
     email: email,
     password: password,
     role: role,
+    profile: profile,
   );
   @override
   Future<SocialSignInResult> signInWithGoogle() async =>

@@ -33,7 +33,7 @@ void main() {
     test('required and length rules', () {
       expect(GigValidators.title(''), isNotNull);
       expect(GigValidators.title('abc'), isNotNull);
-      expect(GigValidators.title('A' * 61), isNotNull);
+      expect(GigValidators.title('A' * 121), isNotNull); // web limit 120
       expect(GigValidators.title('Logo design'), isNull);
       expect(GigValidators.description('too short'), isNotNull);
       expect(GigValidators.category(null), isNotNull);
@@ -42,7 +42,7 @@ void main() {
     test('numeric ranges', () {
       expect(GigValidators.price('abc'), isNotNull);
       expect(GigValidators.price('100'), isNotNull);
-      expect(GigValidators.price('600000'), isNotNull);
+      expect(GigValidators.price('10000001'), isNotNull); // web limit 10,000,000
       expect(GigValidators.price('5000'), isNull);
       expect(GigValidators.deliveryDays('0'), isNotNull);
       expect(GigValidators.deliveryDays('61'), isNotNull);

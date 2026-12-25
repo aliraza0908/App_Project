@@ -82,6 +82,10 @@ class ChatMessage {
     this.seenAt,
     this.deleted = false,
     this.deletedAt,
+    this.attachmentUrl,
+    this.attachmentName,
+    this.attachmentType,
+    this.attachmentSize,
   });
   final String id;
   final String senderId;
@@ -98,6 +102,8 @@ class ChatMessage {
   /// but [text] becomes "Message deleted" for both sides.
   final bool deleted;
   final DateTime? deletedAt;
+  final String? attachmentUrl, attachmentName, attachmentType;
+  final int? attachmentSize;
 
   bool isReadBy(String uid) => readBy.contains(uid);
 

@@ -7,7 +7,7 @@ abstract class AuthRepository {
   String? get currentUid;
   Stream<String?> authStateChanges();
   Future<AppUser> signIn(String email, String password);
-  Future<void> signUp({required String name, required String email, required String password, required String role});
+  Future<void> signUp({required String name, required String email, required String password, required String role, Map<String, dynamic> profile = const {}});
   Future<SocialSignInResult> signInWithGoogle();
   Future<SocialSignInResult> signInWithApple();
   Future<SocialSignInResult> signInWithGitHub();

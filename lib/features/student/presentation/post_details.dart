@@ -3,6 +3,7 @@ import '../../../core/router.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../../shared/widgets/states.dart';
+import '../../../core/parity.dart';
 
 class PostDetailsPage extends StatefulWidget {
   const PostDetailsPage({super.key});
@@ -59,29 +60,61 @@ class _PostDetailsPageState extends State<PostDetailsPage> {
         sectionHeader('Comments · ${p.comments.length}'),
         if (p.comments.isEmpty)
           TCard(child: secondary('No comments yet. Start the conversation.')),
-        for (final comment in p.comments)
+        for (var ci = 0; ci < p.comments.length; ci++)
           Builder(
             builder: (context) {
-              final (author, text) = _parse(comment);
+              final detail = ci < p.commentDetails.length
+                  ? p.commentDetails[ci]
+                  : null;
+              final (parsedAuthor, parsedText) = _parse(p.comments[ci]);
+              final author = detail != null && detail.author.isNotEmpty
+                  ? detail.author
+                  : parsedAuthor;
+              final text = detail != null && detail.text.isNotEmpty
+                  ? detail.text
+                  : parsedText;
               final member = s.members
-                  .where((m) => m.name == author)
+                  .where(
+                    (m) => detail?.authorId != null
+                        ? m.uid == detail!.authorId
+                        : m.name == author,
+                  )
                   .firstOrNull;
-              final photo = author == s.name
-                  ? (s.photoUrl.isEmpty ? null : s.photoUrl)
-                  : member?.photoUrl;
+              final photo =
+                  detail?.authorPhoto ??
+                  (author == s.name
+                      ? (s.photoUrl.isEmpty ? null : s.photoUrl)
+                      : member?.photoUrl);
+              final authorUid =
+                  detail?.authorId ??
+                  member?.uid ??
+                  (author == s.name ? s.uid : null);
               return TCard(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    avatar(author, radius: 17, photoUrl: photo),
+                    clickableAvatar(
+                      context,
+                      author,
+                      radius: 17,
+                      photoUrl: photo,
+                      uid: authorUid,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            author,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          InkWell(
+                            onTap: authorUid == null
+                                ? null
+                                : () => openProfileByUid(context, authorUid),
+                            child: Text(
+                              author,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
                           ),
                           const SizedBox(height: 3),
                           Text(text),
@@ -103,6 +136,7 @@ class _PostDetailsPageState extends State<PostDetailsPage> {
                   controller: controller,
                   validator: requiredText,
                   maxLines: 2,
+                  maxLength: Limits.comment,
                 ),
                 SizedBox(
                   width: double.infinity,
@@ -110,6 +144,10 @@ class _PostDetailsPageState extends State<PostDetailsPage> {
                     'Publish comment',
                     onTap: () {
                       if (!form.currentState!.validate()) return;
+                      if (!s.canInteract) {
+                        toast(context, s.verificationBanner);
+                        return;
+                      }
                       s.comment(p, controller.text.trim());
                       controller.clear();
                       toast(context, 'Comment published');

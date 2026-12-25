@@ -29,7 +29,11 @@ class TPost {
     this.authorRole = '',
     this.createdAt,
     this.editedAt,
-  }) : comments = comments ?? [];
+    List<String>? likedBy,
+    List<TComment>? commentDetails,
+  }) : comments = comments ?? [],
+       likedBy = likedBy ?? [],
+       commentDetails = commentDetails ?? [];
   final int id;
   String author, text, kind;
 
@@ -52,6 +56,20 @@ class TPost {
   String? mediaUrl;
   String? docId;
   String? ownerId;
+  List<String> likedBy;
+  List<TComment> commentDetails;
+}
+
+/// One post comment with its author, for avatar + profile tap.
+class TComment {
+  const TComment({
+    required this.author,
+    required this.text,
+    this.authorId,
+    this.authorPhoto,
+  });
+  final String author, text;
+  final String? authorId, authorPhoto;
 }
 
 class TGig {
@@ -135,12 +153,21 @@ class TMember {
     this.university = '',
     this.location = '',
     this.verificationNote = '',
+    this.verificationMethod = '',
+    this.company = '',
+    this.businessType = '',
+    this.industry = '',
+    this.city = '',
+    this.degree = '',
+    this.rollNumber = '',
+    this.studentCardUrl = '',
+    this.email = '',
     List<ProfileEntry>? education,
     List<ProfileEntry>? certificates,
     List<ProfileEntry>? achievements,
-  })  : education = education ?? [],
-        certificates = certificates ?? [],
-        achievements = achievements ?? [];
+  }) : education = education ?? [],
+       certificates = certificates ?? [],
+       achievements = achievements ?? [];
   final int id;
   String name, skill;
   int semester, rate;
@@ -169,6 +196,9 @@ class TMember {
   String university;
   String location;
   String verificationNote;
+  String verificationMethod;
+  String company, businessType, industry, city, degree;
+  String rollNumber, studentCardUrl, email;
 
   /// LinkedIn-style profile sections, stored as lists of
   /// {title, detail, year} maps on users/{uid}.
@@ -196,8 +226,11 @@ class ProfileEntry {
   final String detail;
   final String year;
 
-  Map<String, dynamic> toMap() =>
-      {'title': title, 'detail': detail, 'year': year};
+  Map<String, dynamic> toMap() => {
+    'title': title,
+    'detail': detail,
+    'year': year,
+  };
 
   /// "BS Computer Science · COMSATS University · 2027" — only the
   /// parts the user actually filled in.
@@ -214,11 +247,13 @@ List<ProfileEntry> profileEntriesFrom(Object? raw) {
     if (item is Map) {
       final title = '${item['title'] ?? ''}'.trim();
       if (title.isEmpty) continue;
-      out.add(ProfileEntry(
-        title: title,
-        detail: '${item['detail'] ?? ''}'.trim(),
-        year: '${item['year'] ?? ''}'.trim(),
-      ));
+      out.add(
+        ProfileEntry(
+          title: title,
+          detail: '${item['detail'] ?? ''}'.trim(),
+          year: '${item['year'] ?? ''}'.trim(),
+        ),
+      );
     } else if (item is String && item.trim().isNotEmpty) {
       out.add(ProfileEntry(title: item.trim()));
     }
@@ -233,19 +268,25 @@ List<ProfileEntry> parseProfileEntries(String text) {
   for (final line in text.split('\n')) {
     final parts = line.split('|').map((e) => e.trim()).toList();
     if (parts.isEmpty || parts.first.isEmpty) continue;
-    out.add(ProfileEntry(
-      title: parts[0],
-      detail: parts.length > 1 ? parts[1] : '',
-      year: parts.length > 2 ? parts[2] : '',
-    ));
+    out.add(
+      ProfileEntry(
+        title: parts[0],
+        detail: parts.length > 1 ? parts[1] : '',
+        year: parts.length > 2 ? parts[2] : '',
+      ),
+    );
   }
   return out;
 }
 
 String formatProfileEntries(List<ProfileEntry> entries) => entries
-    .map((e) => [e.title, e.detail, e.year]
-        .where((x) => x.trim().isNotEmpty)
-        .join(' | '))
+    .map(
+      (e) => [
+        e.title,
+        e.detail,
+        e.year,
+      ].where((x) => x.trim().isNotEmpty).join(' | '),
+    )
     .join('\n');
 
 class TApplication {
@@ -316,6 +357,10 @@ class TChat {
     this.senderId,
     this.seenByOther = false,
     this.deleted = false,
+    this.attachmentUrl,
+    this.attachmentName,
+    this.attachmentType,
+    this.attachmentSize,
   });
   final String text, time;
   final bool mine;
@@ -327,6 +372,10 @@ class TChat {
 
   /// Soft-deleted by its sender; [text] reads "Message deleted".
   bool deleted;
+  String? attachmentUrl, attachmentName, attachmentType;
+  int? attachmentSize;
+  bool get hasAttachment => attachmentUrl != null && attachmentUrl!.isNotEmpty;
+  bool get isPdf => attachmentType == 'pdf';
 }
 
 class TChatThread {

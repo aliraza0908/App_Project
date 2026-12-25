@@ -10,9 +10,15 @@ class NotificationRepository extends FirestoreRepository {
       _col(uid).snapshots().map((snap) => sortedByCreatedDesc(
           snap.docs.map(withId).where((d) => d['read'] != true).toList()));
 
-  Future<void> add(String uid, String title, {String route = '/notifications'}) => _col(uid).add({
+  Future<void> add(String uid, String title,
+          {String route = '/notifications', String? actorId,
+           String? actorName, String? actorPhoto}) =>
+      _col(uid).add({
         'title': title,
         'route': route,
+        'actorId': actorId,
+        'actorName': actorName,
+        'actorPhoto': actorPhoto,
         'read': false,
         'createdAt': FieldValue.serverTimestamp(),
       });

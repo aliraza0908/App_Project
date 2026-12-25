@@ -1,4 +1,7 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../../core/parity.dart';
 import '../../../core/theme.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
@@ -14,10 +17,86 @@ class ChatConversationPage extends StatefulWidget {
 class _ChatConversationPageState extends State<ChatConversationPage> {
   final controller = TextEditingController();
   final form = GlobalKey<FormState>();
+  final scroll = ScrollController();
+  int _lastCount = 0;
+  bool _sendingAttachment = false;
+
   @override
   void dispose() {
     controller.dispose();
+    scroll.dispose();
     super.dispose();
+  }
+
+  /// Latest message visible on open / new message, but never yank
+  /// the view while the user is reading older messages.
+  void _maybeScrollToBottom(int count) {
+    if (count == _lastCount) return;
+    final first = _lastCount == 0;
+    _lastCount = count;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !scroll.hasClients) return;
+      final nearBottom =
+          scroll.position.maxScrollExtent - scroll.position.pixels < 320;
+      if (first || nearBottom) {
+        scroll.jumpTo(scroll.position.maxScrollExtent);
+      }
+    });
+  }
+
+  Future<void> _pickAttachment() async {
+    final s = TalaashScope.of(context);
+    if (!s.canInteract) {
+      toast(context, s.verificationBanner);
+      return;
+    }
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
+      withData: true,
+    );
+    final file = result?.files.firstOrNull;
+    if (file == null || file.bytes == null || !mounted) return;
+    final ext = (file.extension ?? '').toLowerCase();
+    final isPdf = ext == 'pdf';
+    final max = isPdf ? 10 * 1024 * 1024 : 5 * 1024 * 1024;
+    if (file.size > max) {
+      toast(
+        context,
+        isPdf
+            ? 'PDF 10 MB se chhoti rakhein.'
+            : 'Photo 5 MB se chhoti rakhein.',
+      );
+      return;
+    }
+    setState(() => _sendingAttachment = true);
+    try {
+      final url = await s.uploadChatAttachment(file.bytes!, file.name);
+      if (!mounted) return;
+      final error = s.sendAttachmentMessage(
+        url: url,
+        fileName: file.name,
+        type: isPdf ? 'pdf' : 'image',
+        size: file.size,
+        caption: controller.text.trim(),
+      );
+      if (error != null) {
+        toast(context, error);
+      } else {
+        controller.clear();
+        s.setTyping(false);
+      }
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    } finally {
+      if (mounted) setState(() => _sendingAttachment = false);
+    }
+  }
+
+  String _sizeLabel(int? bytes) {
+    if (bytes == null || bytes <= 0) return '';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).round()} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
   Future<void> _confirmDelete(TChat msg) async {
@@ -92,7 +171,9 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
     final canSend = s.activeChatId != null && !blocked;
     // "Seen" belongs on my latest message only, like real messengers.
     final lastMineIndex = s.chats.lastIndexWhere((m) => m.mine && !m.deleted);
+    _maybeScrollToBottom(s.chats.length);
     return TPage(
+      scrollController: scroll,
       title: s.activeChatTitle,
       subtitle: 'Messages are saved to your account',
       tag: 'MESSAGES / CONVERSATION',
@@ -161,17 +242,86 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      s.chats[i].text,
-                      style: TextStyle(
-                        color: s.chats[i].deleted
-                            ? context.mutedColor
-                            : context.inkColor,
-                        fontStyle: s.chats[i].deleted
-                            ? FontStyle.italic
-                            : FontStyle.normal,
+                    if (s.chats[i].hasAttachment && !s.chats[i].deleted) ...[
+                      if (s.chats[i].isPdf)
+                        InkWell(
+                          onTap: () => launchUrl(
+                            Uri.parse(s.chats[i].attachmentUrl!),
+                            mode: LaunchMode.externalApplication,
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: context.lilacColor,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.picture_as_pdf_outlined,
+                                  color: Pal.tealDeep,
+                                ),
+                                const SizedBox(width: 9),
+                                Flexible(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        s.chats[i].attachmentName ??
+                                            'Document.pdf',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      Text(
+                                        'PDF ${_sizeLabel(s.chats[i].attachmentSize)} · Tap to open / download',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: context.mutedColor,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                const Icon(Icons.download_outlined, size: 19),
+                              ],
+                            ),
+                          ),
+                        )
+                      else
+                        InkWell(
+                          onTap: () => launchUrl(
+                            Uri.parse(s.chats[i].attachmentUrl!),
+                            mode: LaunchMode.externalApplication,
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.network(
+                              s.chats[i].attachmentUrl!,
+                              width: 240,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) =>
+                                  const Icon(Icons.broken_image_outlined),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 8),
+                    ],
+                    if (s.chats[i].text.isNotEmpty)
+                      Text(
+                        s.chats[i].text,
+                        style: TextStyle(
+                          color: s.chats[i].deleted
+                              ? context.mutedColor
+                              : context.inkColor,
+                          fontStyle: s.chats[i].deleted
+                              ? FontStyle.italic
+                              : FontStyle.normal,
+                        ),
                       ),
-                    ),
                     const SizedBox(height: 7),
                     Row(
                       mainAxisSize: MainAxisSize.min,
@@ -240,12 +390,25 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
             key: form,
             child: Row(
               children: [
+                IconButton(
+                  tooltip: 'Attach PDF or photo',
+                  onPressed: !canSend || _sendingAttachment
+                      ? null
+                      : _pickAttachment,
+                  icon: _sendingAttachment
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.attach_file_rounded),
+                ),
                 Expanded(
                   child: TextFormField(
                     controller: controller,
                     enabled: canSend,
                     onChanged: (v) => s.setTyping(v.trim().isNotEmpty),
-                    maxLength: 2000,
+                    maxLength: Limits.message,
                     validator: (v) =>
                         SmartHelper.validateMessage(v ?? '').error,
                     decoration: InputDecoration(

@@ -82,10 +82,18 @@ class NotificationsPage extends StatelessWidget {
                   for (final alert in alerts)
                     TCard(
                       child: ListTile(
-                        leading: const Icon(
-                          Icons.notifications_active_outlined,
-                          color: Pal.olive,
-                        ),
+                        leading: alert['actorId'] != null
+                            ? clickableAvatar(
+                                context,
+                                alert['actorName'] as String? ?? 'Talaash',
+                                radius: 20,
+                                photoUrl: alert['actorPhoto'] as String?,
+                                uid: alert['actorId'] as String?,
+                              )
+                            : const Icon(
+                                Icons.notifications_active_outlined,
+                                color: Pal.olive,
+                              ),
                         title: Text(alert['title'] as String? ?? ''),
                         subtitle: Text(
                           [

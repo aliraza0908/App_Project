@@ -16,6 +16,13 @@ abstract class MediaRepository {
   /// Uploads a manual-payment screenshot and returns its URL. The
   /// URL carries a long random id (unguessable) and is only stored on
   /// the application document, readable by payer + admin.
+  /// Chat attachment: PDF (raw, max 10 MB) or photo (max 5 MB).
+  Future<String> uploadAttachment({
+    required String uid,
+    required Uint8List bytes,
+    required String filename,
+  });
+
   Future<String> uploadPaymentScreenshot({
     required String applicationId,
     required String uid,

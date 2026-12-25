@@ -17,6 +17,118 @@ class UsersManagementPage extends StatelessWidget {
       subtitle: 'Review community members and safety status.',
       tag: 'ADMIN / USERS',
       children: [
+        Builder(
+          builder: (context) {
+            final pending = s.members
+                .where(
+                  (m) =>
+                      m.verificationMethod == 'student_card' &&
+                      m.verificationStatus == 'pending' &&
+                      !m.verified,
+                )
+                .toList();
+            if (pending.isEmpty) return const SizedBox.shrink();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                sectionHeader('Student cards · ${pending.length} pending'),
+                for (final m in pending)
+                  TCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            avatar(m.name, photoUrl: m.photoUrl),
+                            const SizedBox(width: 11),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    m.name,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  secondary(
+                                    [
+                                      if (m.email.isNotEmpty) m.email,
+                                      if (m.university.isNotEmpty) m.university,
+                                      if (m.degree.isNotEmpty) m.degree,
+                                      'Semester ${m.semester}',
+                                      if (m.rollNumber.isNotEmpty)
+                                        'Roll ${m.rollNumber}',
+                                    ].join(' · '),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (m.rollNumber.isNotEmpty &&
+                            s.members.any(
+                              (x) =>
+                                  x.uid != m.uid &&
+                                  x.rollNumber == m.rollNumber &&
+                                  x.university == m.university,
+                            )) ...[
+                          const SizedBox(height: 10),
+                          const Text(
+                            'Warning: another account uses this roll number at the same institute.',
+                            style: TextStyle(
+                              color: Colors.red,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                        if (m.studentCardUrl.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Image.network(
+                              m.studentCardUrl,
+                              height: 220,
+                              width: double.infinity,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) =>
+                                  secondary('Card image could not load.'),
+                            ),
+                          ),
+                        ] else ...[
+                          const SizedBox(height: 10),
+                          secondary('No card image uploaded yet.'),
+                        ],
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TButton(
+                                'Approve',
+                                icon: Icons.verified_rounded,
+                                onTap: () =>
+                                    decideVerification(context, m, true),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TButton(
+                                'Reject',
+                                outline: true,
+                                icon: Icons.cancel_outlined,
+                                onTap: () =>
+                                    decideVerification(context, m, false),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
         sectionHeader('${s.members.length} members'),
         if (s.members.isEmpty)
           const EmptyState(

@@ -59,6 +59,12 @@ bool isDiscoverableStudent(Map<String, dynamic>? doc) {
   final role = doc['role'] as String?;
   if (role != null && role.isNotEmpty && role != 'student') return false;
   if (doc['discoverable'] == false) return false;
+  // Pending/rejected student-card accounts stay out of discovery
+  // until an admin approves them.
+  if (doc['verificationMethod'] == 'student_card' &&
+      doc['verificationStatus'] != 'verified') {
+    return false;
+  }
   return true;
 }
 

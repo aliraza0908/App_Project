@@ -50,9 +50,12 @@ class PostRepository extends FirestoreRepository {
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
-  Future<void> addComment(String id, String authorName, String text) => _col.doc(id).update({
+  Future<void> addComment(String id, String authorName, String text,
+          {String? authorId, String? authorPhoto}) =>
+      _col.doc(id).update({
         'comments': FieldValue.arrayUnion([
-          {'author': authorName, 'text': text}
+          {'author': authorName, 'text': text,
+           'authorId': authorId, 'authorPhoto': authorPhoto}
         ]),
         'updatedAt': FieldValue.serverTimestamp(),
       });

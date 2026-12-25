@@ -55,6 +55,35 @@ class CloudinaryMediaRepository implements MediaRepository {
   }
 
   @override
+  Future<String> uploadAttachment({
+    required String uid,
+    required Uint8List bytes,
+    required String filename,
+  }) {
+    final ext = filename.toLowerCase().split('.').last;
+    final isPdf = ext == 'pdf';
+    if (!isPdf && !_allowedExtensions.contains(ext)) {
+      throw const MediaException(
+          'Only PDF or JPG/PNG/WebP photo attachments are allowed.');
+    }
+    final max = isPdf ? 10 * 1024 * 1024 : maxBytes;
+    if (bytes.length > max) {
+      throw MediaException(isPdf
+          ? 'PDF is larger than 10 MB. Choose a smaller file.'
+          : 'Photo is larger than 5 MB. Choose a smaller photo.');
+    }
+    return _upload(
+      folder: 'talaash/$uid/chat',
+      publicId: _randomId(),
+      bytes: bytes,
+      filename: filename,
+      resourceType: isPdf ? 'raw' : 'image',
+      maxBytesOverride: max,
+      skipExtensionCheck: true,
+    );
+  }
+
+  @override
   Future<String> uploadPaymentScreenshot({
     required String applicationId,
     required String uid,
@@ -97,26 +126,29 @@ class CloudinaryMediaRepository implements MediaRepository {
     required Uint8List bytes,
     required String filename,
     void Function(double progress)? onProgress,
+    String resourceType = 'image',
+    int? maxBytesOverride,
+    bool skipExtensionCheck = false,
   }) async {
     if (!CloudinaryConfig.isConfigured) {
       throw const MediaException(
         'Image upload is not set up yet. Please try again later.',
       );
     }
-    if (bytes.length > maxBytes) {
+    if (bytes.length > (maxBytesOverride ?? maxBytes)) {
       throw const MediaException(
         'Image is larger than 5 MB. Choose a smaller image.',
       );
     }
     final ext = filename.toLowerCase().split('.').last;
-    if (!_allowedExtensions.contains(ext)) {
+    if (!skipExtensionCheck && !_allowedExtensions.contains(ext)) {
       throw const MediaException(
         'Only JPG, PNG, WebP or GIF images can be uploaded.',
       );
     }
 
     final uri = Uri.parse(
-      'https://api.cloudinary.com/v1_1/${CloudinaryConfig.cloudName}/image/upload',
+      'https://api.cloudinary.com/v1_1/${CloudinaryConfig.cloudName}/$resourceType/upload',
     );
     final request = http.MultipartRequest('POST', uri)
       ..fields['upload_preset'] = CloudinaryConfig.uploadPreset
@@ -128,7 +160,9 @@ class CloudinaryMediaRepository implements MediaRepository {
           _progressStream(bytes, onProgress),
           bytes.length,
           filename: filename,
-          contentType: _contentType(filename),
+          contentType: resourceType == 'raw'
+              ? MediaType('application', 'pdf')
+              : _contentType(filename),
         ),
       );
 

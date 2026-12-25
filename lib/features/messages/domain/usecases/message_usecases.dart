@@ -37,7 +37,14 @@ class SendMessage {
     required String chatId,
     required String senderId,
     required String text,
-  }) => _repository.sendMessage(chatId: chatId, senderId: senderId, text: text);
+    String? attachmentUrl,
+    String? attachmentName,
+    String? attachmentType,
+    int? attachmentSize,
+  }) => _repository.sendMessage(
+        chatId: chatId, senderId: senderId, text: text,
+        attachmentUrl: attachmentUrl, attachmentName: attachmentName,
+        attachmentType: attachmentType, attachmentSize: attachmentSize);
 }
 
 class MarkThreadRead {

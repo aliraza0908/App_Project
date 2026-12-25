@@ -10,9 +10,9 @@ class ClientProfilePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = TalaashScope.of(context);
     return TPage(
-      title: 'Client profile',
-      subtitle: 'A transparent presence builds confidence.',
-      tag: 'CLIENT / PROFILE',
+      title: 'My company page',
+      subtitle: 'This is how students see your company on Talaash.',
+      tag: 'COMPANY / PROFILE',
       children: [
         TCard(
           color: Pal.lilac,
@@ -24,10 +24,26 @@ class ClientProfilePage extends StatelessWidget {
                 photoUrl: s.photoUrl.isEmpty ? null : s.photoUrl,
               ),
               space,
-              tTitle(s.name, size: 26),
+              tTitle(s.companyDisplayNameValue, size: 26),
               secondary(s.email),
               space,
-              tag('Hiring partner'),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 7,
+                runSpacing: 7,
+                children: [
+                  tag('Company'),
+                  if (s.businessType.trim().isNotEmpty)
+                    tag(s.businessType.trim()),
+                  if (s.industry.trim().isNotEmpty) tag(s.industry.trim()),
+                  if (s.city.trim().isNotEmpty) tag(s.city.trim()),
+                  tag(
+                    s.myFollowers == 1
+                        ? '1 follower'
+                        : '${s.myFollowers} followers',
+                  ),
+                ],
+              ),
               // Real count only, below the identity header; hidden at zero.
               if (s.myProfileViews > 0) ...[
                 space,
@@ -48,7 +64,16 @@ class ClientProfilePage extends StatelessWidget {
             ),
           ),
         TButton(
-          'Edit profile',
+          'View public company page',
+          icon: Icons.business_outlined,
+          onTap: () {
+            s.activeMemberId = null;
+            Nav.go(context, 'company_page');
+          },
+        ),
+        space,
+        TButton(
+          'Edit company page',
           icon: Icons.edit_outlined,
           onTap: () => Nav.go(context, 'edit_profile'),
         ),
@@ -60,7 +85,7 @@ class ClientProfilePage extends StatelessWidget {
               tTitle('What you can do'),
               space,
               secondary(
-                'Post opportunities, shortlist students, review applicants and start conversations.',
+                'Post opportunities and updates — your followers are notified. Shortlist students, review applicants and start conversations.',
               ),
             ],
           ),

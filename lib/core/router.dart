@@ -58,6 +58,7 @@ import '../features/admin/presentation/reports_center.dart';
 import '../features/admin/presentation/platform_settings.dart';
 import '../features/admin/presentation/payment_verification.dart';
 import '../features/product/presentation/product_screens.dart';
+import '../features/company/presentation/company_page.dart';
 
 class ScreenEntry {
   final String path, title, role;
@@ -466,6 +467,20 @@ class Nav {
       'student',
       Icons.auto_graph_outlined,
       (ctx) => const GigAnalyticsPage(),
+    ),
+    ScreenEntry(
+      'companies',
+      'Discover Companies',
+      'student',
+      Icons.business_outlined,
+      (ctx) => const DiscoverCompaniesPage(),
+    ),
+    ScreenEntry(
+      'company_page',
+      'Company Page',
+      'student',
+      Icons.business_outlined,
+      (ctx) => const CompanyPage(),
     ),
     ScreenEntry(
       'admin_product_queue',

@@ -162,12 +162,21 @@ class TMember {
     this.rollNumber = '',
     this.studentCardUrl = '',
     this.email = '',
+    this.cgpa,
+    this.skillsText = '',
+    this.companyId = '',
+    this.companyName = '',
+    this.companyRole = '',
     List<ProfileEntry>? education,
     List<ProfileEntry>? certificates,
     List<ProfileEntry>? achievements,
+    List<ProfileEntry>? projects,
+    List<ProfileEntry>? internships,
   }) : education = education ?? [],
        certificates = certificates ?? [],
-       achievements = achievements ?? [];
+       achievements = achievements ?? [],
+       projects = projects ?? [],
+       internships = internships ?? [];
   final int id;
   String name, skill;
   int semester, rate;
@@ -205,6 +214,22 @@ class TMember {
   List<ProfileEntry> education;
   List<ProfileEntry> certificates;
   List<ProfileEntry> achievements;
+
+  /// Student CV fields (users/{uid}): optional CGPA (0-4), the real
+  /// comma-separated skills string, project/internship entries and
+  /// the self-declared company affiliation (company page uid + role).
+  double? cgpa;
+  String skillsText;
+  List<ProfileEntry> projects;
+  List<ProfileEntry> internships;
+  String companyId, companyName, companyRole;
+
+  /// "Flutter Intern at Micro X" or '' when not affiliated.
+  String get affiliationLabel => companyName.trim().isEmpty
+      ? ''
+      : companyRole.trim().isEmpty
+      ? companyName.trim()
+      : '${companyRole.trim()} at ${companyName.trim()}';
   SellerLevel get sellerLevel =>
       sellerLevelFor(completedOrders, ratingAverage, ratingCount);
 }
@@ -318,6 +343,7 @@ class TApplication {
     this.disputeBy,
     this.disputeReason,
     this.disputeResolutionNote,
+    this.cv = const {},
   });
   final int projectId, memberId;
   final String message;
@@ -346,6 +372,9 @@ class TApplication {
   String? disputeReason;
   String? disputeResolutionNote;
   DateTime? submittedAt, verifiedAt;
+
+  /// Profile-as-CV snapshot taken at apply time (see cvSnapshot).
+  Map<String, dynamic> cv;
 }
 
 class TChat {

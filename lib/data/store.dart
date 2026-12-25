@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/utils.dart';
 import '../core/parity.dart';
+import '../core/structure.dart';
 import '../features/applications/data/datasources/application_firestore_datasource.dart';
 import '../features/applications/data/repositories/application_repository_impl.dart';
 import '../features/applications/domain/entities/application.dart';
@@ -726,6 +727,24 @@ class TalaashStore extends ChangeNotifier {
   String myVerificationMethod = '';
   String degree = '', rollNumber = '', studentCardUrl = '';
   String company = '', businessType = '', industry = '', city = '';
+
+  /// Student CV + company affiliation (users/{uid}). CGPA is
+  /// optional (null = not shared, never shown as 0).
+  double? cgpa;
+  String location = '';
+  List<ProfileEntry> profileProjects = [];
+  List<ProfileEntry> internships = [];
+  String companyId = '', companyName = '', companyRole = '';
+  String get affiliationLabel =>
+      Affiliation.label(companyName, companyRole);
+
+  /// Company pages are client accounts; this is my page name.
+  String get companyDisplayNameValue =>
+      companyDisplayName(company, name);
+
+  /// Real follower uids of my page (follows collection), for
+  /// notifying followers when I publish as a company.
+  Set<String> myFollowerIds = {};
   String verificationRejectionReason = '';
 
   /// Pending/rejected student-card account: browse only.
@@ -944,6 +963,14 @@ class TalaashStore extends ChangeNotifier {
     education = [];
     certificates = [];
     achievements = [];
+    cgpa = null;
+    location = '';
+    profileProjects = [];
+    internships = [];
+    companyId = '';
+    companyName = '';
+    companyRole = '';
+    myFollowerIds = {};
     _reportedPostIds.clear();
     _lastOwnPostAt = null;
     _viewedProfilesToday.clear();
@@ -1133,6 +1160,13 @@ class TalaashStore extends ChangeNotifier {
               education: profileEntriesFrom(d['education']),
               certificates: profileEntriesFrom(d['certificates']),
               achievements: profileEntriesFrom(d['achievements']),
+              cgpa: (d['cgpa'] as num?)?.toDouble(),
+              skillsText: d['skills'] as String? ?? '',
+              projects: profileEntriesFrom(d['projects']),
+              internships: profileEntriesFrom(d['internships']),
+              companyId: d['companyId'] as String? ?? '',
+              companyName: d['companyName'] as String? ?? '',
+              companyRole: d['companyRole'] as String? ?? '',
             );
           }),
         );
@@ -1221,6 +1255,12 @@ class TalaashStore extends ChangeNotifier {
       for (final m in members) {
         m.followingByMe = m.uid != null && ids.contains(m.uid);
       }
+      notifyListeners();
+    });
+    _listen(_product.watchFollowers(uid), (ids) {
+      myFollowerIds = ids;
+      // Real follower count from the follows collection itself.
+      myFollowers = ids.length;
       notifyListeners();
     });
     _listen(_product.watchMyPremium(uid), (docs) {
@@ -1312,6 +1352,7 @@ class TalaashStore extends ChangeNotifier {
     disputeBy: a.disputeBy,
     disputeReason: a.disputeReason,
     disputeResolutionNote: a.disputeResolutionNote,
+    cv: a.cv,
   );
 
   final Map<String, TApplication> _myApps = {};
@@ -1393,6 +1434,13 @@ class TalaashStore extends ChangeNotifier {
       education = profileEntriesFrom(profile['education']);
       certificates = profileEntriesFrom(profile['certificates']);
       achievements = profileEntriesFrom(profile['achievements']);
+      cgpa = (profile['cgpa'] as num?)?.toDouble();
+      location = profile['location'] as String? ?? location;
+      profileProjects = profileEntriesFrom(profile['projects']);
+      internships = profileEntriesFrom(profile['internships']);
+      companyId = profile['companyId'] as String? ?? '';
+      companyName = profile['companyName'] as String? ?? '';
+      companyRole = profile['companyRole'] as String? ?? '';
       premiumUntil = _timestampToDate(profile['premiumUntil']);
       if (role == 'admin') {
         _watchAdminPayments();
@@ -1496,6 +1544,15 @@ class TalaashStore extends ChangeNotifier {
     List<ProfileEntry>? nextEducation,
     List<ProfileEntry>? nextCertificates,
     List<ProfileEntry>? nextAchievements,
+    String? nextUniversity,
+    String? nextDegree,
+    double? nextCgpa,
+    bool clearCgpa = false,
+    List<ProfileEntry>? nextProjects,
+    List<ProfileEntry>? nextInternships,
+    String? nextCompanyId,
+    String? nextCompanyName,
+    String? nextCompanyRole,
   }) {
     name = nextName;
     about = nextAbout;
@@ -1506,6 +1563,15 @@ class TalaashStore extends ChangeNotifier {
     if (nextEducation != null) education = nextEducation;
     if (nextCertificates != null) certificates = nextCertificates;
     if (nextAchievements != null) achievements = nextAchievements;
+    if (nextUniversity != null) university = nextUniversity;
+    if (nextDegree != null) degree = nextDegree;
+    if (clearCgpa) cgpa = null;
+    if (nextCgpa != null) cgpa = nextCgpa;
+    if (nextProjects != null) profileProjects = nextProjects;
+    if (nextInternships != null) internships = nextInternships;
+    if (nextCompanyId != null) companyId = nextCompanyId;
+    if (nextCompanyName != null) companyName = nextCompanyName;
+    if (nextCompanyRole != null) companyRole = nextCompanyRole;
     final uid = _uid;
     if (uid != null) {
       _write(
@@ -1521,6 +1587,16 @@ class TalaashStore extends ChangeNotifier {
             'certificates': [for (final e in nextCertificates) e.toMap()],
           if (nextAchievements != null)
             'achievements': [for (final e in nextAchievements) e.toMap()],
+          if (nextUniversity != null) 'university': nextUniversity,
+          if (nextDegree != null) 'degree': nextDegree,
+          if (clearCgpa || nextCgpa != null) 'cgpa': cgpa,
+          if (nextProjects != null)
+            'projects': [for (final e in nextProjects) e.toMap()],
+          if (nextInternships != null)
+            'internships': [for (final e in nextInternships) e.toMap()],
+          if (nextCompanyId != null) 'companyId': nextCompanyId,
+          if (nextCompanyName != null) 'companyName': nextCompanyName,
+          if (nextCompanyRole != null) 'companyRole': nextCompanyRole,
         }),
       );
     }
@@ -1572,6 +1648,71 @@ class TalaashStore extends ChangeNotifier {
       if (m.uid != null && m.uid == p.ownerId) return m.role;
     }
     return '';
+  }
+
+  /// Discoverable company pages: client accounts with a real
+  /// profile. Sorted by real follower count, then name.
+  List<TMember> get companies {
+    final list = members
+        .where((m) => m.role == 'client' && m.discoverable && !m.blocked)
+        .toList()
+      ..sort((a, b) {
+        final byFollowers = b.followers.compareTo(a.followers);
+        return byFollowers != 0
+            ? byFollowers
+            : companyDisplayName(a.company, a.name)
+                .compareTo(companyDisplayName(b.company, b.name));
+      });
+    return list;
+  }
+
+  /// People who affiliated themselves with a company page.
+  List<TMember> companyPeople(String companyUid) => members
+      .where((m) => m.companyId == companyUid && !m.blocked)
+      .toList();
+
+  /// My profile as a CV (one-click apply text + snapshot).
+  String myCvText({String note = ''}) => cvSummary(
+    name: name,
+    university: university,
+    degree: degree,
+    semester: semester,
+    cgpa: cgpa,
+    skills: skills,
+    projects: profileProjects
+        .map((e) => (title: e.title, detail: e.detail, year: e.year))
+        .toList(),
+    internships: internships
+        .map((e) => (title: e.title, detail: e.detail, year: e.year))
+        .toList(),
+    affiliation: affiliationLabel,
+    note: note,
+  );
+
+  Map<String, dynamic> myCvSnapshot() => cvSnapshot(
+    name: name,
+    university: university,
+    degree: degree,
+    semester: semester,
+    cgpa: cgpa,
+    skills: skills,
+    projects: profileProjects
+        .map((e) => (title: e.title, detail: e.detail, year: e.year))
+        .toList(),
+    internships: internships
+        .map((e) => (title: e.title, detail: e.detail, year: e.year))
+        .toList(),
+    affiliation: affiliationLabel,
+  );
+
+  /// Company post/project -> every real follower gets a
+  /// notification. Cap keeps one publish from fanning out forever.
+  void _notifyFollowers(String title, {String route = '/companies'}) {
+    if (role != 'client') return;
+    for (final followerId in myFollowerIds.take(200)) {
+      if (followerId == _uid) continue;
+      _notify(followerId, title, route: route);
+    }
   }
 
   /// Publishes a post after the client-side spam checks
@@ -1628,6 +1769,10 @@ class TalaashStore extends ChangeNotifier {
             }),
       );
       _notify(uid, 'Your $kind was published');
+      _notifyFollowers(
+        '$companyDisplayNameValue published a new post',
+        route: '/company_page',
+      );
     }
     refresh();
     return null;
@@ -1865,6 +2010,10 @@ class TalaashStore extends ChangeNotifier {
         category: category,
         kind: 'project',
       );
+      _notifyFollowers(
+        '$companyDisplayNameValue posted a new opportunity: $title',
+        route: '/company_page',
+      );
     }
     refresh();
   }
@@ -1917,7 +2066,11 @@ class TalaashStore extends ChangeNotifier {
       notifyListeners();
       return false;
     }
-    if (hasAppliedToProject(p)) return false;
+    if (hasAppliedToProject(p)) {
+      lastWriteError = 'You already applied to this project.';
+      notifyListeners();
+      return false;
+    }
     final local = TApplication(
       p.id,
       0,
@@ -1928,6 +2081,7 @@ class TalaashStore extends ChangeNotifier {
       ownerId: p.ownerId,
       applicantName: name,
       amount: p.budget,
+      cv: myCvSnapshot(),
     );
     applications.add(local);
     final uid = _uid;
@@ -1944,6 +2098,7 @@ class TalaashStore extends ChangeNotifier {
             ownerId: p.ownerId ?? '',
             message: message,
             amount: p.budget,
+            cv: myCvSnapshot(),
           ),
         );
       } catch (e) {
@@ -1980,7 +2135,11 @@ class TalaashStore extends ChangeNotifier {
       notifyListeners();
       return false;
     }
-    if (hasAppliedToGig(gig)) return false;
+    if (hasAppliedToGig(gig)) {
+      lastWriteError = 'You already applied to this gig.';
+      notifyListeners();
+      return false;
+    }
     gigApplications[gig.id] = proposal;
     final uid = _uid;
     refresh();
@@ -1998,6 +2157,7 @@ class TalaashStore extends ChangeNotifier {
             amount: package?.price ?? gig.price,
             packageName: package?.name ?? '',
             packagePrice: package?.price ?? 0,
+            cv: myCvSnapshot(),
           ),
         );
       } catch (e) {
@@ -2787,6 +2947,14 @@ class TalaashStore extends ChangeNotifier {
     required String kind,
   }) {
     final uid = _uid;
+    // Client gigs also notify every follower of the client page
+    // (projects/posts notify at their own publish sites).
+    if (kind == 'gig') {
+      _notifyFollowers(
+        '$companyDisplayNameValue published a new gig: $title',
+        route: '/company_page',
+      );
+    }
     for (final m in members) {
       if (m.uid == null || m.uid == uid) continue;
       if (matchesSkills(

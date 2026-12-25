@@ -114,6 +114,16 @@ class ProductRepository extends FirestoreRepository {
           .where((t) => t.isNotEmpty)
           .toSet());
 
+  /// Real follower uids of a user/company page — used to notify
+  /// followers when a company publishes a post or project.
+  Stream<Set<String>> watchFollowers(String uid) => _follows
+      .where('targetId', isEqualTo: uid)
+      .snapshots()
+      .map((s) => s.docs
+          .map((d) => d.data()['followerId'] as String? ?? '')
+          .where((t) => t.isNotEmpty)
+          .toSet());
+
   Future<void> setFollow(String followerId, String targetId, bool follow) async {
     final batch = db.batch();
     final ref = _follows.doc('${followerId}_$targetId');

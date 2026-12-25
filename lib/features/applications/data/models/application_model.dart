@@ -31,6 +31,7 @@ class ApplicationModel extends Application {
     super.disputeBy,
     super.disputeReason,
     super.disputeResolutionNote,
+    super.cv,
   });
 
   factory ApplicationModel.fromEntity(Application a) => ApplicationModel(
@@ -61,6 +62,7 @@ class ApplicationModel extends Application {
         disputeBy: a.disputeBy,
         disputeReason: a.disputeReason,
         disputeResolutionNote: a.disputeResolutionNote,
+        cv: a.cv,
       );
 
   Map<String, dynamic> toMap() => {
@@ -76,6 +78,7 @@ class ApplicationModel extends Application {
         'amount': amount,
         'packageName': packageName,
         'packagePrice': packagePrice,
+        if (cv.isNotEmpty) 'cv': cv,
       };
 
   factory ApplicationModel.fromMap(String id, Map<String, dynamic> map) => ApplicationModel(
@@ -106,5 +109,8 @@ class ApplicationModel extends Application {
         disputeBy: map['disputeBy'] as String?,
         disputeReason: map['disputeReason'] as String?,
         disputeResolutionNote: map['disputeResolutionNote'] as String?,
+        cv: map['cv'] is Map
+            ? Map<String, dynamic>.from(map['cv'] as Map)
+            : const {},
       );
 }

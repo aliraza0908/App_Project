@@ -111,6 +111,13 @@ class StudentHomePage extends StatelessWidget {
             ],
           ),
         ),
+        TButton(
+          'Discover companies',
+          outline: true,
+          icon: Icons.business_outlined,
+          onTap: () => Nav.go(context, 'companies'),
+        ),
+        space,
         sectionHeader(
           'Community feed',
           'See all',

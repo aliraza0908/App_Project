@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/router.dart';
 import '../../../data/member_directory.dart';
 import '../../../data/store.dart';
+import '../../../core/structure.dart';
 import '../../../shared/search_match.dart';
 import '../../../shared/widgets/member_tile.dart';
 import '../../../shared/widgets/pieces.dart';
@@ -15,11 +16,17 @@ class TalentSearchPage extends StatefulWidget {
 
 class _TalentSearchPageState extends State<TalentSearchPage> {
   final _search = TextEditingController();
+  final _skill = TextEditingController();
+  final _city = TextEditingController();
   String _query = '';
+  String _skillQuery = '';
+  String _cityQuery = '';
 
   @override
   void dispose() {
     _search.dispose();
+    _skill.dispose();
+    _city.dispose();
     super.dispose();
   }
 
@@ -28,7 +35,7 @@ class _TalentSearchPageState extends State<TalentSearchPage> {
     final s = TalaashScope.of(context);
     return TPage(
       title: 'Find your collaborator.',
-      subtitle: 'Search emerging talent by skill, semester and budget.',
+      subtitle: 'Search students by skill and city, then message or connect.',
       tag: 'CLIENT / TALENT',
       children: [
         TCard(
@@ -50,6 +57,35 @@ class _TalentSearchPageState extends State<TalentSearchPage> {
             ),
             onChanged: (v) => setState(() => _query = v.trim()),
           ),
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: TCard(
+                child: TextField(
+                  controller: _skill,
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.bolt_outlined),
+                    hintText: 'Skill (e.g. Flutter)',
+                  ),
+                  onChanged: (v) => setState(() => _skillQuery = v.trim()),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TCard(
+                child: TextField(
+                  controller: _city,
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.location_city_outlined),
+                    hintText: 'City (e.g. Sahiwal)',
+                  ),
+                  onChanged: (v) => setState(() => _cityQuery = v.trim()),
+                ),
+              ),
+            ),
+          ],
         ),
         TButton(
           'Advanced filters',
@@ -74,19 +110,74 @@ class _TalentSearchPageState extends State<TalentSearchPage> {
               if (semester < s.minSemester) return false;
               final rate = (doc?['rate'] as num?)?.toInt() ?? m.rate;
               if (rate > 0 && rate > s.maxRate) return false;
+              final memberSkills =
+                  '${doc?['skills'] ?? m.skillsText} ${m.skill}';
+              final memberCity =
+                  '${doc?['city'] ?? m.city} ${doc?['location'] ?? m.location}';
+              if (!talentMatches(
+                skills: memberSkills,
+                city: memberCity,
+                skillQuery: _skillQuery,
+                cityQuery: _cityQuery,
+              )) {
+                return false;
+              }
               if (_query.isEmpty) return true;
               return matchesAllWords(
-                  '${m.name} ${m.skill} ${doc?['headline'] ?? ''} ${doc?['skills'] ?? ''}',
-                  _query);
+                '${m.name} ${m.skill} ${doc?['headline'] ?? ''} ${doc?['skills'] ?? ''} ${doc?['university'] ?? m.university} ${doc?['degree'] ?? m.degree}',
+                _query,
+              );
             }).toList();
             final filtered =
-                _query.isNotEmpty || s.minSemester > 1 || s.maxRate < 40000;
+                _query.isNotEmpty ||
+                _skillQuery.isNotEmpty ||
+                _cityQuery.isNotEmpty ||
+                s.minSemester > 1 ||
+                s.maxRate < 40000;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 sectionHeader('${result.length} matching people'),
                 if (s.loading && s.members.isEmpty) const SkeletonList(),
-                for (final m in result) MemberTile(member: m, doc: docs[m.uid]),
+                for (final m in result) ...[
+                  MemberTile(member: m, doc: docs[m.uid]),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TButton(
+                            m.connected ? 'Connected' : 'Connect',
+                            outline: true,
+                            icon: Icons.person_add_alt_1,
+                            onTap: () => s.toggleConnection(m),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TButton(
+                            'Message',
+                            icon: Icons.chat_bubble_outline,
+                            onTap: () async {
+                              final opened = await TalaashScope.messages(
+                                context,
+                              ).startChatWith(m);
+                              if (!context.mounted) return;
+                              if (opened) {
+                                Nav.go(context, 'chat_conversation');
+                              } else {
+                                toast(
+                                  context,
+                                  'Could not start the conversation. Check your connection and try again.',
+                                );
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (!s.loading && result.isEmpty)
                   EmptyState(
                     icon: Icons.person_search_outlined,
@@ -97,7 +188,13 @@ class _TalentSearchPageState extends State<TalentSearchPage> {
                     onCta: filtered
                         ? () {
                             _search.clear();
-                            setState(() => _query = '');
+                            _skill.clear();
+                            _city.clear();
+                            setState(() {
+                              _query = '';
+                              _skillQuery = '';
+                              _cityQuery = '';
+                            });
                             s.search = '';
                             s.minSemester = 1;
                             s.maxRate = 40000;

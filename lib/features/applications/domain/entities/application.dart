@@ -28,6 +28,7 @@ class Application {
     this.disputeBy,
     this.disputeReason,
     this.disputeResolutionNote,
+    this.cv = const {},
   });
   final String id;
   final String targetType;
@@ -66,4 +67,8 @@ class Application {
   final String? disputeBy;
   final String? disputeReason;
   final String? disputeResolutionNote;
+
+  /// Profile-as-CV snapshot at apply time (name, university, degree,
+  /// semester, cgpa, skills, projects, internships, affiliation).
+  final Map<String, dynamic> cv;
 }

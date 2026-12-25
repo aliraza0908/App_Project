@@ -43,6 +43,36 @@ class ApplicationCard extends StatelessWidget {
         ],
         const SizedBox(height: 8),
         secondary(a.message),
+        if (a.cv.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            if ('${a.cv['university'] ?? ''}'.isNotEmpty)
+              tag('${a.cv['university']}'),
+            if ('${a.cv['degree'] ?? ''}'.isNotEmpty) tag('${a.cv['degree']}'),
+            if (a.cv['semester'] != null) tag('Semester ${a.cv['semester']}'),
+            if (a.cv['cgpa'] != null)
+              tag('CGPA ${(a.cv['cgpa'] as num).toStringAsFixed(2)}'),
+            if ('${a.cv['affiliation'] ?? ''}'.isNotEmpty)
+              tag('${a.cv['affiliation']}'),
+            for (final skill in (a.cv['skills'] as List? ?? const []))
+              tag('$skill'),
+          ]),
+        ],
+        if (isOwner && a.applicantId != null) ...[
+          const SizedBox(height: 10),
+          TButton('View applicant profile', outline: true,
+              icon: Icons.person_outline, onTap: () {
+            final applicant = s.members
+                .where((m) => m.uid == a.applicantId)
+                .firstOrNull;
+            if (applicant != null) {
+              s.activeMemberId = applicant.id;
+              Nav.go(context, 'talent_profile');
+            } else {
+              toast(context, 'Applicant profile is not loaded yet');
+            }
+          }),
+        ],
         const SizedBox(height: 12),
         Wrap(spacing: 6, runSpacing: 6, children: [
           tag(a.status),

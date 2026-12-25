@@ -11,6 +11,7 @@ import '../../core/router.dart';
 import '../../core/theme.dart';
 import '../../core/config/access_config.dart';
 import '../../core/parity.dart';
+import '../../core/structure.dart';
 
 class EntryEditor extends StatefulWidget {
   const EntryEditor({super.key, required this.mode, this.initialKind});
@@ -38,6 +39,13 @@ class _EntryEditorState extends State<EntryEditor> {
       certificates = TextEditingController(),
       achievements = TextEditingController();
   final company = TextEditingController(), city = TextEditingController();
+  // Student CV fields + company affiliation.
+  final degree = TextEditingController(),
+      cgpa = TextEditingController(),
+      profileProjects = TextEditingController(),
+      internships = TextEditingController(),
+      affiliationRole = TextEditingController();
+  String affiliationCompanyId = '';
   String businessType = 'Startup';
   String industry = 'Technology';
   bool photoRemoved = false;
@@ -144,6 +152,11 @@ class _EntryEditorState extends State<EntryEditor> {
     achievements.dispose();
     company.dispose();
     city.dispose();
+    degree.dispose();
+    cgpa.dispose();
+    profileProjects.dispose();
+    internships.dispose();
+    affiliationRole.dispose();
     super.dispose();
   }
 
@@ -160,6 +173,12 @@ class _EntryEditorState extends State<EntryEditor> {
         education.text = formatProfileEntries(s.education);
         certificates.text = formatProfileEntries(s.certificates);
         achievements.text = formatProfileEntries(s.achievements);
+        degree.text = s.degree;
+        cgpa.text = Cgpa.format(s.cgpa);
+        profileProjects.text = formatProfileEntries(s.profileProjects);
+        internships.text = formatProfileEntries(s.internships);
+        affiliationRole.text = s.companyRole;
+        affiliationCompanyId = s.companyId;
         MemberDirectory.fetchProfile(s.uid).then((doc) {
           if (!mounted || doc == null) return;
           setState(() {
@@ -168,6 +187,24 @@ class _EntryEditorState extends State<EntryEditor> {
             location.text = doc['location'] as String? ?? '';
             company.text = doc['company'] as String? ?? '';
             city.text = doc['city'] as String? ?? '';
+            if (degree.text.isEmpty) degree.text = doc['degree'] as String? ?? '';
+            if (cgpa.text.isEmpty) {
+              cgpa.text = Cgpa.format((doc['cgpa'] as num?)?.toDouble());
+            }
+            if (profileProjects.text.isEmpty) {
+              profileProjects.text =
+                  formatProfileEntries(profileEntriesFrom(doc['projects']));
+            }
+            if (internships.text.isEmpty) {
+              internships.text =
+                  formatProfileEntries(profileEntriesFrom(doc['internships']));
+            }
+            if (affiliationRole.text.isEmpty) {
+              affiliationRole.text = doc['companyRole'] as String? ?? '';
+            }
+            if (affiliationCompanyId.isEmpty) {
+              affiliationCompanyId = doc['companyId'] as String? ?? '';
+            }
             final bt = doc['businessType'] as String? ?? '';
             if (businessTypes.contains(bt)) businessType = bt;
             final ind = doc['industry'] as String? ?? '';
@@ -414,6 +451,7 @@ class _EntryEditorState extends State<EntryEditor> {
                     hint: 'Flutter, AI, Python',
                     helper:
                         'Separate skills with commas (max 15). Smart matching uses these.',
+                    validator: Skills.validate,
                   ),
                   TInput(
                     'University (optional)',
@@ -428,6 +466,81 @@ class _EntryEditorState extends State<EntryEditor> {
                     icon: Icons.location_on_outlined,
                     hint: 'City, Pakistan',
                   ),
+                  if (s.role != 'client') ...[
+                    TInput(
+                      'Degree (optional)',
+                      controller: degree,
+                      maxLength: Limits.degree,
+                      icon: Icons.school_outlined,
+                      hint: 'BS Computer Science',
+                    ),
+                    TInput(
+                      'CGPA (optional)',
+                      controller: cgpa,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      icon: Icons.grade_outlined,
+                      hint: '3.50',
+                      helper: 'Between 0 and 4. Leave blank to not share it.',
+                      validator: Cgpa.validate,
+                    ),
+                    TInput(
+                      'Projects (optional)',
+                      controller: profileProjects,
+                      maxLines: 3,
+                      icon: Icons.folder_special_outlined,
+                      hint: 'Talaash app | Flutter + Firebase | 2026',
+                      helper: 'One entry per line: Project | Tools / detail | Year.',
+                    ),
+                    TInput(
+                      'Internships (optional)',
+                      controller: internships,
+                      maxLines: 3,
+                      icon: Icons.work_history_outlined,
+                      hint: 'Flutter Intern | Micro X | 2026',
+                      helper: 'One entry per line: Role | Company | Year.',
+                    ),
+                  ],
+                  const Text(
+                    'Company affiliation (optional)',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    initialValue:
+                        s.companies.any((c) => c.uid == affiliationCompanyId)
+                        ? affiliationCompanyId
+                        : '',
+                    items: [
+                      const DropdownMenuItem(
+                        value: '',
+                        child: Text('No company'),
+                      ),
+                      for (final c in s.companies)
+                        DropdownMenuItem(
+                          value: c.uid,
+                          child: Text(
+                            companyDisplayName(c.company, c.name),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) =>
+                        setState(() => affiliationCompanyId = v ?? ''),
+                  ),
+                  const SizedBox(height: 15),
+                  if (affiliationCompanyId.isNotEmpty)
+                    TInput(
+                      'Your role there',
+                      controller: affiliationRole,
+                      maxLength: Affiliation.maxRole,
+                      icon: Icons.badge_outlined,
+                      hint: 'Flutter Intern',
+                      helper: 'Shown on your profile and the company page.',
+                    ),
                   TInput(
                     'Education (optional)',
                     controller: education,
@@ -483,9 +596,13 @@ class _EntryEditorState extends State<EntryEditor> {
                   if (photoRemoved)
                     secondary('Photo will be removed when you save.'),
                   imagePickerRow(
-                    s.photoUrl.isEmpty || photoRemoved
-                        ? 'Add profile photo'
-                        : 'Change profile photo',
+                    s.role == 'client'
+                        ? (s.photoUrl.isEmpty || photoRemoved
+                              ? 'Add company logo'
+                              : 'Change company logo')
+                        : (s.photoUrl.isEmpty || photoRemoved
+                              ? 'Add profile photo'
+                              : 'Change profile photo'),
                   ),
                 ] else if (isPortfolio) ...[
                   TInput(
@@ -598,6 +715,15 @@ class _EntryEditorState extends State<EntryEditor> {
                       toast(context, 'Post published');
                       Nav.replace(context, 'student_home');
                     } else if (isProfile) {
+                      final affiliationError = Affiliation.validate(
+                        companyId: affiliationCompanyId,
+                        role: affiliationRole.text,
+                        myUid: s.uid,
+                      );
+                      if (affiliationError != null) {
+                        toast(context, affiliationError);
+                        return;
+                      }
                       String? url;
                       if (mediaBytes != null) {
                         url = await uploadPicked('profile');
@@ -605,11 +731,14 @@ class _EntryEditorState extends State<EntryEditor> {
                       }
                       if (!context.mounted) return;
                       if (photoRemoved && url == null) s.photoUrl = '';
+                      final affiliated = s.companies
+                          .where((x) => x.uid == affiliationCompanyId)
+                          .firstOrNull;
                       s.editProfile(
                         a.text.trim(),
                         b.text.trim(),
                         c.text.trim(),
-                        int.parse(d.text),
+                        int.tryParse(d.text) ?? s.semester,
                         nextPhotoUrl: url,
                         nextEducation: parseProfileEntries(education.text),
                         nextCertificates: parseProfileEntries(
@@ -618,6 +747,24 @@ class _EntryEditorState extends State<EntryEditor> {
                         nextAchievements: parseProfileEntries(
                           achievements.text,
                         ),
+                        nextUniversity: university.text.trim(),
+                        nextDegree: degree.text.trim(),
+                        nextCgpa: Cgpa.parse(cgpa.text),
+                        clearCgpa: cgpa.text.trim().isEmpty,
+                        nextProjects:
+                            parseProfileEntries(profileProjects.text),
+                        nextInternships:
+                            parseProfileEntries(internships.text),
+                        nextCompanyId: affiliationCompanyId,
+                        nextCompanyName: affiliated == null
+                            ? ''
+                            : companyDisplayName(
+                                affiliated.company,
+                                affiliated.name,
+                              ),
+                        nextCompanyRole: affiliationCompanyId.isEmpty
+                            ? ''
+                            : affiliationRole.text.trim(),
                       );
                       await MemberDirectory.updateOwnProfile(s.uid, {
                         'headline': headline.text.trim(),
@@ -764,7 +911,9 @@ class _AuthEditorState extends State<AuthEditor> {
       roll = TextEditingController(),
       company = TextEditingController(),
       city = TextEditingController(),
-      description = TextEditingController();
+      description = TextEditingController(),
+      cgpa = TextEditingController(),
+      skills = TextEditingController();
   String verificationMethod = StudentVerification.methodEmail;
   int semester = 1;
   String businessType = 'Startup';
@@ -813,6 +962,8 @@ class _AuthEditorState extends State<AuthEditor> {
     company.dispose();
     city.dispose();
     description.dispose();
+    cgpa.dispose();
+    skills.dispose();
     super.dispose();
   }
 
@@ -860,12 +1011,15 @@ class _AuthEditorState extends State<AuthEditor> {
           if (isStudent) ...{
             'verificationMethod': verificationMethod,
             'verificationStatus': cardRoute ? 'pending' : 'none',
-            if (cardRoute) ...{
+            // Short student form (both routes): university, degree,
+            // semester, optional CGPA and skills.
+            if (institute.text.trim().isNotEmpty)
               'university': institute.text.trim(),
-              'degree': degree.text.trim(),
-              'semester': semester,
-              'rollNumber': roll.text.trim(),
-            },
+            if (degree.text.trim().isNotEmpty) 'degree': degree.text.trim(),
+            'semester': semester,
+            if (Cgpa.parse(cgpa.text) != null) 'cgpa': Cgpa.parse(cgpa.text),
+            if (skills.text.trim().isNotEmpty) 'skills': skills.text.trim(),
+            if (cardRoute) 'rollNumber': roll.text.trim(),
           } else ...{
             'company': company.text.trim(),
             'businessType': businessType,
@@ -1308,49 +1462,82 @@ class _AuthEditorState extends State<AuthEditor> {
                       ],
                     ),
                     const SizedBox(height: 14),
+                    // Short student form for both routes. Institute and
+                    // degree are required only on the student-card route.
+                    TInput(
+                      verificationMethod == StudentVerification.methodCard
+                          ? 'Institute'
+                          : 'University (optional)',
+                      controller: institute,
+                      maxLength: Limits.institute,
+                      validator:
+                          verificationMethod ==
+                              StudentVerification.methodCard
+                          ? requiredText
+                          : null,
+                      icon: Icons.account_balance_outlined,
+                      hint: 'Your university name',
+                    ),
+                    TInput(
+                      verificationMethod == StudentVerification.methodCard
+                          ? 'Degree'
+                          : 'Degree (optional)',
+                      controller: degree,
+                      maxLength: Limits.degree,
+                      validator:
+                          verificationMethod ==
+                              StudentVerification.methodCard
+                          ? requiredText
+                          : null,
+                      icon: Icons.school_outlined,
+                      hint: 'BS Computer Science',
+                    ),
+                    const Text(
+                      'Semester',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<int>(
+                      initialValue: semester,
+                      items: [
+                        for (var i = 1; i <= 12; i++)
+                          DropdownMenuItem(
+                            value: i,
+                            child: Text('Semester $i'),
+                          ),
+                      ],
+                      onChanged: (v) =>
+                          setState(() => semester = v ?? semester),
+                    ),
+                    const SizedBox(height: 15),
+                    TInput(
+                      'CGPA (optional)',
+                      controller: cgpa,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      icon: Icons.grade_outlined,
+                      hint: '3.50',
+                      helper: 'Between 0 and 4. Leave blank to not share it.',
+                      validator: Cgpa.validate,
+                    ),
+                    TInput(
+                      'Skills (optional)',
+                      controller: skills,
+                      icon: Icons.bolt_outlined,
+                      hint: 'Flutter, AI, Python',
+                      helper:
+                          'Separate skills with commas (max 15). Used for gig matching.',
+                      validator: Skills.validate,
+                    ),
                     if (verificationMethod ==
                         StudentVerification.methodCard) ...[
                       secondary(
                         'Student card ki tasveer lagayein, verification ke baad account active ho jayega.',
                       ),
                       const SizedBox(height: 12),
-                      TInput(
-                        'Institute',
-                        controller: institute,
-                        maxLength: Limits.institute,
-                        validator: requiredText,
-                        icon: Icons.account_balance_outlined,
-                        hint: 'Your institute name',
-                      ),
-                      TInput(
-                        'Degree',
-                        controller: degree,
-                        maxLength: Limits.degree,
-                        validator: requiredText,
-                        icon: Icons.school_outlined,
-                        hint: 'BS Computer Science',
-                      ),
-                      const Text(
-                        'Semester',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      DropdownButtonFormField<int>(
-                        initialValue: semester,
-                        items: [
-                          for (var i = 1; i <= 12; i++)
-                            DropdownMenuItem(
-                              value: i,
-                              child: Text('Semester $i'),
-                            ),
-                        ],
-                        onChanged: (v) =>
-                            setState(() => semester = v ?? semester),
-                      ),
-                      const SizedBox(height: 15),
                       TInput(
                         'Roll number',
                         controller: roll,

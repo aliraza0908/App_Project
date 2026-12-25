@@ -181,6 +181,13 @@ class _PeopleDiscoveryPageState extends State<PeopleDiscoveryPage> {
           },
         ),
         TButton(
+          'Discover companies',
+          outline: true,
+          icon: Icons.business_outlined,
+          onTap: () => Nav.go(context, 'companies'),
+        ),
+        space,
+        TButton(
           'View my connections',
           onTap: () => Nav.go(context, 'connections'),
         ),

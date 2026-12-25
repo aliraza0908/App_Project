@@ -116,6 +116,51 @@ service cloud.firestore {
       return request.resource.data.get(field, 0) == resource.data.get(field, 0) + step;
     }
 
+    // Student + Company structure fields on users/{uid}. CGPA is
+    // optional but bounded 0-4; CV sections are bounded lists;
+    // affiliation must point at a real company (client) page and
+    // never at yourself. Company page = client account document.
+    function validStructureFields(d, userId) {
+      return (!('cgpa' in d) || d.cgpa == null
+              || (d.cgpa is number && d.cgpa >= 0 && d.cgpa <= 4))
+        && (!('semester' in d)
+            || (d.semester is int && d.semester >= 1 && d.semester <= 12))
+        && (!('skills' in d)
+            || (d.skills is string && d.skills.size() <= 615))
+        && (!('university' in d)
+            || (d.university is string && d.university.size() <= 80))
+        && (!('degree' in d)
+            || (d.degree is string && d.degree.size() <= 60))
+        && (!('projects' in d)
+            || (d.projects is list && d.projects.size() <= 10))
+        && (!('internships' in d)
+            || (d.internships is list && d.internships.size() <= 10))
+        && (!('education' in d)
+            || (d.education is list && d.education.size() <= 10))
+        && (!('certificates' in d)
+            || (d.certificates is list && d.certificates.size() <= 10))
+        && (!('achievements' in d)
+            || (d.achievements is list && d.achievements.size() <= 10))
+        && (!('company' in d)
+            || (d.company is string && d.company.size() <= 80))
+        && (!('businessType' in d)
+            || d.businessType in ['Startup', 'Agency', 'Company', 'Shop',
+                                  'Individual', 'Other', ''])
+        && (!('industry' in d)
+            || (d.industry is string && d.industry.size() <= 60))
+        && (!('city' in d) || (d.city is string && d.city.size() <= 80))
+        && (!('companyId' in d) || d.companyId == ''
+            || (d.companyId is string && d.companyId != userId
+                && d.companyId.size() <= 200
+                && exists(/databases/$(database)/documents/users/$(d.companyId))
+                && get(/databases/$(database)/documents/users/$(d.companyId))
+                     .data.get('role', '') == 'client'))
+        && (!('companyName' in d)
+            || (d.companyName is string && d.companyName.size() <= 80))
+        && (!('companyRole' in d)
+            || (d.companyRole is string && d.companyRole.size() <= 60));
+    }
+
     // Profiles: signed-in users can discover each other; only the
     // owner writes their own document. Role at sign-up is student or
     // client only — admin is assigned manually in Firebase Console.
@@ -143,7 +188,8 @@ service cloud.firestore {
         && request.resource.data.get('profileViews', 0) == 0
         && request.resource.data.get('endorsements', 0) == 0
         && (!('email' in request.resource.data)
-            || request.resource.data.email == request.auth.token.email);
+            || request.resource.data.email == request.auth.token.email)
+        && validStructureFields(request.resource.data, userId);
       allow update: if isOwner(userId)
         && resource.data.get('banned', false) != true
         && resource.data.get('accountStatus', '') != 'banned'
@@ -168,7 +214,8 @@ service cloud.firestore {
         && request.resource.data.get('endorsements', 0) == resource.data.get('endorsements', 0)
         && (request.resource.data.get('following', 0) == resource.data.get('following', 0)
             || (changedOnly(['following', 'updatedAt'])
-                && (counterStep('following', 1) || counterStep('following', -1))));
+                && (counterStep('following', 1) || counterStep('following', -1))))
+        && validStructureFields(request.resource.data, userId);
       // Other users move exactly one social counter by one step:
       // follow/unfollow, one profile view, one approved endorsement.
       allow update: if canWrite() && request.auth.uid != userId && (
@@ -367,7 +414,11 @@ service cloud.firestore {
         && (!('packagePrice' in request.resource.data)
             || (request.resource.data.packagePrice is int
                 && request.resource.data.packagePrice >= 0
-                && request.resource.data.packagePrice <= 500000));
+                && request.resource.data.packagePrice <= 500000))
+        // Profile-as-CV snapshot (one-click apply): bounded map.
+        && (!('cv' in request.resource.data)
+            || (request.resource.data.cv is map
+                && request.resource.data.cv.size() <= 12));
       // Roles: gig -> applicant is the buyer/payer, owner is seller.
       // Project -> owner is the client/payer, applicant is seller.
       // The target OWNER decides status through the gated flow

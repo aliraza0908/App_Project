@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/parity.dart';
+import '../../../core/structure.dart';
 import '../../../core/router.dart';
 import '../../../core/theme.dart';
 import '../../../data/member_directory.dart';
@@ -49,7 +50,10 @@ class TalentProfilePage extends StatelessWidget {
                 : (doc['semester'] as num?)?.toInt();
             final rate = (doc?['rate'] as num?)?.toInt() ?? m.rate;
             final meta = <String>[
+              if (m.degree.trim().isNotEmpty) m.degree.trim(),
               if (semester != null && semester > 0) 'Semester $semester',
+              if (m.cgpa != null) 'CGPA ${Cgpa.format(m.cgpa)}',
+              if (m.affiliationLabel.isNotEmpty) m.affiliationLabel,
               if (headline.isNotEmpty)
                 headline
               else if (m.skill.isNotEmpty)
@@ -150,6 +154,20 @@ class TalentProfilePage extends StatelessWidget {
             // the user actually added entries.
             final sections = <(String, IconData, List<ProfileEntry>)>[
               (
+                'Projects',
+                Icons.folder_special_outlined,
+                doc == null
+                    ? m.projects
+                    : profileEntriesFrom(doc['projects'])
+              ),
+              (
+                'Internships',
+                Icons.work_history_outlined,
+                doc == null
+                    ? m.internships
+                    : profileEntriesFrom(doc['internships'])
+              ),
+              (
                 'Education',
                 Icons.school_outlined,
                 doc == null
@@ -229,6 +247,36 @@ class TalentProfilePage extends StatelessWidget {
             );
           },
         ),
+        if (m.role == 'client') ...[
+          TButton(
+            'Open company page',
+            icon: Icons.business_outlined,
+            onTap: () {
+              s.activeMemberId = m.id;
+              Nav.go(context, 'company_page');
+            },
+          ),
+          space,
+        ],
+        if (m.companyId.isNotEmpty) ...[
+          TButton(
+            'View ${m.companyName}',
+            outline: true,
+            icon: Icons.business_outlined,
+            onTap: () {
+              final company = s.members
+                  .where((x) => x.uid == m.companyId)
+                  .firstOrNull;
+              if (company != null) {
+                s.activeMemberId = company.id;
+                Nav.go(context, 'company_page');
+              } else {
+                Nav.go(context, 'companies');
+              }
+            },
+          ),
+          space,
+        ],
         TButton(
           m.shortlisted ? 'Remove from shortlist' : 'Add to shortlist',
           icon: Icons.bookmark_outline,

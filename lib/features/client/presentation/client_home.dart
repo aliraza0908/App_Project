@@ -53,6 +53,16 @@ class ClientHomePage extends StatelessWidget {
             onCta: () => Nav.go(context, 'post_project'),
           ),
         TButton(
+          'My company page',
+          outline: true,
+          icon: Icons.business_outlined,
+          onTap: () {
+            s.activeMemberId = null;
+            Nav.go(context, 'company_page');
+          },
+        ),
+        space,
+        TButton(
           'Discover talent',
           outline: true,
           icon: Icons.people_outline,

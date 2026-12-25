@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/parity.dart';
+import '../../../core/structure.dart';
 import '../../../core/router.dart';
 import '../../../core/theme.dart';
 import '../../../data/member_directory.dart';
@@ -413,7 +414,14 @@ class MyProfilePage extends StatelessWidget {
                               ),
                               const SizedBox(width: 5),
                               Text(
-                                'Semester ${s.semester} · Student',
+                                [
+                                  if (s.degree.trim().isNotEmpty)
+                                    s.degree.trim(),
+                                  'Semester ${s.semester}',
+                                  if (s.cgpa != null)
+                                    'CGPA ${Cgpa.format(s.cgpa)}',
+                                  'Student',
+                                ].join(' · '),
                                 style: TextStyle(
                                   color: context.mutedColor,
                                   fontSize: 13.5,
@@ -500,6 +508,48 @@ class MyProfilePage extends StatelessWidget {
             onTap: () => Nav.go(context, 'endorsements'),
           ),
         ]),
+
+        if (s.affiliationLabel.isNotEmpty)
+          _section('Company', [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(
+                Icons.business_outlined,
+                color: Pal.tealDeep,
+              ),
+              title: Text(
+                s.affiliationLabel,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: const Text('Tap to open the company page'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                final company = s.members
+                    .where((m) => m.uid == s.companyId)
+                    .firstOrNull;
+                if (company != null) {
+                  s.activeMemberId = company.id;
+                  Nav.go(context, 'company_page');
+                } else {
+                  Nav.go(context, 'companies');
+                }
+              },
+            ),
+          ]),
+        _entriesSection(
+          context,
+          'Projects',
+          Icons.folder_special_outlined,
+          s.profileProjects,
+          'Add your projects — they are part of your profile CV when you apply.',
+        ),
+        _entriesSection(
+          context,
+          'Internships',
+          Icons.work_history_outlined,
+          s.internships,
+          'No internships yet. Add roles you have done, with the company name.',
+        ),
 
         // ── Education / Certificates / Achievements ───────────────────
         _entriesSection(

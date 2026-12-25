@@ -14,8 +14,15 @@ import '../../../shared/widgets/states.dart';
 class NotificationsPage extends StatelessWidget {
   const NotificationsPage({super.key});
 
-  void _open(BuildContext context, String? route) {
+  void _open(BuildContext context, String? route, {String? actorId}) {
     final name = (route ?? '').replaceFirst('/', '').trim();
+    // Client-page notifications open that client's page.
+    if ((name == 'company_page' || name == 'talent_profile') &&
+        actorId != null) {
+      final s = TalaashScope.of(context);
+      final member = s.members.where((m) => m.uid == actorId).firstOrNull;
+      if (member != null) s.activeMemberId = member.id;
+    }
     final known = Nav.entries.any((e) => e.path == name);
     if (known && name != 'notifications') {
       Nav.go(context, name);
@@ -104,7 +111,7 @@ class NotificationsPage extends StatelessWidget {
                           ].where((x) => x.isNotEmpty).join(' · '),
                         ),
                         trailing: const Icon(Icons.chevron_right),
-                        onTap: () => _open(context, alert['route'] as String?),
+                        onTap: () => _open(context, alert['route'] as String?, actorId: alert['actorId'] as String?),
                       ),
                     ),
                   if (alerts.isEmpty)

@@ -6,6 +6,7 @@ import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../../shared/widgets/states.dart';
 import 'ban_actions.dart';
+import 'student_card_image.dart';
 import 'verification_actions.dart';
 
 /// Admin view of one member, including real ban/unban: the flag set
@@ -115,20 +116,8 @@ class UserDetailsPage extends StatelessWidget {
                         if (m.rollNumber.isNotEmpty) 'Roll ${m.rollNumber}',
                       ].join(' · '),
                     ),
-                    if (m.studentCardUrl.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: Image.network(
-                          m.studentCardUrl,
-                          height: 240,
-                          width: double.infinity,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) =>
-                              secondary('Card image could not load.'),
-                        ),
-                      ),
-                    ],
+                    const SizedBox(height: 10),
+                    StudentCardImage(member: m, height: 240),
                   ],
                   if (note.isNotEmpty) ...[
                     const SizedBox(height: 14),

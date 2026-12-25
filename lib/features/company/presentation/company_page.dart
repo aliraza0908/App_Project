@@ -267,6 +267,19 @@ class CompanyPage extends StatelessWidget {
                 : Icons.person_add_alt_1,
             onTap: () => s.toggleFollow(member),
           ),
+          if (member.followingByMe) ...[
+            space,
+            TButton(
+              member.mutedByMe
+                  ? 'Unmute notifications'
+                  : 'Mute notifications',
+              outline: true,
+              icon: member.mutedByMe
+                  ? Icons.notifications_active_outlined
+                  : Icons.notifications_off_outlined,
+              onTap: () => s.toggleMuteAuthor(member),
+            ),
+          ],
           space,
           TButton(
             'Message',

@@ -24,6 +24,7 @@ import '../features/messages/domain/repositories/message_repository.dart';
 import '../features/ai/smart_helper.dart';
 import '../features/messages/domain/usecases/message_usecases.dart';
 import '../features/media/data/cloudinary_media_repository.dart';
+import '../features/media/data/student_card_storage.dart';
 import '../features/notifications/data/push_notification_service.dart';
 import '../features/media/domain/media_repository.dart';
 import '../features/payments/data/payment_gateways.dart';
@@ -84,6 +85,7 @@ class TalaashStore extends ChangeNotifier {
   final _reports = ReportRepository();
   final _product = ProductRepository();
   final MediaRepository mediaRepository = CloudinaryMediaRepository();
+  final _studentCards = StudentCardStorage();
   final _reviewsRepo = ReviewRepository();
   final PaymentGateway paymentGateway = defaultPaymentGateway();
   final List<Review> reviews = [];
@@ -725,7 +727,11 @@ class TalaashStore extends ChangeNotifier {
   bool myVerified = false;
   String myVerificationStatus = 'none';
   String myVerificationMethod = '';
-  String degree = '', rollNumber = '', studentCardUrl = '';
+  String degree = '', rollNumber = '';
+
+  /// Legacy public card URL (read-only, admin marks it legacy) and
+  /// the private Storage path new cards use. Never write the URL.
+  String studentCardUrl = '', studentCardPath = '';
   String company = '', businessType = '', industry = '', city = '';
 
   /// Student CV + company affiliation (users/{uid}). CGPA is
@@ -751,6 +757,13 @@ class TalaashStore extends ChangeNotifier {
   /// Real follower uids of my page (follows collection), for
   /// notifying followers when I publish as a company.
   Set<String> myFollowerIds = {};
+
+  /// Followers who muted me — skipped by follower notifications
+  /// (they still count as followers).
+  Set<String> mutedFollowerIds = {};
+
+  /// Authors I follow but muted (follows doc `muted: true`).
+  Set<String> mutedAuthorIds = {};
   String verificationRejectionReason = '';
 
   /// Pending/rejected student-card account: browse only.
@@ -979,6 +992,10 @@ class TalaashStore extends ChangeNotifier {
     companyName = '';
     companyRole = '';
     myFollowerIds = {};
+    mutedFollowerIds = {};
+    mutedAuthorIds = {};
+    studentCardUrl = '';
+    studentCardPath = '';
     _reportedPostIds.clear();
     _lastOwnPostAt = null;
     _viewedProfilesToday.clear();
@@ -1165,6 +1182,7 @@ class TalaashStore extends ChangeNotifier {
               degree: d['degree'] as String? ?? '',
               rollNumber: d['rollNumber'] as String? ?? '',
               studentCardUrl: d['studentCardUrl'] as String? ?? '',
+              studentCardPath: d['studentCardPath'] as String? ?? '',
               email: d['email'] as String? ?? '',
               education: profileEntriesFrom(d['education']),
               certificates: profileEntriesFrom(d['certificates']),
@@ -1259,17 +1277,27 @@ class TalaashStore extends ChangeNotifier {
         ..addAll(docs.map(_toEndorsement));
       notifyListeners();
     });
-    _listen(_product.watchFollowing(uid), (ids) {
-      followingIds = ids;
+    _listen(_product.watchFollowingStates(uid), (states) {
+      followingIds = states.keys.toSet();
+      mutedAuthorIds = {
+        for (final e in states.entries)
+          if (e.value) e.key,
+      };
       for (final m in members) {
-        m.followingByMe = m.uid != null && ids.contains(m.uid);
+        m.followingByMe = m.uid != null && states.containsKey(m.uid);
+        m.mutedByMe = m.uid != null && states[m.uid] == true;
       }
       notifyListeners();
     });
-    _listen(_product.watchFollowers(uid), (ids) {
-      myFollowerIds = ids;
-      // Real follower count from the follows collection itself.
-      myFollowers = ids.length;
+    _listen(_product.watchFollowerStates(uid), (states) {
+      myFollowerIds = states.keys.toSet();
+      mutedFollowerIds = {
+        for (final e in states.entries)
+          if (e.value) e.key,
+      };
+      // Real follower count from the follows collection itself
+      // (muted followers still follow).
+      myFollowers = states.length;
       notifyListeners();
     });
     _listen(_product.watchMyPremium(uid), (docs) {
@@ -1429,6 +1457,8 @@ class TalaashStore extends ChangeNotifier {
       degree = profile['degree'] as String? ?? degree;
       rollNumber = profile['rollNumber'] as String? ?? rollNumber;
       studentCardUrl = profile['studentCardUrl'] as String? ?? studentCardUrl;
+      studentCardPath =
+          profile['studentCardPath'] as String? ?? studentCardPath;
       company = profile['company'] as String? ?? company;
       businessType = profile['businessType'] as String? ?? businessType;
       industry = profile['industry'] as String? ?? industry;
@@ -1725,20 +1755,52 @@ class TalaashStore extends ChangeNotifier {
     affiliation: affiliationLabel,
   );
 
-  /// Company post/project -> every real follower gets a
-  /// notification. Cap keeps one publish from fanning out forever.
+  /// Company post/project -> followers get a notification, at most
+  /// FollowerThrottle.maxPerDay per follower per day, and never
+  /// when the follower muted this author. Slots are claimed in a
+  /// transaction on the author's private counter document before
+  /// anything is sent. Cap keeps one publish fanning out forever.
   void _notifyFollowers(String title, {String route = '/companies'}) {
-    if (role != 'client') return;
-    for (final followerId in myFollowerIds.take(200)) {
-      if (followerId == _uid) continue;
-      _notify(followerId, title, route: route);
-    }
+    final authorId = _uid;
+    if (role != 'client' || authorId == null) return;
+    unawaited(() async {
+      try {
+        final allowed = await _notifications.claimFollowerNotificationSlots(
+          authorId: authorId,
+          followerIds: myFollowerIds.take(200),
+          mutedFollowerIds: mutedFollowerIds,
+        );
+        for (final followerId in allowed) {
+          _notify(followerId, title, route: route, type: 'follower_update');
+        }
+      } catch (e) {
+        lastWriteError = 'Follower notifications could not be sent: $e';
+        notifyListeners();
+      }
+    }());
   }
 
   /// Publishes a post after the client-side spam checks
   /// (duplicate / link dump / rate limit). Returns a user-facing
   /// error and publishes nothing when a check fails, else null.
   /// The rate limit only applies to real signed-in publishing.
+  /// Publish checks that need no upload. The post editor runs this
+  /// BEFORE uploading a photo, so a rejected post never leaves an
+  /// orphaned image on the media host (unsigned Cloudinary uploads
+  /// cannot be deleted from the client afterwards).
+  String? postPublishError(String text) {
+    if (!canInteract) return verificationBanner;
+    if (text.trim().length > Limits.description) {
+      return 'Post cannot be longer than ${Limits.description} characters.';
+    }
+    return postSpamError(
+      text,
+      recentOwnTexts: posts.where(isOwnPost).map((p) => p.text),
+      lastOwnPostAt: _lastOwnPostAt,
+      checkRateLimit: _uid != null,
+    );
+  }
+
   String? createPost(
     String text,
     String kind, {
@@ -1746,16 +1808,7 @@ class TalaashStore extends ChangeNotifier {
     String? mediaName,
     String? mediaUrl,
   }) {
-    if (!canInteract) return verificationBanner;
-    if (text.trim().length > Limits.description) {
-      return 'Post cannot be longer than ${Limits.description} characters.';
-    }
-    final error = postSpamError(
-      text,
-      recentOwnTexts: posts.where(isOwnPost).map((p) => p.text),
-      lastOwnPostAt: _lastOwnPostAt,
-      checkRateLimit: _uid != null,
-    );
+    final error = postPublishError(text);
     if (error != null) return error;
     final local = TPost(
       nextId(),
@@ -2257,38 +2310,120 @@ class TalaashStore extends ChangeNotifier {
 
   /// Verification tick flow: user requests (submits ID details note),
   /// admin approves in User management, tick appears everywhere.
-  /// Rules stop users setting their own verified flag.
+  /// Rules stop users setting their own verified flag. The card
+  /// itself is a private Storage object; only its path is stored
+  /// ([cardPath]), never a public URL.
   Future<void> requestVerification(
     String idNote, {
-    String? cardUrl,
+    String? cardPath,
     String? institute,
     String? degreeValue,
     int? semesterValue,
     String? roll,
   }) async {
-    if (_uid == null) return;
-    myVerificationStatus = 'pending';
-    if (cardUrl != null) {
-      myVerificationMethod = StudentVerification.methodCard;
-      studentCardUrl = cardUrl;
+    final uid = _uid ?? StudentCardStorage.currentUid();
+    if (uid == null) {
+      throw StateError('Please sign in again to request verification.');
     }
-    if (institute != null) university = institute;
-    if (degreeValue != null) degree = degreeValue;
-    if (semesterValue != null) semester = semesterValue;
-    if (roll != null) rollNumber = roll;
-    notifyListeners();
-    await _users.updateProfile(_uid!, {
+    _uid ??= uid;
+    await _users.updateProfile(uid, {
       'verificationStatus': 'pending',
       'verificationNote': idNote.trim(),
-      if (cardUrl != null) ...{
+      if (cardPath != null) ...{
         'verificationMethod': StudentVerification.methodCard,
-        'studentCardUrl': cardUrl,
+        'studentCardPath': cardPath,
+        // Replacing a legacy public card removes the public link
+        // from the profile document at the same time.
+        'studentCardUrl': FieldValue.delete(),
       },
       if (institute != null) 'university': institute,
       if (degreeValue != null) 'degree': degreeValue,
       if (semesterValue != null) 'semester': semesterValue,
       if (roll != null) 'rollNumber': roll,
     });
+    myVerificationStatus = 'pending';
+    if (cardPath != null) {
+      myVerificationMethod = StudentVerification.methodCard;
+      studentCardPath = cardPath;
+      studentCardUrl = '';
+    }
+    if (institute != null) university = institute;
+    if (degreeValue != null) degree = degreeValue;
+    if (semesterValue != null) semester = semesterValue;
+    if (roll != null) rollNumber = roll;
+    notifyListeners();
+  }
+
+  /// Uploads the student card to private Storage, then marks the
+  /// account pending for admin review. The account must already
+  /// exist (sign-up creates it first). If the profile update fails
+  /// after the upload, the new object is deleted so no orphan card
+  /// is left behind; replacing a card deletes the old object once
+  /// the new path is saved.
+  Future<void> submitStudentCardVerification({
+    required Uint8List cardBytes,
+    required String cardFilename,
+    String? institute,
+    String? degreeValue,
+    int? semesterValue,
+    String? roll,
+  }) async {
+    final uid = _uid ?? StudentCardStorage.currentUid();
+    if (uid == null) {
+      throw StateError('Please sign in again to upload your student card.');
+    }
+    _uid ??= uid;
+    final oldPath = studentCardPath;
+    final path = await _studentCards.upload(uid, cardBytes, cardFilename);
+    try {
+      await requestVerification(
+        'Student card',
+        cardPath: path,
+        institute: institute,
+        degreeValue: degreeValue,
+        semesterValue: semesterValue,
+        roll: roll,
+      );
+    } catch (_) {
+      // Roll back the orphan upload — unless it overwrote the card
+      // the profile still points at (same canonical path), which
+      // must stay for the pending review.
+      if (path != oldPath) {
+        try {
+          await _studentCards.delete(path);
+        } catch (_) {}
+      }
+      rethrow;
+    }
+    if (oldPath.isNotEmpty && oldPath != path) {
+      try {
+        await _studentCards.delete(oldPath);
+      } catch (_) {
+        lastWriteError = 'Your old student card could not be removed.';
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Withdraws a pending/rejected card request: the profile stops
+  /// pointing at the card and the private object is deleted, so
+  /// the identity image does not outlive the request. The account
+  /// stays browse-only until a card is approved.
+  Future<void> withdrawVerification() async {
+    final uid = _uid ?? StudentCardStorage.currentUid();
+    if (uid == null) {
+      throw StateError('Please sign in again.');
+    }
+    await _users.updateProfile(uid, {
+      'verificationStatus': 'none',
+      'studentCardPath': FieldValue.delete(),
+      'studentCardUrl': FieldValue.delete(),
+    });
+    myVerificationStatus = 'none';
+    studentCardPath = '';
+    studentCardUrl = '';
+    notifyListeners();
+    await _studentCards.deleteAllFor(uid);
   }
 
   Future<void> adminSetVerified(TMember m, bool verified) async {
@@ -2712,7 +2847,8 @@ class TalaashStore extends ChangeNotifier {
     refresh();
   }
 
-  void _notify(String uid, String title, {String route = '/notifications'}) {
+  void _notify(String uid, String title,
+      {String route = '/notifications', String? type}) {
     if (uid == _uid) alerts.insert(0, title);
     _write(
       _notifications.add(
@@ -2722,6 +2858,7 @@ class TalaashStore extends ChangeNotifier {
         actorId: _uid,
         actorName: name,
         actorPhoto: photoUrl.isEmpty ? null : photoUrl,
+        type: type,
       ),
     );
   }
@@ -2874,8 +3011,25 @@ class TalaashStore extends ChangeNotifier {
       );
     } else {
       followingIds = {...followingIds}..remove(m.uid);
+      mutedAuthorIds = {...mutedAuthorIds}..remove(m.uid);
+      m.mutedByMe = false;
     }
     _write(_product.setFollow(uid, m.uid!, next));
+    refresh();
+  }
+
+  /// Mute/unmute a followed author's follower notifications
+  /// (follows doc `muted`). Following itself is unchanged.
+  void toggleMuteAuthor(TMember m) {
+    final uid = _uid;
+    if (uid == null || m.uid == null || m.uid == uid) return;
+    if (!followingIds.contains(m.uid)) return;
+    final next = !m.mutedByMe;
+    m.mutedByMe = next;
+    mutedAuthorIds = next
+        ? {...mutedAuthorIds, m.uid!}
+        : ({...mutedAuthorIds}..remove(m.uid));
+    _write(_product.setMuted(uid, m.uid!, next));
     refresh();
   }
 

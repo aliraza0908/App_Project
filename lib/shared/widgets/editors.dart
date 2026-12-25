@@ -766,6 +766,14 @@ class _EntryEditorState extends State<EntryEditor> {
                         toast(context, 'Select a photo before publishing');
                         return;
                       }
+                      // Validate before uploading: a rejected post
+                      // must not leave an orphaned image behind
+                      // (unsigned uploads cannot be deleted after).
+                      final preError = s.postPublishError(a.text.trim());
+                      if (preError != null) {
+                        toast(context, preError);
+                        return;
+                      }
                       String? url;
                       if (kind == 'Photo') {
                         url = await uploadPicked('posts');
@@ -1115,28 +1123,35 @@ class _AuthEditorState extends State<AuthEditor> {
           return;
         }
         if (cardRoute && cardBytes != null) {
+          // Account exists first; now the card goes to private
+          // Storage and only then is the account set pending with
+          // its card path. On failure the half-made account is
+          // rolled back (profile + Auth user + any card object),
+          // so the student can simply sign up again instead of
+          // being stuck pending with no card on file.
           setState(() => cardUploading = true);
           try {
-            final url = await s.uploadImage(
-              'student-card',
-              cardBytes!,
-              cardName ?? 'student-card.jpg',
-            );
-            await s.requestVerification(
-              'Student card',
-              cardUrl: url,
+            await s.submitStudentCardVerification(
+              cardBytes: cardBytes!,
+              cardFilename: cardName ?? 'student-card.jpg',
               institute: institute.text.trim(),
               degreeValue: degree.text.trim(),
               semesterValue: semester,
               roll: roll.text.trim(),
             );
           } catch (_) {
-            if (mounted) {
-              toast(
-                context,
-                'Account ban gaya hai. Student card profile se dobara lagayein.',
-              );
-            }
+            final rolledBack = await vm.deleteAccount(password.text);
+            if (!mounted) return;
+            setState(() => cardUploading = false);
+            toast(
+              context,
+              rolledBack
+                  ? 'Student card upload nahi ho saka, account nahi bana. Dobara koshish karein.'
+                  : 'Account ban gaya hai. Student card profile se dobara lagayein.',
+            );
+            if (rolledBack) return;
+            Nav.go(context, 'email_verification');
+            return;
           } finally {
             if (mounted) setState(() => cardUploading = false);
           }

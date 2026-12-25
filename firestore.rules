@@ -178,7 +178,15 @@ service cloud.firestore {
             || d.province in ['', 'Punjab', 'Sindh', 'Khyber Pakhtunkhwa',
                               'Balochistan', 'Gilgit-Baltistan',
                               'Azad Jammu and Kashmir',
-                              'Islamabad Capital Territory']);
+                              'Islamabad Capital Territory'])
+        // Student card: only the owner's canonical PRIVATE Storage
+        // path may be stored (student-cards/{uid}/card.<ext>) —
+        // never another user's card, never a URL.
+        && (!('studentCardPath' in d) || d.studentCardPath == ''
+            || (d.studentCardPath is string
+                && d.studentCardPath.matches(
+                     'student-cards/' + userId
+                     + '/card\\.(jpg|jpeg|png|webp|gif)')));
     }
 
     // Opportunities (scholarship/internship/job/gig) with fake
@@ -311,6 +319,12 @@ service cloud.firestore {
         && request.resource.data.get('endorsements', 0) == 0
         && (!('email' in request.resource.data)
             || request.resource.data.email == request.auth.token.email)
+        // No student-card URL or path at account creation: the
+        // account is created first, the card is uploaded to private
+        // Storage second, and only then is the path set. A public
+        // http(s) card URL is never accepted as a new write.
+        && request.resource.data.get('studentCardUrl', '') == ''
+        && request.resource.data.get('studentCardPath', '') == ''
         && validStructureFields(request.resource.data, userId);
       allow update: if isOwner(userId)
         && resource.data.get('banned', false) != true
@@ -334,6 +348,12 @@ service cloud.firestore {
                 && request.resource.data.get('verificationStatus', '') == 'pending'))
         && request.resource.data.get('companyStatus', '')
              == resource.data.get('companyStatus', '')
+        // Legacy public studentCardUrl: it may stay as-is or be
+        // removed (re-upload/withdraw), but a NEW http(s) card URL
+        // write is rejected — new cards are private paths only.
+        && (request.resource.data.get('studentCardUrl', '')
+              == resource.data.get('studentCardUrl', '')
+            || request.resource.data.get('studentCardUrl', '') == '')
         && (!('phone' in request.resource.data)
             || request.resource.data.phone == null
             || (request.resource.data.phone is string
@@ -1070,14 +1090,22 @@ service cloud.firestore {
 
     // Follows: doc id is followerId_targetId, created/deleted only
     // by the follower. Counts live on user docs (counter rules above).
+    // `muted` lets a follower silence an author's follower
+    // notifications without unfollowing.
     match /follows/{followId} {
       allow read: if signedIn();
       allow create: if canWrite()
         && request.resource.data.followerId == request.auth.uid
         && request.resource.data.targetId is string
         && request.resource.data.targetId != request.auth.uid
+        && (!('muted' in request.resource.data)
+            || request.resource.data.muted is bool)
         && followId == request.auth.uid + '_' + request.resource.data.targetId;
-      allow update: if false;
+      // Only the follower, and only the mute flag.
+      allow update: if canWrite()
+        && resource.data.followerId == request.auth.uid
+        && changedOnly(['muted', 'updatedAt'])
+        && request.resource.data.muted is bool;
       allow delete: if signedIn()
         && (resource.data.followerId == request.auth.uid
             || resource.data.targetId == request.auth.uid);

@@ -23,7 +23,10 @@ explains what data the app collects and why.
   uploaded to **Cloudinary**, our media host, and served from there.
   Only upload images you have the right to share; payment screenshots
   should show the transaction details needed for verification and
-  nothing more.
+  nothing more. **Student card images are the exception:** they are
+  stored privately in Firebase Storage, readable only by you and
+  platform admins verifying your student status — never served from
+  a public link.
 - **Payment data:** for escrow funding and Talaash Premium, we store
   the JazzCash/Easypaisa **Transaction ID (TID)** you submit, the
   amount, the order/plan it belongs to, an optional payment screenshot,
@@ -62,8 +65,9 @@ Deletion immediately removes: your sign-in account and profile
 portfolio, saved items, connections, follows, notifications, reviews
 and endorsements involving you, reports you submitted, unpaid
 Premium requests, pending applications with no money in escrow, your
-likes on other people's posts, and the text of messages you sent
-(shown to the other person as "Message deleted").
+likes on other people's posts, the text of messages you sent
+(shown to the other person as "Message deleted"), and your student
+card image in private storage.
 
 Some records are kept after deletion, only for the reasons stated:
 escrow records where money was funded, released or refunded, and

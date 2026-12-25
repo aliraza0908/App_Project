@@ -131,14 +131,11 @@ class MyProfilePage extends StatelessWidget {
     );
     if (ok != true || !context.mounted || cardBytes == null) return;
     try {
-      final url = await store.uploadImage(
-        'student-card',
-        cardBytes!,
-        cardName ?? 'student-card.jpg',
-      );
-      await store.requestVerification(
-        'Student card',
-        cardUrl: url,
+      // Private Storage upload (owner + admin read only); only the
+      // object path is stored, never a public URL.
+      await store.submitStudentCardVerification(
+        cardBytes: cardBytes!,
+        cardFilename: cardName ?? 'student-card.jpg',
         institute: institute.text.trim(),
         degreeValue: degree.text.trim(),
         semesterValue: semester,
@@ -787,6 +784,31 @@ class MyProfilePage extends StatelessWidget {
                   : 'Request verification',
               icon: Icons.badge_outlined,
               onTap: () => _requestVerification(context),
+            ),
+          ],
+          if (!s.myVerified &&
+              (s.studentCardPath.isNotEmpty ||
+                  s.studentCardUrl.isNotEmpty)) ...[
+            const SizedBox(height: 10),
+            TButton(
+              'Withdraw student card',
+              outline: true,
+              icon: Icons.delete_outline_rounded,
+              onTap: () async {
+                try {
+                  await s.withdrawVerification();
+                  if (context.mounted) {
+                    toast(context, 'Student card withdrawn and deleted');
+                  }
+                } catch (_) {
+                  if (context.mounted) {
+                    toast(
+                      context,
+                      'Could not withdraw the card. Please try again.',
+                    );
+                  }
+                }
+              },
             ),
           ],
         ]),

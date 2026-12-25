@@ -46,6 +46,22 @@ service firebase.storage {
       allow delete: if request.auth != null
         && (request.auth.uid == userId || isAdmin());
     }
+    // Student cards (identity documents): student-cards/{uid}/card.<ext>
+    // Owner + admin read ONLY — never any signed-in user, and the app
+    // stores just this path in Firestore, never a download URL.
+    // Owner writes one canonical image object, 5 MB maximum.
+    match /student-cards/{userId}/{fileName} {
+      allow read: if request.auth != null
+        && (request.auth.uid == userId || isAdmin());
+      allow create, update: if request.auth != null
+        && !isBanned()
+        && request.auth.uid == userId
+        && fileName.matches('card\\.(jpg|jpeg|png|webp|gif)')
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if request.auth != null
+        && (request.auth.uid == userId || isAdmin());
+    }
     match /{allPaths=**} {
       allow read, write: if false;
     }

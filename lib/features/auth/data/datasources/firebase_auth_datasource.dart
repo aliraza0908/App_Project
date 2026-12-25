@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import '../../../../core/config/access_config.dart';
+import '../../../media/data/student_card_storage.dart';
 
 /// Datasource (data layer): the only place that talks to Firebase Auth
 /// and the users/{uid} profile document for authentication.
@@ -199,7 +200,8 @@ class FirebaseAuthDatasource {
       for (final e in profile.entries)
         if (!const {'verified', 'banned', 'premiumUntil', 'followers',
               'following', 'profileViews', 'endorsements', 'role', 'email',
-              'companyStatus', 'showPhone'}
+              'companyStatus', 'showPhone', 'studentCardUrl',
+              'studentCardPath'}
             .contains(e.key))
           e.key: e.value,
       // Company approval: new client pages wait for admin approval.
@@ -452,6 +454,10 @@ class FirebaseAuthDatasource {
         } catch (_) {}
       }
     } catch (_) {}
+    // Private student card object (student-cards/{uid}/...) goes
+    // with the account; best-effort so a Storage hiccup cannot
+    // trap the user in an account they asked to delete.
+    await StudentCardStorage().deleteAllFor(uid);
     // Profile last: if this fails the account still exists and the
     // user can retry, instead of a headless Auth user.
     await _db.collection('users').doc(uid).delete();

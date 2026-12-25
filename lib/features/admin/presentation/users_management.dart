@@ -5,6 +5,7 @@ import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../../shared/widgets/states.dart';
 import 'ban_actions.dart';
+import 'student_card_image.dart';
 import 'verification_actions.dart';
 
 class UsersManagementPage extends StatelessWidget {
@@ -82,23 +83,8 @@ class UsersManagementPage extends StatelessWidget {
                             ),
                           ),
                         ],
-                        if (m.studentCardUrl.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
-                            child: Image.network(
-                              m.studentCardUrl,
-                              height: 220,
-                              width: double.infinity,
-                              fit: BoxFit.contain,
-                              errorBuilder: (_, _, _) =>
-                                  secondary('Card image could not load.'),
-                            ),
-                          ),
-                        ] else ...[
-                          const SizedBox(height: 10),
-                          secondary('No card image uploaded yet.'),
-                        ],
+                        const SizedBox(height: 12),
+                        StudentCardImage(member: m),
                         const SizedBox(height: 12),
                         Row(
                           children: [

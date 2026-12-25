@@ -114,6 +114,17 @@ class ProductRepository extends FirestoreRepository {
           .where((t) => t.isNotEmpty)
           .toSet());
 
+  /// targetId -> muted, for everyone [uid] follows. A muted author
+  /// stays followed but sends this user no follower notifications.
+  Stream<Map<String, bool>> watchFollowingStates(String uid) => _follows
+      .where('followerId', isEqualTo: uid)
+      .snapshots()
+      .map((s) => {
+            for (final d in s.docs)
+              if ((d.data()['targetId'] as String? ?? '').isNotEmpty)
+                d.data()['targetId'] as String: d.data()['muted'] == true,
+          });
+
   /// Real follower uids of a user/company page — used to notify
   /// followers when a company publishes a post or project.
   Stream<Set<String>> watchFollowers(String uid) => _follows
@@ -124,6 +135,26 @@ class ProductRepository extends FirestoreRepository {
           .where((t) => t.isNotEmpty)
           .toSet());
 
+  /// followerId -> muted, for [uid]'s followers. Muted followers
+  /// still count as followers; they are only skipped when the
+  /// author fans out follower notifications.
+  Stream<Map<String, bool>> watchFollowerStates(String uid) => _follows
+      .where('targetId', isEqualTo: uid)
+      .snapshots()
+      .map((s) => {
+            for (final d in s.docs)
+              if ((d.data()['followerId'] as String? ?? '').isNotEmpty)
+                d.data()['followerId'] as String: d.data()['muted'] == true,
+          });
+
+  /// Mute/unmute an author's follower notifications without
+  /// unfollowing. Rules allow the follower to change only `muted`.
+  Future<void> setMuted(String followerId, String targetId, bool muted) =>
+      _follows.doc('${followerId}_$targetId').update({
+        'muted': muted,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
   Future<void> setFollow(String followerId, String targetId, bool follow) async {
     final batch = db.batch();
     final ref = _follows.doc('${followerId}_$targetId');
@@ -131,6 +162,7 @@ class ProductRepository extends FirestoreRepository {
       batch.set(ref, {
         'followerId': followerId,
         'targetId': targetId,
+        'muted': false,
         'createdAt': FieldValue.serverTimestamp(),
       });
     } else {

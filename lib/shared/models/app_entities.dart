@@ -146,6 +146,7 @@ class TMember {
     this.endorsements = 0,
     this.completedOrders = 0,
     this.followingByMe = false,
+    this.mutedByMe = false,
     this.premium = false,
     this.role = '',
     this.discoverable = true,
@@ -162,6 +163,7 @@ class TMember {
     this.degree = '',
     this.rollNumber = '',
     this.studentCardUrl = '',
+    this.studentCardPath = '',
     this.email = '',
     this.cgpa,
     this.skillsText = '',
@@ -195,6 +197,10 @@ class TMember {
   int endorsements;
   int completedOrders;
   bool followingByMe;
+
+  /// I follow this author but muted their follower notifications
+  /// (follows/{me}_{uid}.muted).
+  bool mutedByMe;
   bool premium;
 
   /// Real profile fields (users/{uid}); empty/true defaults mean
@@ -209,7 +215,15 @@ class TMember {
   String verificationNote;
   String verificationMethod;
   String company, businessType, industry, city, degree;
-  String rollNumber, studentCardUrl, email;
+  String rollNumber, email;
+
+  /// Legacy public Cloudinary URL (pre-private-storage cards).
+  /// Read-only: new cards never write this; admin UI marks it legacy.
+  String studentCardUrl;
+
+  /// Private Firebase Storage object path
+  /// `student-cards/{uid}/card.<ext>` — not a URL, owner+admin read.
+  String studentCardPath;
 
   /// LinkedIn-style profile sections, stored as lists of
   /// {title, detail, year} maps on users/{uid}.

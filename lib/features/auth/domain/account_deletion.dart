@@ -9,6 +9,7 @@ library;
 /// Deleted immediately when the account is deleted.
 const accountDeletionRemoves = <String>[
   'Your sign-in account and profile (including payout number)',
+  'Your student card image (private storage)',
   'Your posts, gigs, projects and portfolio',
   'Your saved items, connections, follows and notifications',
   'Reviews and endorsements involving you',

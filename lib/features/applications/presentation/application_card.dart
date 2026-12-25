@@ -76,7 +76,10 @@ class ApplicationCard extends StatelessWidget {
         const SizedBox(height: 12),
         Wrap(spacing: 6, runSpacing: 6, children: [
           tag(a.status),
-          tag('Payment: ${paymentStatusLabel(a.paymentStatus)}'),
+          if (a.targetType == 'opportunity')
+            tag('Opportunity — no fee, no escrow')
+          else
+            tag('Payment: ${paymentStatusLabel(a.paymentStatus)}'),
           if (a.amount > 0) tag('PKR ${a.amount}'),
           if (a.paymentMethod != null)
             tag(manualPaymentMethodLabel(a.paymentMethod)),
@@ -148,7 +151,8 @@ class ApplicationCard extends StatelessWidget {
                 : 'Accepted. Fund escrow so the work can start safely.'),
           if (a.status == 'Accepted' &&
               a.paymentStatus != 'funded' &&
-              a.paymentStatus != 'released')
+              a.paymentStatus != 'released' &&
+              a.paymentStatus != 'not_applicable')
             secondary('Completed unlocks after escrow is funded.'),
         ],
         if (isApplicant &&

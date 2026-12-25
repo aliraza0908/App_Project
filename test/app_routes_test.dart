@@ -4,13 +4,13 @@ import 'package:talaash_app/core/router.dart';
 import 'package:talaash_app/main.dart';
 
 void main() {
-  test('All 60 screen routes exist and have unique names', () {
-    expect(Nav.entries.length, 60);
-    expect(Nav.entries.map((item) => item.path).toSet().length, 60);
+  test('All 64 screen routes exist and have unique names', () {
+    expect(Nav.entries.length, 64);
+    expect(Nav.entries.map((item) => item.path).toSet().length, 64);
     expect(Nav.entries.where((item) => item.role == 'auth').length, 8);
-    expect(Nav.entries.where((item) => item.role == 'student').length, 27);
-    expect(Nav.entries.where((item) => item.role == 'client').length, 16);
-    expect(Nav.entries.where((item) => item.role == 'admin').length, 9);
+    expect(Nav.entries.where((item) => item.role == 'student').length, 28);
+    expect(Nav.entries.where((item) => item.role == 'client').length, 18);
+    expect(Nav.entries.where((item) => item.role == 'admin').length, 10);
   });
 
   testWidgets('Launches its branded splash screen instead of Flutter Demo', (tester) async {

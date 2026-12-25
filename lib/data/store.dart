@@ -732,6 +732,12 @@ class TalaashStore extends ChangeNotifier {
   /// optional (null = not shared, never shown as 0).
   double? cgpa;
   String location = '';
+
+  /// Opportunity-eligibility profile fields (users/{uid}): gender
+  /// '' | 'female' | 'male' ('' = not shared) and province.
+  /// Eligibility gates read these; missing values block with an
+  /// "add it to your profile" reason instead of guessing.
+  String gender = '', province = '';
   List<ProfileEntry> profileProjects = [];
   List<ProfileEntry> internships = [];
   String companyId = '', companyName = '', companyRole = '';
@@ -965,6 +971,8 @@ class TalaashStore extends ChangeNotifier {
     achievements = [];
     cgpa = null;
     location = '';
+    gender = '';
+    province = '';
     profileProjects = [];
     internships = [];
     companyId = '';
@@ -1436,6 +1444,8 @@ class TalaashStore extends ChangeNotifier {
       achievements = profileEntriesFrom(profile['achievements']);
       cgpa = (profile['cgpa'] as num?)?.toDouble();
       location = profile['location'] as String? ?? location;
+      gender = profile['gender'] as String? ?? '';
+      province = profile['province'] as String? ?? '';
       profileProjects = profileEntriesFrom(profile['projects']);
       internships = profileEntriesFrom(profile['internships']);
       companyId = profile['companyId'] as String? ?? '';
@@ -1553,6 +1563,9 @@ class TalaashStore extends ChangeNotifier {
     String? nextCompanyId,
     String? nextCompanyName,
     String? nextCompanyRole,
+    String? nextGender,
+    String? nextProvince,
+    String? nextCity,
   }) {
     name = nextName;
     about = nextAbout;
@@ -1572,6 +1585,9 @@ class TalaashStore extends ChangeNotifier {
     if (nextCompanyId != null) companyId = nextCompanyId;
     if (nextCompanyName != null) companyName = nextCompanyName;
     if (nextCompanyRole != null) companyRole = nextCompanyRole;
+    if (nextGender != null) gender = nextGender;
+    if (nextProvince != null) province = nextProvince;
+    if (nextCity != null) city = nextCity;
     final uid = _uid;
     if (uid != null) {
       _write(
@@ -1597,6 +1613,9 @@ class TalaashStore extends ChangeNotifier {
           if (nextCompanyId != null) 'companyId': nextCompanyId,
           if (nextCompanyName != null) 'companyName': nextCompanyName,
           if (nextCompanyRole != null) 'companyRole': nextCompanyRole,
+          if (nextGender != null) 'gender': nextGender,
+          if (nextProvince != null) 'province': nextProvince,
+          if (nextCity != null) 'city': nextCity,
         }),
       );
     }

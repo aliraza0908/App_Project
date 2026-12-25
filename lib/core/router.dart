@@ -59,6 +59,10 @@ import '../features/admin/presentation/platform_settings.dart';
 import '../features/admin/presentation/payment_verification.dart';
 import '../features/product/presentation/product_screens.dart';
 import '../features/company/presentation/company_page.dart';
+import '../features/opportunities/presentation/admin_opportunities.dart';
+import '../features/opportunities/presentation/my_opportunities.dart';
+import '../features/opportunities/presentation/opportunities_page.dart';
+import '../features/opportunities/presentation/opportunity_form.dart';
 
 class ScreenEntry {
   final String path, title, role;
@@ -488,6 +492,34 @@ class Nav {
       'admin',
       Icons.verified_outlined,
       (ctx) => const AdminProductQueuePage(),
+    ),
+    ScreenEntry(
+      'opportunities',
+      'Opportunities',
+      'student',
+      Icons.school_outlined,
+      (ctx) => const OpportunitiesPage(),
+    ),
+    ScreenEntry(
+      'post_opportunity',
+      'Post Opportunity',
+      'client',
+      Icons.work_outline,
+      (ctx) => const OpportunityFormPage(),
+    ),
+    ScreenEntry(
+      'my_opportunities',
+      'My Opportunities',
+      'client',
+      Icons.work_outline,
+      (ctx) => const MyOpportunitiesPage(),
+    ),
+    ScreenEntry(
+      'admin_opportunities',
+      'Opportunity Moderation',
+      'admin',
+      Icons.shield_outlined,
+      (ctx) => const AdminOpportunitiesPage(),
     ),
   ];
 

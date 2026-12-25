@@ -755,6 +755,7 @@ class TPage extends StatelessWidget {
       else
         (Icons.person_outline, 'My profile', 'my_profile'),
       if (store.role == 'student') ...[
+        (Icons.school_outlined, 'Opportunities', 'opportunities'),
         (Icons.work_outline, 'My gigs', 'my_gigs'),
         (Icons.folder_outlined, 'Portfolio', 'portfolio'),
         (Icons.bookmark_border, 'Saved items', 'saved_items'),
@@ -764,6 +765,8 @@ class TPage extends StatelessWidget {
       ],
       if (store.role == 'client') ...[
         (Icons.work_outline, 'My projects', 'my_projects'),
+        (Icons.school_outlined, 'My opportunities', 'my_opportunities'),
+        (Icons.add_rounded, 'Post opportunity', 'post_opportunity'),
       ],
       // Both roles buy AND sell (gig buyer = applicant, project
       // seller = applicant), so both get the full application +
@@ -789,6 +792,11 @@ class TPage extends StatelessWidget {
           Icons.school_outlined,
           'Endorsements & Premium',
           'admin_product_queue',
+        ),
+        (
+          Icons.shield_outlined,
+          'Opportunity moderation',
+          'admin_opportunities',
         ),
       ],
       (Icons.notifications_none_rounded, 'Notifications', 'notifications'),

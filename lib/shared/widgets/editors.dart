@@ -12,6 +12,8 @@ import '../../core/theme.dart';
 import '../../core/config/access_config.dart';
 import '../../core/parity.dart';
 import '../../core/structure.dart';
+import '../../features/opportunities/domain/opportunity.dart'
+    show pakistanProvinces;
 
 class EntryEditor extends StatefulWidget {
   const EntryEditor({super.key, required this.mode, this.initialKind});
@@ -46,6 +48,9 @@ class _EntryEditorState extends State<EntryEditor> {
       internships = TextEditingController(),
       affiliationRole = TextEditingController();
   String affiliationCompanyId = '';
+  // Opportunity-eligibility fields (users/{uid}.gender/province).
+  String gender = '';
+  String province = '';
   String businessType = 'Startup';
   String industry = 'Technology';
   bool photoRemoved = false;
@@ -179,6 +184,9 @@ class _EntryEditorState extends State<EntryEditor> {
         internships.text = formatProfileEntries(s.internships);
         affiliationRole.text = s.companyRole;
         affiliationCompanyId = s.companyId;
+        gender = s.gender;
+        province = s.province;
+        if (city.text.isEmpty) city.text = s.city;
         MemberDirectory.fetchProfile(s.uid).then((doc) {
           if (!mounted || doc == null) return;
           setState(() {
@@ -204,6 +212,10 @@ class _EntryEditorState extends State<EntryEditor> {
             }
             if (affiliationCompanyId.isEmpty) {
               affiliationCompanyId = doc['companyId'] as String? ?? '';
+            }
+            if (gender.isEmpty) gender = doc['gender'] as String? ?? '';
+            if (province.isEmpty) {
+              province = doc['province'] as String? ?? '';
             }
             final bt = doc['businessType'] as String? ?? '';
             if (businessTypes.contains(bt)) businessType = bt;
@@ -483,6 +495,65 @@ class _EntryEditorState extends State<EntryEditor> {
                       hint: '3.50',
                       helper: 'Between 0 and 4. Leave blank to not share it.',
                       validator: Cgpa.validate,
+                    ),
+                    const Text(
+                      'Gender (optional)',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      initialValue: gender,
+                      items: const [
+                        DropdownMenuItem(
+                          value: '',
+                          child: Text('Prefer not to say'),
+                        ),
+                        DropdownMenuItem(value: 'female', child: Text('Female')),
+                        DropdownMenuItem(value: 'male', child: Text('Male')),
+                      ],
+                      onChanged: (v) => setState(() => gender = v ?? ''),
+                    ),
+                    const SizedBox(height: 6),
+                    secondary(
+                      'Used only to check eligibility for '
+                      'opportunities (e.g. women-only scholarships).',
+                    ),
+                    const SizedBox(height: 15),
+                    const Text(
+                      'Province (optional)',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      initialValue: pakistanProvinces.contains(province)
+                          ? province
+                          : '',
+                      items: [
+                        const DropdownMenuItem(
+                          value: '',
+                          child: Text('Not specified'),
+                        ),
+                        for (final p in pakistanProvinces)
+                          DropdownMenuItem(value: p, child: Text(p)),
+                      ],
+                      onChanged: (v) => setState(() => province = v ?? ''),
+                    ),
+                    const SizedBox(height: 15),
+                    TInput(
+                      'City (optional)',
+                      controller: city,
+                      maxLength: Limits.city,
+                      icon: Icons.location_city_outlined,
+                      hint: 'Your city',
+                      helper:
+                          'Used for opportunity eligibility '
+                          '(e.g. Sahiwal-only internships).',
                     ),
                     TInput(
                       'Projects (optional)',
@@ -765,6 +836,9 @@ class _EntryEditorState extends State<EntryEditor> {
                         nextCompanyRole: affiliationCompanyId.isEmpty
                             ? ''
                             : affiliationRole.text.trim(),
+                        nextGender: gender,
+                        nextProvince: province,
+                        nextCity: city.text.trim(),
                       );
                       await MemberDirectory.updateOwnProfile(s.uid, {
                         'headline': headline.text.trim(),

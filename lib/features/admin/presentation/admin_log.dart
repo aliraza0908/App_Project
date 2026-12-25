@@ -77,5 +77,8 @@ String adminActionLabel(String action) => switch (action) {
   'resolve_dispute_refund' => 'Resolved dispute: refunded to payer',
   'resolve_dispute_keep' => 'Resolved dispute: escrow kept',
   'platform_setting' => 'Changed platform setting',
+  'approve_opportunity' => 'Approved opportunity',
+  'reject_opportunity' => 'Rejected opportunity',
+  'remove_opportunity' => 'Removed opportunity',
   _ => action,
 };

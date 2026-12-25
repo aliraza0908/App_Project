@@ -158,7 +158,105 @@ service cloud.firestore {
         && (!('companyName' in d)
             || (d.companyName is string && d.companyName.size() <= 80))
         && (!('companyRole' in d)
-            || (d.companyRole is string && d.companyRole.size() <= 60));
+            || (d.companyRole is string && d.companyRole.size() <= 60))
+        // Opportunity-eligibility profile fields.
+        && (!('gender' in d) || d.gender in ['', 'female', 'male'])
+        && (!('province' in d)
+            || d.province in ['', 'Punjab', 'Sindh', 'Khyber Pakhtunkhwa',
+                              'Balochistan', 'Gilgit-Baltistan',
+                              'Azad Jammu and Kashmir',
+                              'Islamabad Capital Territory']);
+    }
+
+    // Opportunities (scholarship/internship/job/gig) with fake
+    // protection: deadline is REQUIRED and future, a fee is never
+    // allowed on an internship/scholarship, company posts are
+    // created pending and only an admin can approve them.
+    function validOpportunity(d) {
+      return d.keys().hasOnly(['type', 'title', 'organization',
+              'description', 'deadline', 'ownerId', 'ownerName', 'status',
+              'city', 'province', 'fee', 'externalUrl', 'sourceUrl',
+              'eligibilityGender', 'eligibilityProvince',
+              'eligibilityCity', 'minCgpa', 'eligibleDegrees',
+              'minSemester', 'maxSemester', 'applicationsCount',
+              'postedByAdmin', 'verifiedBy', 'verifiedAt',
+              'rejectionReason', 'createdAt', 'updatedAt'])
+        && d.type in ['scholarship', 'internship', 'job', 'gig']
+        && d.title is string && d.title.size() >= 5 && d.title.size() <= 120
+        && d.organization is string
+        && d.organization.size() >= 2 && d.organization.size() <= 120
+        && d.description is string
+        && d.description.size() >= 20 && d.description.size() <= 3000
+        && d.deadline is timestamp && d.deadline > request.time
+        && d.ownerId is string && d.ownerName is string
+        && d.ownerName.size() <= 120
+        && d.status in ['pending', 'approved', 'rejected', 'removed']
+        && d.city is string && d.city.size() <= 60
+        && d.province is string && d.province.size() <= 60
+        && d.fee is int && d.fee >= 0 && d.fee <= 1000000
+        && (!(d.type in ['internship', 'scholarship']) || d.fee == 0)
+        && d.externalUrl is string && d.externalUrl.size() <= 1000
+        && (d.externalUrl == '' || d.externalUrl.matches('https://.*'))
+        && d.sourceUrl is string && d.sourceUrl.size() <= 1000
+        && (d.sourceUrl == '' || d.sourceUrl.matches('https://.*'))
+        && d.eligibilityGender in ['all', 'female', 'male']
+        && d.eligibilityProvince in ['', 'Punjab', 'Sindh',
+              'Khyber Pakhtunkhwa', 'Balochistan', 'Gilgit-Baltistan',
+              'Azad Jammu and Kashmir', 'Islamabad Capital Territory']
+        && d.eligibilityCity is string && d.eligibilityCity.size() <= 60
+        && (d.minCgpa == null
+            || (d.minCgpa is number && d.minCgpa >= 0 && d.minCgpa <= 4))
+        && d.eligibleDegrees is list && d.eligibleDegrees.size() <= 10
+        && d.minSemester is int && d.minSemester >= 0 && d.minSemester <= 12
+        && d.maxSemester is int && d.maxSemester >= 0 && d.maxSemester <= 12
+        && (d.minSemester == 0 || d.maxSemester == 0
+            || d.minSemester <= d.maxSemester)
+        && d.applicationsCount is int
+        && d.postedByAdmin is bool
+        && d.verifiedBy is string
+        && d.rejectionReason is string && d.rejectionReason.size() <= 500;
+    }
+    // Server-side eligibility: the applicant's own profile must pass
+    // every gate on the opportunity, so a tampered client cannot
+    // apply ineligible (the app shows the same reasons beforehand).
+    function opportunityEligible(o) {
+      let p = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return p.get('role', '') == 'student'
+        && (o.get('eligibilityGender', 'all') == 'all'
+              || p.get('gender', '') == o.eligibilityGender)
+        && (o.get('eligibilityProvince', '') == ''
+            || p.get('province', '').lower()
+                 == o.eligibilityProvince.lower())
+        && (o.get('eligibilityCity', '') == ''
+            || p.get('city', '').lower() == o.eligibilityCity.lower())
+        && (o.get('minCgpa', null) == null
+            || (p.get('cgpa', null) is number && p.cgpa >= o.minCgpa))
+        && (o.get('eligibleDegrees', []).size() == 0
+            || p.get('degree', '') in o.eligibleDegrees)
+        && (o.get('minSemester', 0) == 0
+            || p.get('semester', 0) >= o.minSemester)
+        && (o.get('maxSemester', 0) == 0
+            || p.get('semester', 0) <= o.maxSemester);
+    }
+    // An opportunity application is only valid against a live,
+    // admin-approved, unexpired listing owned by ownerId, from an
+    // eligible applicant. Amount is always 0 (checked at create).
+    function validOpportunityApplication(d) {
+      return exists(/databases/$(database)/documents/opportunities/$(d.targetId))
+        && get(/databases/$(database)/documents/opportunities/$(d.targetId))
+             .data.status == 'approved'
+        && get(/databases/$(database)/documents/opportunities/$(d.targetId))
+             .data.deadline > request.time
+        && get(/databases/$(database)/documents/opportunities/$(d.targetId))
+             .data.ownerId == d.ownerId
+        && opportunityEligible(
+             get(/databases/$(database)/documents/opportunities/$(d.targetId)).data);
+    }
+    function myRole() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid))
+            .data.get('role', '')
+        : '';
     }
 
     // Profiles: signed-in users can discover each other; only the
@@ -384,6 +482,74 @@ service cloud.firestore {
         && (resource.data.authorId == request.auth.uid || isAdmin());
     }
 
+    // Opportunities: approved listings are public to signed-in
+    // users; pending/rejected/removed are owner + admin only, so a
+    // company post is invisible until an admin approves it. Expired
+    // approved listings stay readable (detail/admin Expired badge)
+    // but the app hides them from lists and applications to them
+    // are denied below (deadline must be future).
+    match /opportunities/{opportunityId} {
+      allow read: if signedIn() && (
+        resource.data.status == 'approved'
+        || resource.data.ownerId == request.auth.uid
+        || isAdmin()
+      );
+      // Company post: pending only, never self-verified.
+      allow create: if canWrite()
+        && myRole() == 'client'
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.postedByAdmin == false
+        && request.resource.data.verifiedBy == ''
+        && request.resource.data.applicationsCount == 0
+        && validOpportunity(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      // Admin adds a real verified opportunity manually: source
+      // link required, verified stamp is the admin + now.
+      allow create: if isAdmin()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'approved'
+        && request.resource.data.postedByAdmin == true
+        && request.resource.data.verifiedBy == request.auth.uid
+        && request.resource.data.verifiedAt == request.time
+        && request.resource.data.sourceUrl.size() >= 8
+        && request.resource.data.applicationsCount == 0
+        && validOpportunity(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      // Admin moderation: approve (verified stamp, deadline must
+      // still be future), reject with reason, or remove a fake.
+      allow update: if isAdmin()
+        && changedOnly(['status', 'reviewedBy', 'reviewedAt',
+                        'rejectionReason', 'verifiedBy', 'verifiedAt',
+                        'updatedAt'])
+        && request.resource.data.status
+             in ['approved', 'rejected', 'removed']
+        && request.resource.data.reviewedBy == request.auth.uid
+        && request.resource.data.reviewedAt == request.time
+        && request.resource.data.rejectionReason is string
+        && request.resource.data.rejectionReason.size() <= 500
+        && (request.resource.data.status != 'approved'
+            || (resource.data.deadline > request.time
+                && request.resource.data.verifiedBy == request.auth.uid
+                && request.resource.data.verifiedAt == request.time));
+      // Owner withdraws their own listing.
+      allow update: if canWrite()
+        && resource.data.ownerId == request.auth.uid
+        && changedOnly(['status', 'updatedAt'])
+        && request.resource.data.status == 'removed';
+      // Applicant moves the counter exactly +1 on a live listing.
+      allow update: if canWrite()
+        && request.auth.uid != resource.data.ownerId
+        && resource.data.status == 'approved'
+        && resource.data.deadline > request.time
+        && changedOnly(['applicationsCount', 'updatedAt'])
+        && counterStep('applicationsCount', 1);
+      allow delete: if signedIn()
+        && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+
     // Applications: applicant + target owner (+ admin) only.
     match /applications/{applicationId} {
       allow read: if signedIn() && (
@@ -397,18 +563,28 @@ service cloud.firestore {
         && request.resource.data.ownerId.size() >= 1
         && request.resource.data.ownerId != request.auth.uid
         && request.resource.data.status == 'Pending'
-        && request.resource.data.targetType in ['gig', 'project']
         && request.resource.data.targetId is string
         && request.resource.data.targetId.size() >= 1
         && request.resource.data.targetId.size() <= 200
         && request.resource.data.amount is int
-        && request.resource.data.amount > 0
-        && request.resource.data.amount <= 10000000
         && request.resource.data.message is string
         && request.resource.data.message.size() >= 1
         && request.resource.data.message.size() <= 2000
-        && (!('paymentStatus' in request.resource.data)
-            || request.resource.data.paymentStatus == 'pending')
+        && (
+          // Gig/project order: escrow amount, payment starts pending.
+          (request.resource.data.targetType in ['gig', 'project']
+            && request.resource.data.amount > 0
+            && request.resource.data.amount <= 10000000
+            && (!('paymentStatus' in request.resource.data)
+                || request.resource.data.paymentStatus == 'pending'))
+          // Opportunity application: always free (amount 0, no
+          // escrow), only to a live approved listing the applicant
+          // is eligible for (see validOpportunityApplication).
+          || (request.resource.data.targetType == 'opportunity'
+            && request.resource.data.amount == 0
+            && request.resource.data.paymentStatus == 'not_applicable'
+            && validOpportunityApplication(request.resource.data))
+        )
         && (!('packageName' in request.resource.data)
             || request.resource.data.packageName in ['', 'Basic', 'Standard', 'Premium'])
         && (!('packagePrice' in request.resource.data)
@@ -434,11 +610,12 @@ service cloud.firestore {
             && request.resource.data.status in ['Accepted', 'Rejected'])
           || (resource.data.status == 'Accepted'
             && request.resource.data.status == 'Rejected'
-            && resource.data.get('paymentStatus', 'pending') == 'pending')
+            && resource.data.get('paymentStatus', 'pending')
+                 in ['pending', 'not_applicable'])
           || (resource.data.status == 'Accepted'
             && request.resource.data.status == 'Completed'
             && resource.data.get('paymentStatus', 'pending')
-                 in ['funded', 'released'])
+                 in ['funded', 'released', 'not_applicable'])
         );
       // Applicant withdraws their own Pending/Shortlisted application.
       allow update: if canWrite()

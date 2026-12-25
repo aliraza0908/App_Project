@@ -323,29 +323,37 @@ bool matchesSkills({
 /// Who pays escrow for an application. Gig: the applicant is the
 /// BUYER ordering the owner's gig, so the applicant pays. Project:
 /// the owner is the client who posted the project, so the owner pays
-/// the applicant (the student who will do the work).
+/// the applicant (the student who will do the work). Opportunity
+/// applications never involve money — nobody pays.
 String? applicationPayerId({
   required String targetType,
   required String? applicantId,
   required String? ownerId,
-}) =>
-    targetType == 'gig' ? applicantId : ownerId;
+}) => switch (targetType) {
+  'gig' => applicantId,
+  'opportunity' => null,
+  _ => ownerId,
+};
 
 /// Who receives the money on release (the seller): gig owner for a
-/// gig order, applicant for a project.
+/// gig order, applicant for a project, nobody for an opportunity.
 String? applicationSellerId({
   required String targetType,
   required String? applicantId,
   required String? ownerId,
-}) =>
-    targetType == 'gig' ? ownerId : applicantId;
+}) => switch (targetType) {
+  'gig' => ownerId,
+  'opportunity' => null,
+  _ => applicantId,
+};
 
 /// Gated application status flow:
 ///   Pending -> Shortlisted -> Accepted -> Completed
 ///   Pending/Shortlisted -> Rejected | Withdrawn (applicant withdraws)
 ///   Accepted -> Rejected only while escrow is still unpaid.
-/// Completed requires escrow funded or released. Rejected, Withdrawn
-/// and Completed are terminal.
+/// Completed requires escrow funded or released — except opportunity
+/// applications (paymentStatus 'not_applicable'), which have no
+/// escrow step at all. Rejected, Withdrawn and Completed are terminal.
 bool canTransitionApplicationStatus(
   String from,
   String to, {
@@ -358,8 +366,11 @@ bool canTransitionApplicationStatus(
       ('Shortlisted', 'Accepted') => true,
       ('Shortlisted', 'Rejected') => true,
       ('Shortlisted', 'Withdrawn') => true,
-      ('Accepted', 'Rejected') => paymentStatus == 'pending',
+      ('Accepted', 'Rejected') =>
+        paymentStatus == 'pending' || paymentStatus == 'not_applicable',
       ('Accepted', 'Completed') =>
-        paymentStatus == 'funded' || paymentStatus == 'released',
+        paymentStatus == 'funded' ||
+        paymentStatus == 'released' ||
+        paymentStatus == 'not_applicable',
       _ => false,
     };

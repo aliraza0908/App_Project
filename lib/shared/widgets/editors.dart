@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'media.dart';
 import '../../data/member_directory.dart';
+import '../../data/roll_claims.dart';
 import '../../data/store.dart';
 import 'guards.dart';
 import 'pieces.dart';
@@ -14,6 +16,7 @@ import '../../core/parity.dart';
 import '../../core/structure.dart';
 import '../../features/opportunities/domain/opportunity.dart'
     show pakistanProvinces;
+import '../../features/student/domain/linkedin_profile.dart';
 
 class EntryEditor extends StatefulWidget {
   const EntryEditor({super.key, required this.mode, this.initialKind});
@@ -48,6 +51,15 @@ class _EntryEditorState extends State<EntryEditor> {
       internships = TextEditingController(),
       affiliationRole = TextEditingController();
   String affiliationCompanyId = '';
+  // LinkedIn-style profile fields (username / services /
+  // experience / interests / contact privacy).
+  final username = TextEditingController(),
+      services = TextEditingController(),
+      experience = TextEditingController(),
+      interests = TextEditingController(),
+      phone = TextEditingController();
+  String contactPrivacy = 'connections';
+  bool showPhone = false;
   // Opportunity-eligibility fields (users/{uid}.gender/province).
   String gender = '';
   String province = '';
@@ -57,6 +69,11 @@ class _EntryEditorState extends State<EntryEditor> {
   String category = 'Development';
   bool initialized = false;
   String kind = 'Update';
+  String audience = 'anyone';
+  DateTime? scheduledAt;
+  DateTime? eventAt;
+  final eventLocation = TextEditingController();
+  final pollOptions = List.generate(4, (_) => TextEditingController());
   Uint8List? mediaBytes;
   String? mediaName;
   bool uploading = false;
@@ -87,6 +104,55 @@ class _EntryEditorState extends State<EntryEditor> {
     }
   }
 
+  Future<void> pickVideo() async {
+    try {
+      final XFile? file = await picker.pickVideo(
+        source: ImageSource.gallery,
+        maxDuration: const Duration(minutes: 2),
+      );
+      if (file == null || !mounted) return;
+      final size = await file.length();
+      if (size > 20 * 1024 * 1024) {
+        if (mounted) {
+          toast(context, 'Choose a video smaller than 20 MB');
+        }
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        kind = 'Video';
+        mediaBytes = bytes;
+        mediaName = file.name;
+      });
+    } catch (error) {
+      if (mounted) toast(context, 'Video selection unavailable: $error');
+    }
+  }
+
+  Future<void> pickDocument() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf'],
+        withData: true,
+      );
+      final file = result?.files.firstOrNull;
+      if (file == null || file.bytes == null || !mounted) return;
+      if (file.size > 10 * 1024 * 1024) {
+        toast(context, 'Choose a PDF smaller than 10 MB');
+        return;
+      }
+      setState(() {
+        kind = 'Document';
+        mediaBytes = file.bytes;
+        mediaName = file.name;
+      });
+    } catch (error) {
+      if (mounted) toast(context, 'Document selection unavailable: $error');
+    }
+  }
+
   Future<String?> uploadPicked(String folder) async {
     if (mediaBytes == null || mediaName == null) return null;
     final s = TalaashScope.of(context);
@@ -95,14 +161,24 @@ class _EntryEditorState extends State<EntryEditor> {
       uploadProgress = 0;
     });
     try {
-      final url = await s.uploadImage(
-        folder,
-        mediaBytes!,
-        mediaName!,
-        onProgress: (v) {
-          if (mounted) setState(() => uploadProgress = v);
-        },
-      );
+      final url = kind == 'Document'
+          ? await s.uploadChatAttachment(mediaBytes!, mediaName!)
+          : kind == 'Video'
+          ? await s.uploadVideo(
+              mediaBytes!,
+              mediaName!,
+              onProgress: (v) {
+                if (mounted) setState(() => uploadProgress = v);
+              },
+            )
+          : await s.uploadImage(
+              folder,
+              mediaBytes!,
+              mediaName!,
+              onProgress: (v) {
+                if (mounted) setState(() => uploadProgress = v);
+              },
+            );
       return url;
     } catch (e) {
       if (mounted) toast(context, '$e');
@@ -162,6 +238,15 @@ class _EntryEditorState extends State<EntryEditor> {
     profileProjects.dispose();
     internships.dispose();
     affiliationRole.dispose();
+    username.dispose();
+    services.dispose();
+    experience.dispose();
+    interests.dispose();
+    phone.dispose();
+    eventLocation.dispose();
+    for (final c in pollOptions) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -172,8 +257,26 @@ class _EntryEditorState extends State<EntryEditor> {
     if (!initialized) {
       initialized = true;
       if (widget.initialKind != null &&
-          ['Update', 'Photo', 'Project'].contains(widget.initialKind))
+          [
+            'Update',
+            'Photo',
+            'Video',
+            'Article',
+            'Project',
+            'Event',
+            'Celebration',
+            'Poll',
+            'Document',
+          ].contains(widget.initialKind)) {
         kind = widget.initialKind!;
+        // Home Video/Photo shortcuts open the picker straight away.
+        if (mode == 'create_post' && (kind == 'Photo' || kind == 'Video')) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            kind == 'Video' ? pickVideo() : pickMedia('Photo');
+          });
+        }
+      }
       if (mode == 'edit_profile') {
         education.text = formatProfileEntries(s.education);
         certificates.text = formatProfileEntries(s.certificates);
@@ -184,28 +287,62 @@ class _EntryEditorState extends State<EntryEditor> {
         internships.text = formatProfileEntries(s.internships);
         affiliationRole.text = s.companyRole;
         affiliationCompanyId = s.companyId;
+        username.text = s.username;
+        services.text = formatProfileEntries(s.services);
+        experience.text = formatProfileEntries(s.experience);
+        interests.text = s.interests.join(', ');
+        phone.text = s.phone;
+        contactPrivacy = s.contactPrivacy;
+        showPhone = s.showPhone;
+        if (headline.text.isEmpty) headline.text = s.headline;
         gender = s.gender;
         province = s.province;
         if (city.text.isEmpty) city.text = s.city;
         MemberDirectory.fetchProfile(s.uid).then((doc) {
           if (!mounted || doc == null) return;
           setState(() {
-            headline.text = doc['headline'] as String? ?? '';
+            if (headline.text.isEmpty) {
+              headline.text = doc['headline'] as String? ?? '';
+            }
+            if (username.text.isEmpty) {
+              username.text = doc['username'] as String? ?? '';
+            }
+            if (services.text.isEmpty) {
+              services.text = formatProfileEntries(
+                profileEntriesFrom(doc['services']),
+              );
+            }
+            if (experience.text.isEmpty) {
+              experience.text = formatProfileEntries(
+                profileEntriesFrom(doc['experience']),
+              );
+            }
+            if (interests.text.isEmpty) {
+              interests.text = interestsFrom(doc['interests']).join(', ');
+            }
+            if (phone.text.isEmpty) phone.text = doc['phone'] as String? ?? '';
+            contactPrivacy = ContactPrivacy.fromValue(
+              doc['contactPrivacy'],
+            ).value;
+            showPhone = doc['showPhone'] == true;
             university.text = doc['university'] as String? ?? '';
             location.text = doc['location'] as String? ?? '';
             company.text = doc['company'] as String? ?? '';
             city.text = doc['city'] as String? ?? '';
-            if (degree.text.isEmpty) degree.text = doc['degree'] as String? ?? '';
+            if (degree.text.isEmpty)
+              degree.text = doc['degree'] as String? ?? '';
             if (cgpa.text.isEmpty) {
               cgpa.text = Cgpa.format((doc['cgpa'] as num?)?.toDouble());
             }
             if (profileProjects.text.isEmpty) {
-              profileProjects.text =
-                  formatProfileEntries(profileEntriesFrom(doc['projects']));
+              profileProjects.text = formatProfileEntries(
+                profileEntriesFrom(doc['projects']),
+              );
             }
             if (internships.text.isEmpty) {
-              internships.text =
-                  formatProfileEntries(profileEntriesFrom(doc['internships']));
+              internships.text = formatProfileEntries(
+                profileEntriesFrom(doc['internships']),
+              );
             }
             if (affiliationRole.text.isEmpty) {
               affiliationRole.text = doc['companyRole'] as String? ?? '';
@@ -318,6 +455,100 @@ class _EntryEditorState extends State<EntryEditor> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (isPost) ...[
+                  Row(
+                    children: [
+                      avatar(
+                        s.name.isEmpty ? 'You' : s.name,
+                        radius: 18,
+                        photoUrl: s.photoUrl.isEmpty ? null : s.photoUrl,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.name.isEmpty ? 'You' : s.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            DropdownButton<String>(
+                              value: audience,
+                              isDense: true,
+                              underline: const SizedBox.shrink(),
+                              items: const [
+                                DropdownMenuItem(
+                                  value: 'anyone',
+                                  child: Text('Anyone'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'connections',
+                                  child: Text('Connections only'),
+                                ),
+                              ],
+                              onChanged: (v) =>
+                                  setState(() => audience = v ?? audience),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: scheduledAt == null
+                            ? 'Schedule post'
+                            : 'Scheduled — tap to change',
+                        onPressed: () async {
+                          final date = await showDatePicker(
+                            context: context,
+                            firstDate: DateTime.now(),
+                            lastDate: DateTime.now().add(
+                              const Duration(days: 90),
+                            ),
+                            initialDate:
+                                scheduledAt ??
+                                DateTime.now().add(const Duration(days: 1)),
+                          );
+                          if (date == null || !context.mounted) return;
+                          final time = await showTimePicker(
+                            context: context,
+                            initialTime: TimeOfDay.fromDateTime(
+                              scheduledAt ?? DateTime.now(),
+                            ),
+                          );
+                          if (time == null) return;
+                          setState(
+                            () => scheduledAt = DateTime(
+                              date.year,
+                              date.month,
+                              date.day,
+                              time.hour,
+                              time.minute,
+                            ),
+                          );
+                        },
+                        icon: Icon(
+                          scheduledAt == null
+                              ? Icons.schedule_rounded
+                              : Icons.schedule_send_rounded,
+                          color: scheduledAt == null ? null : Pal.tealDeep,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (scheduledAt != null)
+                    Row(
+                      children: [
+                        secondary(
+                          'Scheduled for ${scheduledAt!.day}/${scheduledAt!.month}/${scheduledAt!.year} '
+                          '${scheduledAt!.hour.toString().padLeft(2, '0')}:${scheduledAt!.minute.toString().padLeft(2, '0')}',
+                        ),
+                        TextButton(
+                          onPressed: () => setState(() => scheduledAt = null),
+                          child: const Text('Post now instead'),
+                        ),
+                      ],
+                    ),
+                  const SizedBox(height: 8),
                   TInput(
                     'What have you been working on?',
                     controller: a,
@@ -337,13 +568,27 @@ class _EntryEditorState extends State<EntryEditor> {
                   Wrap(
                     spacing: 9,
                     children: [
-                      for (final k in ['Update', 'Photo', 'Project'])
+                      for (final k in [
+                        'Update',
+                        'Photo',
+                        'Video',
+                        'Article',
+                        'Project',
+                        'Event',
+                        'Celebration',
+                        'Poll',
+                        'Document',
+                      ])
                         ChoiceChip(
                           label: Text(k),
                           selected: kind == k,
                           onSelected: (_) {
                             if (k == 'Photo') {
                               pickMedia(k);
+                            } else if (k == 'Video') {
+                              pickVideo();
+                            } else if (k == 'Document') {
+                              pickDocument();
                             } else {
                               setState(() {
                                 kind = k;
@@ -355,10 +600,127 @@ class _EntryEditorState extends State<EntryEditor> {
                         ),
                     ],
                   ),
-                  SelectedMediaPreview(bytes: mediaBytes, name: mediaName),
+                  SelectedMediaPreview(
+                    bytes: mediaBytes,
+                    name: mediaName,
+                    video: kind == 'Video',
+                  ),
+                  if (kind == 'Poll') ...[
+                    const SizedBox(height: 10),
+                    for (var i = 0; i < pollOptions.length; i++)
+                      TInput(
+                        'Option ${i + 1}${i < 2 ? '' : ' (optional)'}',
+                        controller: pollOptions[i],
+                        maxLength: 80,
+                      ),
+                  ],
+                  if (kind == 'Event') ...[
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final date = await showDatePicker(
+                          context: context,
+                          firstDate: DateTime.now(),
+                          lastDate: DateTime.now().add(
+                            const Duration(days: 365),
+                          ),
+                          initialDate:
+                              eventAt ??
+                              DateTime.now().add(const Duration(days: 7)),
+                        );
+                        if (date == null || !context.mounted) return;
+                        final time = await showTimePicker(
+                          context: context,
+                          initialTime: TimeOfDay.fromDateTime(
+                            eventAt ?? DateTime.now(),
+                          ),
+                        );
+                        if (time == null) return;
+                        setState(
+                          () => eventAt = DateTime(
+                            date.year,
+                            date.month,
+                            date.day,
+                            time.hour,
+                            time.minute,
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.event_rounded),
+                      label: Text(
+                        eventAt == null
+                            ? 'Pick event date & time'
+                            : '${eventAt!.day}/${eventAt!.month}/${eventAt!.year} '
+                                  '${eventAt!.hour.toString().padLeft(2, '0')}:${eventAt!.minute.toString().padLeft(2, '0')}',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TInput(
+                      'Event location (optional)',
+                      controller: eventLocation,
+                      maxLength: 120,
+                      icon: Icons.place_outlined,
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 4,
+                    children: [
+                      for (final (icon, label, action)
+                          in <(IconData, String, VoidCallback)>[
+                            (
+                              Icons.videocam_outlined,
+                              'Video',
+                              () => pickVideo(),
+                            ),
+                            (
+                              Icons.photo_outlined,
+                              'Photo',
+                              () => pickMedia('Photo'),
+                            ),
+                            (
+                              Icons.event_rounded,
+                              'Event',
+                              () => setState(() => kind = 'Event'),
+                            ),
+                            (
+                              Icons.celebration_outlined,
+                              'Celebration',
+                              () => setState(() => kind = 'Celebration'),
+                            ),
+                            (
+                              Icons.work_outline,
+                              'Job',
+                              () => Nav.go(
+                                context,
+                                s.role == 'client'
+                                    ? 'create_gig'
+                                    : 'opportunities',
+                              ),
+                            ),
+                            (
+                              Icons.poll_outlined,
+                              'Poll',
+                              () => setState(() => kind = 'Poll'),
+                            ),
+                            (
+                              Icons.description_outlined,
+                              'Document',
+                              () => pickDocument(),
+                            ),
+                          ])
+                        TextButton.icon(
+                          onPressed: action,
+                          icon: Icon(icon, size: 18),
+                          label: Text(label),
+                        ),
+                    ],
+                  ),
                   const SizedBox(height: 12),
                   secondary(
-                    'Photos upload to your Talaash storage and appear in the feed.',
+                    kind == 'Article'
+                        ? 'Articles are long-form posts. Write the full piece above.'
+                        : 'Photos and videos upload to your Talaash storage and appear in the feed.',
                   ),
                 ] else if (isProfile) ...[
                   TInput(
@@ -375,6 +737,16 @@ class _EntryEditorState extends State<EntryEditor> {
                     icon: Icons.badge_outlined,
                     hint: 'Flutter developer · AI enthusiast',
                     helper: 'Shown under your name, LinkedIn-style. Optional.',
+                  ),
+                  TInput(
+                    'Username (optional)',
+                    controller: username,
+                    icon: Icons.alternate_email_rounded,
+                    hint: 'ali-raza',
+                    helper:
+                        'Your public link: talaash.microx.tech/in/username. '
+                        'Lowercase letters, numbers and hyphens.',
+                    validator: (v) => usernameError(v ?? ''),
                   ),
                   TInput(
                     'About (optional)',
@@ -489,8 +861,9 @@ class _EntryEditorState extends State<EntryEditor> {
                     TInput(
                       'CGPA (optional)',
                       controller: cgpa,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                       icon: Icons.grade_outlined,
                       hint: '3.50',
                       helper: 'Between 0 and 4. Leave blank to not share it.',
@@ -511,7 +884,10 @@ class _EntryEditorState extends State<EntryEditor> {
                           value: '',
                           child: Text('Prefer not to say'),
                         ),
-                        DropdownMenuItem(value: 'female', child: Text('Female')),
+                        DropdownMenuItem(
+                          value: 'female',
+                          child: Text('Female'),
+                        ),
                         DropdownMenuItem(value: 'male', child: Text('Male')),
                       ],
                       onChanged: (v) => setState(() => gender = v ?? ''),
@@ -561,7 +937,8 @@ class _EntryEditorState extends State<EntryEditor> {
                       maxLines: 3,
                       icon: Icons.folder_special_outlined,
                       hint: 'Talaash app | Flutter + Firebase | 2026',
-                      helper: 'One entry per line: Project | Tools / detail | Year.',
+                      helper:
+                          'One entry per line: Project | Tools / detail | Year.',
                     ),
                     TInput(
                       'Internships (optional)',
@@ -572,6 +949,74 @@ class _EntryEditorState extends State<EntryEditor> {
                       helper: 'One entry per line: Role | Company | Year.',
                     ),
                   ],
+                  TInput(
+                    'Services (optional)',
+                    controller: services,
+                    maxLines: 3,
+                    icon: Icons.design_services_outlined,
+                    hint: 'Flutter app UI | From PKR 15,000 | 3 days',
+                    helper:
+                        'One service per line: Service | Detail | Price/time.',
+                  ),
+                  TInput(
+                    'Experience (optional)',
+                    controller: experience,
+                    maxLines: 3,
+                    icon: Icons.work_outline_rounded,
+                    hint: 'Freelance Flutter Developer | Remote | 2025-2026',
+                    helper: 'One entry per line: Role | Company | Period.',
+                  ),
+                  TInput(
+                    'Interests (optional)',
+                    controller: interests,
+                    icon: Icons.interests_outlined,
+                    hint: 'AI, startups, TechVoyage Society',
+                    helper: 'Separate interests with commas (max 20).',
+                  ),
+                  const Text(
+                    'Contact info privacy',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    initialValue: contactPrivacy,
+                    items: [
+                      for (final option in ContactPrivacy.values)
+                        DropdownMenuItem(
+                          value: option.value,
+                          child: Text(option.label),
+                        ),
+                    ],
+                    onChanged: (v) =>
+                        setState(() => contactPrivacy = v ?? contactPrivacy),
+                  ),
+                  const SizedBox(height: 6),
+                  secondary(
+                    'Who can see your email and phone on your profile. '
+                    'Connections-only is the safe default.',
+                  ),
+                  const SizedBox(height: 15),
+                  TInput(
+                    'Phone (optional)',
+                    controller: phone,
+                    keyboardType: TextInputType.phone,
+                    icon: Icons.phone_outlined,
+                    hint: '03XX-XXXXXXX',
+                    helper: 'Only shown when the switch below is on.',
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Show phone in contact info',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    value: showPhone,
+                    onChanged: (v) => setState(() => showPhone = v),
+                  ),
+                  const SizedBox(height: 10),
                   const Text(
                     'Company affiliation (optional)',
                     style: TextStyle(
@@ -755,15 +1200,43 @@ class _EntryEditorState extends State<EntryEditor> {
                   ),
                 ],
                 const SizedBox(height: 14),
-                LoadingButton(
-                  label: isEdit ? 'Save changes' : 'Publish',
-                  icon: Icons.check_rounded,
-                  busy: uploading,
-                  onTap: () async {
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: a,
+                  builder: (context, value, _) => LoadingButton(
+                    label: isPost
+                        ? (scheduledAt != null ? 'Schedule' : 'Post')
+                        : isEdit
+                        ? 'Save changes'
+                        : 'Publish',
+                    icon: Icons.check_rounded,
+                    busy: uploading,
+                    onTap: isPost && value.text.trim().isEmpty
+                        ? null
+                        : () async {
                     if (uploading || !keyForm.currentState!.validate()) return;
                     if (isPost) {
                       if (kind == 'Photo' && mediaName == null) {
                         toast(context, 'Select a photo before publishing');
+                        return;
+                      }
+                      if (kind == 'Video' && mediaName == null) {
+                        toast(context, 'Select a video before publishing');
+                        return;
+                      }
+                      if (kind == 'Document' && mediaName == null) {
+                        toast(context, 'Select a PDF before publishing');
+                        return;
+                      }
+                      final options = pollOptions
+                          .map((c) => c.text.trim())
+                          .where((t) => t.isNotEmpty)
+                          .toList();
+                      if (kind == 'Poll' && options.length < 2) {
+                        toast(context, 'Add at least two poll options');
+                        return;
+                      }
+                      if (kind == 'Event' && eventAt == null) {
+                        toast(context, 'Pick the event date and time');
                         return;
                       }
                       // Validate before uploading: a rejected post
@@ -775,7 +1248,9 @@ class _EntryEditorState extends State<EntryEditor> {
                         return;
                       }
                       String? url;
-                      if (kind == 'Photo') {
+                      if (kind == 'Photo' ||
+                          kind == 'Video' ||
+                          kind == 'Document') {
                         url = await uploadPicked('posts');
                         if (url == null) return;
                       }
@@ -786,12 +1261,22 @@ class _EntryEditorState extends State<EntryEditor> {
                         mediaBytes: mediaBytes,
                         mediaName: mediaName,
                         mediaUrl: url,
+                        audience: audience,
+                        scheduledAt: scheduledAt,
+                        pollOptions: kind == 'Poll' ? options : const [],
+                        eventAt: kind == 'Event' ? eventAt : null,
+                        eventLocation: kind == 'Event'
+                            ? eventLocation.text.trim()
+                            : '',
                       );
                       if (postError != null) {
                         toast(context, postError);
                         return;
                       }
-                      toast(context, 'Post published');
+                      toast(
+                        context,
+                        scheduledAt != null ? 'Post scheduled' : 'Post published',
+                      );
                       Nav.replace(context, 'student_home');
                     } else if (isProfile) {
                       final affiliationError = Affiliation.validate(
@@ -801,6 +1286,14 @@ class _EntryEditorState extends State<EntryEditor> {
                       );
                       if (affiliationError != null) {
                         toast(context, affiliationError);
+                        return;
+                      }
+                      final usernameClaimError = await s.claimUsername(
+                        username.text,
+                      );
+                      if (!context.mounted) return;
+                      if (usernameClaimError != null) {
+                        toast(context, usernameClaimError);
                         return;
                       }
                       String? url;
@@ -830,10 +1323,8 @@ class _EntryEditorState extends State<EntryEditor> {
                         nextDegree: degree.text.trim(),
                         nextCgpa: Cgpa.parse(cgpa.text),
                         clearCgpa: cgpa.text.trim().isEmpty,
-                        nextProjects:
-                            parseProfileEntries(profileProjects.text),
-                        nextInternships:
-                            parseProfileEntries(internships.text),
+                        nextProjects: parseProfileEntries(profileProjects.text),
+                        nextInternships: parseProfileEntries(internships.text),
                         nextCompanyId: affiliationCompanyId,
                         nextCompanyName: affiliated == null
                             ? ''
@@ -847,6 +1338,13 @@ class _EntryEditorState extends State<EntryEditor> {
                         nextGender: gender,
                         nextProvince: province,
                         nextCity: city.text.trim(),
+                        nextHeadline: headline.text.trim(),
+                        nextServices: parseProfileEntries(services.text),
+                        nextExperience: parseProfileEntries(experience.text),
+                        nextInterests: parseInterests(interests.text),
+                        nextContactPrivacy: contactPrivacy,
+                        nextPhone: phone.text.trim(),
+                        nextShowPhone: showPhone,
                       );
                       await MemberDirectory.updateOwnProfile(s.uid, {
                         'headline': headline.text.trim(),
@@ -949,7 +1447,8 @@ class _EntryEditorState extends State<EntryEditor> {
                         Nav.replace(context, 'my_projects');
                       }
                     }
-                  },
+                        },
+                  ),
                 ),
               ],
             ),
@@ -1086,7 +1585,7 @@ class _AuthEditorState extends State<AuthEditor> {
         final cardRoute =
             isStudent && verificationMethod == StudentVerification.methodCard;
         if (cardRoute && cardBytes == null) {
-          toast(context, 'Student card ki tasveer lagayein.');
+          toast(context, 'Please upload a photo of your student card.');
           return;
         }
         final profile = <String, dynamic>{
@@ -1139,15 +1638,17 @@ class _AuthEditorState extends State<AuthEditor> {
               semesterValue: semester,
               roll: roll.text.trim(),
             );
-          } catch (_) {
+          } catch (e) {
             final rolledBack = await vm.deleteAccount(password.text);
             if (!mounted) return;
             setState(() => cardUploading = false);
             toast(
               context,
-              rolledBack
-                  ? 'Student card upload nahi ho saka, account nahi bana. Dobara koshish karein.'
-                  : 'Account ban gaya hai. Student card profile se dobara lagayein.',
+              e is RollClaimTakenException
+                  ? e.message
+                  : rolledBack
+                  ? 'Your student card could not be uploaded and your account was not created. Please try again.'
+                  : 'Your account has been created. Please upload your student card again from your profile.',
             );
             if (rolledBack) return;
             Nav.go(context, 'email_verification');
@@ -1560,8 +2061,7 @@ class _AuthEditorState extends State<AuthEditor> {
                       controller: institute,
                       maxLength: Limits.institute,
                       validator:
-                          verificationMethod ==
-                              StudentVerification.methodCard
+                          verificationMethod == StudentVerification.methodCard
                           ? requiredText
                           : null,
                       icon: Icons.account_balance_outlined,
@@ -1574,8 +2074,7 @@ class _AuthEditorState extends State<AuthEditor> {
                       controller: degree,
                       maxLength: Limits.degree,
                       validator:
-                          verificationMethod ==
-                              StudentVerification.methodCard
+                          verificationMethod == StudentVerification.methodCard
                           ? requiredText
                           : null,
                       icon: Icons.school_outlined,
@@ -1605,8 +2104,9 @@ class _AuthEditorState extends State<AuthEditor> {
                     TInput(
                       'CGPA (optional)',
                       controller: cgpa,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                       icon: Icons.grade_outlined,
                       hint: '3.50',
                       helper: 'Between 0 and 4. Leave blank to not share it.',
@@ -1624,7 +2124,7 @@ class _AuthEditorState extends State<AuthEditor> {
                     if (verificationMethod ==
                         StudentVerification.methodCard) ...[
                       secondary(
-                        'Student card ki tasveer lagayein, verification ke baad account active ho jayega.',
+                        'Upload a photo of your student card. Your account will be activated after verification.',
                       ),
                       const SizedBox(height: 12),
                       TInput(
@@ -1666,7 +2166,7 @@ class _AuthEditorState extends State<AuthEditor> {
                           icon: const Icon(Icons.badge_outlined),
                           label: Text(
                             cardName == null
-                                ? 'Student card ki tasveer lagayein'
+                                ? 'Upload a photo of your student card'
                                 : 'Card selected: $cardName',
                           ),
                         ),

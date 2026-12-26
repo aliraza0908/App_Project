@@ -360,7 +360,11 @@ bool canTransitionApplicationStatus(
   required String paymentStatus,
 }) =>
     switch ((from, to)) {
+      ('Pending', 'Viewed') => true,
       ('Pending', 'Shortlisted') => true,
+      ('Viewed', 'Shortlisted') => true,
+      ('Viewed', 'Rejected') => true,
+      ('Viewed', 'Withdrawn') => true,
       ('Pending', 'Rejected') => true,
       ('Pending', 'Withdrawn') => true,
       ('Shortlisted', 'Accepted') => true,

@@ -37,10 +37,12 @@ import 'feed_guard.dart';
 import 'notification_repository.dart';
 import 'product_repository.dart';
 import '../features/product/domain/product_logic.dart';
+import '../features/student/domain/linkedin_profile.dart';
 import 'portfolio_repository.dart';
 import 'post_repository.dart';
 import 'project_repository.dart';
 import 'report_repository.dart';
+import 'roll_claims.dart';
 import 'saved_repository.dart';
 import 'user_repository.dart';
 import '../shared/models/app_entities.dart';
@@ -568,6 +570,22 @@ class TalaashStore extends ChangeNotifier {
     );
   }
 
+  /// Uploads a post video (MP4/MOV/WebM); returns download URL.
+  Future<String> uploadVideo(
+    Uint8List bytes,
+    String filename, {
+    void Function(double)? onProgress,
+  }) {
+    final uid = _uid;
+    if (uid == null) throw const MediaException('Please sign in again.');
+    return mediaRepository.uploadVideo(
+      uid: uid,
+      bytes: bytes,
+      filename: filename,
+      onProgress: onProgress,
+    );
+  }
+
   String role = 'student';
   String name = '';
   String email = '';
@@ -692,6 +710,66 @@ class TalaashStore extends ChangeNotifier {
 
   String photoUrl = '';
 
+  /// LinkedIn-style profile fields (users/{uid}): headline, cover
+  /// banner, public username, Open-to-work, services / experience
+  /// sections, interest tags, contact-info privacy and the search
+  /// appearance counter. Defaults mean "not set"; contact details
+  /// are connections-only until the owner chooses otherwise.
+  String headline = '';
+  String coverUrl = '';
+  String username = '';
+  bool openToWork = false;
+  List<String> openTo = [];
+  String openToNote = '';
+  List<ProfileEntry> services = [];
+  List<ProfileEntry> experience = [];
+  List<String> interests = [];
+  String contactPrivacy = 'connections';
+  String phone = '';
+  bool showPhone = false;
+  int mySearchAppearances = 0;
+  List<ProfileEntry> featured = [];
+  int? birthdayMonth;
+  int? birthdayDay;
+  bool showBirthday = false;
+
+  /// People-you-may-know dismissals + Not-interested posts +
+  /// opportunity dismissals (real per-user state, never fake).
+  Set<String> dismissedPeople = {};
+  Set<String> hiddenPostIds = {};
+  Set<String> dismissedOpportunities = {};
+  List<String> oppPreferredTypes = [];
+  String oppPreferredCity = '';
+  bool oppAlerts = false;
+  Set<String> mutedChatUids = {};
+  Set<String> hiddenChatUids = {};
+
+  /// Saved opportunity ids from users/{uid}/saved.
+  Set<String> get savedOpportunityIds => {
+    for (final key in _savedDocKeys)
+      if (key.startsWith('opportunity_'))
+        key.substring('opportunity_'.length),
+  };
+
+  /// connections/{pairId} documents involving me, by other uid:
+  /// {status: pending|accepted, fromId, toId}.
+  final Map<String, Map<String, dynamic>> _connectionDocs = {};
+
+  /// My public profile link (username form when claimed).
+  String get publicProfileLink =>
+      publicProfileUrl(username: username, uid: _uid);
+
+  /// Private dashboard: real profile views, post impressions and
+  /// search appearances (see ProfileDashboard).
+  ProfileDashboard get myDashboard => dashboardFor(
+    profileViews: myProfileViews,
+    searchAppearances: mySearchAppearances,
+    myPosts: posts.where(isOwnPost),
+  );
+
+  /// Real connection count (relations where connected == true).
+  int get myConnections => members.where((m) => m.connected).length;
+
   /// LinkedIn-style profile sections (users/{uid} lists of
   /// {title, detail, year}); empty until the user adds real entries.
   List<ProfileEntry> education = [];
@@ -732,6 +810,10 @@ class TalaashStore extends ChangeNotifier {
   /// Legacy public card URL (read-only, admin marks it legacy) and
   /// the private Storage path new cards use. Never write the URL.
   String studentCardUrl = '', studentCardPath = '';
+
+  /// rollClaims document id for my institute+roll pair ('' for
+  /// legacy accounts that have not claimed yet).
+  String rollClaimId = '';
   String company = '', businessType = '', industry = '', city = '';
 
   /// Student CV + company affiliation (users/{uid}). CGPA is
@@ -747,12 +829,10 @@ class TalaashStore extends ChangeNotifier {
   List<ProfileEntry> profileProjects = [];
   List<ProfileEntry> internships = [];
   String companyId = '', companyName = '', companyRole = '';
-  String get affiliationLabel =>
-      Affiliation.label(companyName, companyRole);
+  String get affiliationLabel => Affiliation.label(companyName, companyRole);
 
   /// Company pages are client accounts; this is my page name.
-  String get companyDisplayNameValue =>
-      companyDisplayName(company, name);
+  String get companyDisplayNameValue => companyDisplayName(company, name);
 
   /// Real follower uids of my page (follows collection), for
   /// notifying followers when I publish as a company.
@@ -765,6 +845,8 @@ class TalaashStore extends ChangeNotifier {
   /// Authors I follow but muted (follows doc `muted: true`).
   Set<String> mutedAuthorIds = {};
   String verificationRejectionReason = '';
+  String myCompanyStatus = '';
+  String myCompanyRejectionReason = '';
 
   /// Pending/rejected student-card account: browse only.
   bool get verificationPending => StudentVerification.isPendingCard(
@@ -777,7 +859,7 @@ class TalaashStore extends ChangeNotifier {
     myVerificationStatus,
   );
   String get verificationBanner => verificationPending
-      ? 'Verification pending hai. Verification ke baad account active ho jayega.'
+      ? 'Verification is pending. Your account will be activated after verification.'
       : '';
   String get myBadgeLabel =>
       StudentVerification.badgeLabel(myVerificationMethod, myVerified);
@@ -810,6 +892,8 @@ class TalaashStore extends ChangeNotifier {
       .where((e) => e.studentId == _uid && e.status == 'approved')
       .toList();
   final Set<String> _viewedProfilesToday = {};
+  final Set<String> _impressedPostsSession = {};
+  final Set<String> _searchAppearancesToday = {};
   final Set<String> _viewedGigsSession = {};
 
   /// Posts already reported this session (one report per post per
@@ -991,11 +1075,40 @@ class TalaashStore extends ChangeNotifier {
     companyId = '';
     companyName = '';
     companyRole = '';
+    headline = '';
+    coverUrl = '';
+    username = '';
+    openToWork = false;
+    openTo = [];
+    openToNote = '';
+    services = [];
+    experience = [];
+    interests = [];
+    contactPrivacy = 'connections';
+    phone = '';
+    showPhone = false;
+    mySearchAppearances = 0;
+    featured = [];
+    birthdayMonth = null;
+    birthdayDay = null;
+    showBirthday = false;
+    dismissedPeople = {};
+    hiddenPostIds = {};
+    dismissedOpportunities = {};
+    oppPreferredTypes = [];
+    oppPreferredCity = '';
+    oppAlerts = false;
+    mutedChatUids = {};
+    hiddenChatUids = {};
+    _connectionDocs.clear();
+    _impressedPostsSession.clear();
+    _searchAppearancesToday.clear();
     myFollowerIds = {};
     mutedFollowerIds = {};
     mutedAuthorIds = {};
     studentCardUrl = '';
     studentCardPath = '';
+    rollClaimId = '';
     _reportedPostIds.clear();
     _lastOwnPostAt = null;
     _viewedProfilesToday.clear();
@@ -1082,6 +1195,24 @@ class TalaashStore extends ChangeNotifier {
               authorRole: d['authorRole'] as String? ?? '',
               createdAt: _timestampToDate(d['createdAt']),
               editedAt: _timestampToDate(d['editedAt']),
+              impressions: (d['impressions'] as num?)?.toInt() ?? 0,
+              audience: d['audience'] as String? ?? 'anyone',
+              scheduledAt: _timestampToDate(d['scheduledAt']),
+              pollOptions: (d['pollOptions'] as List? ?? const [])
+                  .map((e) => '$e')
+                  .toList(),
+              pollVotes: {
+                for (final e
+                    in (d['pollVotes'] as Map? ?? const {}).entries)
+                  '${e.key}': (e.value as num?)?.toInt() ?? -1,
+              },
+              reactions: {
+                for (final e
+                    in (d['reactions'] as Map? ?? const {}).entries)
+                  '${e.key}': '${e.value}',
+              },
+              eventAt: _timestampToDate(d['eventAt']),
+              eventLocation: d['eventLocation'] as String? ?? '',
             ),
           ),
         );
@@ -1183,6 +1314,10 @@ class TalaashStore extends ChangeNotifier {
               rollNumber: d['rollNumber'] as String? ?? '',
               studentCardUrl: d['studentCardUrl'] as String? ?? '',
               studentCardPath: d['studentCardPath'] as String? ?? '',
+              verificationRequestedAt: _timestampToDate(
+                d['verificationRequestedAt'],
+              ),
+              accountCreatedAt: _timestampToDate(d['createdAt']),
               email: d['email'] as String? ?? '',
               education: profileEntriesFrom(d['education']),
               certificates: profileEntriesFrom(d['certificates']),
@@ -1194,6 +1329,29 @@ class TalaashStore extends ChangeNotifier {
               companyId: d['companyId'] as String? ?? '',
               companyName: d['companyName'] as String? ?? '',
               companyRole: d['companyRole'] as String? ?? '',
+              coverUrl: d['coverUrl'] as String? ?? '',
+              username: d['username'] as String? ?? '',
+              openToWork: d['openToWork'] == true,
+              openTo: sanitizeOpenTo(d['openTo']),
+              openToNote: d['openToNote'] as String? ?? '',
+              services: profileEntriesFrom(d['services']),
+              experience: profileEntriesFrom(d['experience']),
+              interests: interestsFrom(d['interests']),
+              contactPrivacy: ContactPrivacy.fromValue(
+                d['contactPrivacy'],
+              ).value,
+              phone: d['phone'] as String? ?? '',
+              showPhone: d['showPhone'] == true,
+              searchAppearances: (d['searchAppearances'] as num?)?.toInt() ?? 0,
+              featured: profileEntriesFrom(d['featured']),
+              birthdayMonth: (d['birthdayMonth'] as num?)?.toInt(),
+              birthdayDay: (d['birthdayDay'] as num?)?.toInt(),
+              showBirthday: d['showBirthday'] == true,
+              affiliationChangedAt: _timestampToDate(
+                d['affiliationChangedAt'],
+              ),
+              lastActiveAt: _timestampToDate(d['lastActiveAt']),
+              connectionState: old?.connectionState ?? 'none',
             );
           }),
         );
@@ -1243,6 +1401,19 @@ class TalaashStore extends ChangeNotifier {
         ..clear()
         ..addEntries(docs.map((d) => MapEntry(d['_id'] as String, d)));
       _applyRelations();
+      notifyListeners();
+    });
+    _listen(_watchConnections(uid), (docs) {
+      _connectionDocs
+        ..clear()
+        ..addEntries(
+          docs.map((d) {
+            final from = d['fromId'] as String? ?? '';
+            final to = d['toId'] as String? ?? '';
+            return MapEntry(from == uid ? to : from, d);
+          }),
+        );
+      _applyConnections();
       notifyListeners();
     });
     _listen(WatchThreads(messageRepository)(uid), (threads) {
@@ -1336,6 +1507,10 @@ class TalaashStore extends ChangeNotifier {
   final Map<String, Map<String, dynamic>> _relations = {};
 
   void _applySaved() {
+    hiddenPostIds = {
+      for (final key in _savedDocKeys)
+        if (key.startsWith('hidden_')) key.substring('hidden_'.length),
+    };
     for (final p in posts) {
       p.saved = _savedDocKeys.contains('post_${p.docId}');
     }
@@ -1354,12 +1529,63 @@ class TalaashStore extends ChangeNotifier {
   void _applyRelations() {
     for (final m in members) {
       final rel = _relations[m.uid];
-      if (rel == null) continue;
-      m.connected = rel['connected'] == true;
-      m.shortlisted = rel['shortlisted'] == true;
-      m.blocked = rel['blocked'] == true;
+      if (rel != null) {
+        m.shortlisted = rel['shortlisted'] == true;
+        m.blocked = rel['blocked'] == true;
+        // Legacy one-way connection flag still counts until the
+        // pair has a real connections/{pairId} document.
+        if (!_connectionDocs.containsKey(m.uid)) {
+          m.connected = rel['connected'] == true;
+          m.connectionState = m.connected ? 'connected' : 'none';
+        }
+      }
+    }
+    _applyConnections();
+  }
+
+  Stream<List<Map<String, dynamic>>> _watchConnections(String uid) {
+    try {
+      return FirebaseFirestore.instance
+          .collection('connections')
+          .where('participants', arrayContains: uid)
+          .snapshots()
+          .map(
+            (snap) => [
+              for (final doc in snap.docs) {'_id': doc.id, ...doc.data()},
+            ],
+          );
+    } catch (_) {
+      return const Stream.empty();
     }
   }
+
+  /// Connection state per member from connections/{pairId}:
+  /// accepted = connected, pending from me = pending_sent,
+  /// pending to me = pending_received.
+  void _applyConnections() {
+    for (final m in members) {
+      final doc = _connectionDocs[m.uid];
+      if (doc == null) continue;
+      final status = doc['status'] as String? ?? '';
+      if (status == 'accepted') {
+        m.connected = true;
+        m.connectionState = 'connected';
+      } else if (status == 'pending') {
+        m.connected = false;
+        m.connectionState = doc['fromId'] == _uid
+            ? 'pending_sent'
+            : 'pending_received';
+      }
+    }
+  }
+
+  /// Invitations waiting for my answer / sent by me (real docs).
+  List<TMember> get receivedInvitations => members
+      .where((m) => m.connectionState == 'pending_received' && !m.blocked)
+      .toList();
+  List<TMember> get sentInvitations => members
+      .where((m) => m.connectionState == 'pending_sent' && !m.blocked)
+      .toList();
 
   TApplication _toTApplication(Application a) => TApplication(
     stableIntId(a.targetId),
@@ -1459,12 +1685,16 @@ class TalaashStore extends ChangeNotifier {
       studentCardUrl = profile['studentCardUrl'] as String? ?? studentCardUrl;
       studentCardPath =
           profile['studentCardPath'] as String? ?? studentCardPath;
+      rollClaimId = profile['rollClaimId'] as String? ?? rollClaimId;
       company = profile['company'] as String? ?? company;
       businessType = profile['businessType'] as String? ?? businessType;
       industry = profile['industry'] as String? ?? industry;
       city = profile['city'] as String? ?? city;
       verificationRejectionReason =
           profile['verificationRejectionReason'] as String? ?? '';
+      myCompanyStatus = profile['companyStatus'] as String? ?? myCompanyStatus;
+      myCompanyRejectionReason =
+          profile['companyRejectionReason'] as String? ?? '';
       premiumWaitlist = profile['premiumWaitlist'] == true;
       myFollowers = (profile['followers'] as num?)?.toInt() ?? 0;
       myFollowing = (profile['following'] as num?)?.toInt() ?? 0;
@@ -1482,6 +1712,52 @@ class TalaashStore extends ChangeNotifier {
       companyId = profile['companyId'] as String? ?? '';
       companyName = profile['companyName'] as String? ?? '';
       companyRole = profile['companyRole'] as String? ?? '';
+      headline = profile['headline'] as String? ?? headline;
+      coverUrl = profile['coverUrl'] as String? ?? '';
+      username = profile['username'] as String? ?? '';
+      openToWork = profile['openToWork'] == true;
+      openTo = sanitizeOpenTo(profile['openTo']);
+      openToNote = profile['openToNote'] as String? ?? '';
+      services = profileEntriesFrom(profile['services']);
+      experience = profileEntriesFrom(profile['experience']);
+      interests = interestsFrom(profile['interests']);
+      contactPrivacy = ContactPrivacy.fromValue(
+        profile['contactPrivacy'],
+      ).value;
+      phone = profile['phone'] as String? ?? '';
+      showPhone = profile['showPhone'] == true;
+      mySearchAppearances =
+          (profile['searchAppearances'] as num?)?.toInt() ?? 0;
+      featured = profileEntriesFrom(profile['featured']);
+      birthdayMonth = (profile['birthdayMonth'] as num?)?.toInt();
+      birthdayDay = (profile['birthdayDay'] as num?)?.toInt();
+      showBirthday = profile['showBirthday'] == true;
+      dismissedPeople = (profile['dismissedPeople'] as List? ?? const [])
+          .map((e) => '$e')
+          .toSet();
+      dismissedOpportunities =
+          (profile['dismissedOpportunities'] as List? ?? const [])
+              .map((e) => '$e')
+              .toSet();
+      oppPreferredTypes = (profile['oppPreferredTypes'] as List? ?? const [])
+          .map((e) => '$e')
+          .toList();
+      oppPreferredCity = profile['oppPreferredCity'] as String? ?? '';
+      oppAlerts = profile['oppAlerts'] == true;
+      mutedChatUids = (profile['mutedChatUids'] as List? ?? const [])
+          .map((e) => '$e')
+          .toSet();
+      hiddenChatUids = (profile['hiddenChatUids'] as List? ?? const [])
+          .map((e) => '$e')
+          .toSet();
+      // Real presence stamp for Messaging (silent best-effort).
+      unawaited(
+        _users
+            .updateProfile(uid, {
+              'lastActiveAt': FieldValue.serverTimestamp(),
+            })
+            .then((_) {}, onError: (_) {}),
+      );
       premiumUntil = _timestampToDate(profile['premiumUntil']);
       if (role == 'admin') {
         _watchAdminPayments();
@@ -1597,6 +1873,13 @@ class TalaashStore extends ChangeNotifier {
     String? nextGender,
     String? nextProvince,
     String? nextCity,
+    String? nextHeadline,
+    List<ProfileEntry>? nextServices,
+    List<ProfileEntry>? nextExperience,
+    List<String>? nextInterests,
+    String? nextContactPrivacy,
+    String? nextPhone,
+    bool? nextShowPhone,
   }) {
     name = nextName;
     about = nextAbout;
@@ -1607,18 +1890,42 @@ class TalaashStore extends ChangeNotifier {
     if (nextEducation != null) education = nextEducation;
     if (nextCertificates != null) certificates = nextCertificates;
     if (nextAchievements != null) achievements = nextAchievements;
+    // A student-card account's institute is part of its claimed
+    // identity (rollClaims): it only changes through a fresh
+    // verification submit, never silently via Edit Profile.
+    // firestore.rules enforces the same line.
+    if (nextUniversity != null &&
+        myVerificationMethod == StudentVerification.methodCard &&
+        RollClaim.normalizeInstitute(nextUniversity) !=
+            RollClaim.normalizeInstitute(university)) {
+      nextUniversity = null;
+      lastWriteError =
+          'To change your institute, please submit your student card again.';
+    }
     if (nextUniversity != null) university = nextUniversity;
     if (nextDegree != null) degree = nextDegree;
     if (clearCgpa) cgpa = null;
     if (nextCgpa != null) cgpa = nextCgpa;
     if (nextProjects != null) profileProjects = nextProjects;
     if (nextInternships != null) internships = nextInternships;
+    final affiliationChanged =
+        (nextCompanyId != null && nextCompanyId != companyId) ||
+        (nextCompanyRole != null && nextCompanyRole != companyRole);
     if (nextCompanyId != null) companyId = nextCompanyId;
     if (nextCompanyName != null) companyName = nextCompanyName;
     if (nextCompanyRole != null) companyRole = nextCompanyRole;
     if (nextGender != null) gender = nextGender;
     if (nextProvince != null) province = nextProvince;
     if (nextCity != null) city = nextCity;
+    if (nextHeadline != null) headline = nextHeadline;
+    if (nextServices != null) services = nextServices;
+    if (nextExperience != null) experience = nextExperience;
+    if (nextInterests != null) interests = nextInterests;
+    if (nextContactPrivacy != null) {
+      contactPrivacy = ContactPrivacy.fromValue(nextContactPrivacy).value;
+    }
+    if (nextPhone != null) phone = nextPhone;
+    if (nextShowPhone != null) showPhone = nextShowPhone;
     final uid = _uid;
     if (uid != null) {
       _write(
@@ -1644,13 +1951,175 @@ class TalaashStore extends ChangeNotifier {
           if (nextCompanyId != null) 'companyId': nextCompanyId,
           if (nextCompanyName != null) 'companyName': nextCompanyName,
           if (nextCompanyRole != null) 'companyRole': nextCompanyRole,
+          // Job-change catch-up stamp (only on a real change to a
+          // real affiliation, never on every profile save).
+          if (affiliationChanged && companyId.isNotEmpty)
+            'affiliationChangedAt': FieldValue.serverTimestamp(),
           if (nextGender != null) 'gender': nextGender,
           if (nextProvince != null) 'province': nextProvince,
           if (nextCity != null) 'city': nextCity,
+          if (nextHeadline != null) 'headline': nextHeadline,
+          if (nextServices != null)
+            'services': [for (final e in nextServices) e.toMap()],
+          if (nextExperience != null)
+            'experience': [for (final e in nextExperience) e.toMap()],
+          if (nextInterests != null) 'interests': nextInterests,
+          if (nextContactPrivacy != null) 'contactPrivacy': contactPrivacy,
+          if (nextPhone != null) 'phone': nextPhone,
+          if (nextShowPhone != null) 'showPhone': nextShowPhone,
         }),
       );
     }
     refresh();
+  }
+
+  /// Saves the uploaded cover banner URL ('' removes it and the
+  /// branded gradient shows again).
+  void setCoverUrl(String url) {
+    coverUrl = url;
+    final uid = _uid;
+    if (uid != null) _write(_users.updateProfile(uid, {'coverUrl': url}));
+    refresh();
+  }
+
+  /// Open-to-work toggle + chosen options + optional note.
+  void setOpenTo({required bool enabled, List<String>? options, String? note}) {
+    openToWork = enabled;
+    if (options != null) openTo = sanitizeOpenTo(options);
+    if (note != null) openToNote = note.trim();
+    final uid = _uid;
+    if (uid != null) {
+      _write(
+        _users.updateProfile(uid, {
+          'openToWork': openToWork,
+          'openTo': openTo,
+          'openToNote': openToNote,
+        }),
+      );
+    }
+    refresh();
+  }
+
+  /// Claims (or clears, with '') the public username. Uniqueness is
+  /// checked against live profiles and reserved with a
+  /// usernames/{username} claim document in the same batch, so two
+  /// accounts cannot take the same name in a race. When the claim
+  /// collection is not readable yet (rules not published) the
+  /// profile field is still written after the uniqueness query —
+  /// the next save after publish creates the claim. Returns an
+  /// error message, or null on success.
+  Future<String?> claimUsername(String raw) async {
+    final next = normalizeUsername(raw);
+    final error = usernameError(next);
+    if (error != null) return error;
+    final uid = _uid;
+    if (next == username) return null;
+    if (uid == null) {
+      username = next;
+      refresh();
+      return null;
+    }
+    final db = FirebaseFirestore.instance;
+    try {
+      var newClaimHeldByMe = false;
+      if (next.isNotEmpty) {
+        final taken = await db
+            .collection('users')
+            .where('username', isEqualTo: next)
+            .limit(2)
+            .get();
+        if (taken.docs.any((d) => d.id != uid)) {
+          return 'That username is already taken.';
+        }
+        try {
+          final claim = await db.collection('usernames').doc(next).get();
+          if (claim.exists && claim.data()?['uid'] != uid) {
+            return 'That username is already taken.';
+          }
+          newClaimHeldByMe = claim.exists;
+        } on FirebaseException catch (e) {
+          // Claim rules not published yet: the batch below will be
+          // denied and the checked field write fallback takes over.
+          if (e.code != 'permission-denied') rethrow;
+        }
+      }
+      final batch = db.batch();
+      if (username.isNotEmpty && username != next) {
+        // Only delete an old claim that really exists and is mine:
+        // deleting a missing document fails the rules check and
+        // would sink the whole batch.
+        try {
+          final oldClaim = await db
+              .collection('usernames')
+              .doc(username)
+              .get();
+          if (oldClaim.exists && oldClaim.data()?['uid'] == uid) {
+            batch.delete(db.collection('usernames').doc(username));
+          }
+        } on FirebaseException catch (e) {
+          if (e.code != 'permission-denied') rethrow;
+        }
+      }
+      if (next.isNotEmpty && !newClaimHeldByMe) {
+        batch.set(db.collection('usernames').doc(next), {
+          'uid': uid,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+      batch.set(db.collection('users').doc(uid), {
+        'username': next,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      try {
+        await batch.commit();
+      } on FirebaseException catch (e) {
+        if (e.code != 'permission-denied') rethrow;
+        // Claim rules not published yet: keep the checked field
+        // write so the feature works; claim lands on a later save.
+        await _users.updateProfile(uid, {'username': next});
+      }
+      username = next;
+      refresh();
+      return null;
+    } catch (_) {
+      return 'Could not save the username. Check your connection and try again.';
+    }
+  }
+
+  /// Counts one feed impression per post per viewer session, never
+  /// for my own posts. Called by home/feed with the posts actually
+  /// rendered; the counter only moves +1 per write (rules).
+  void recordPostImpressions(Iterable<TPost> visible) {
+    final uid = _uid;
+    if (uid == null) return;
+    for (final post in visible) {
+      final docId = post.docId;
+      if (docId == null || post.ownerId == null || post.ownerId == uid) {
+        continue;
+      }
+      if (!_impressedPostsSession.add(docId)) continue;
+      post.impressions += 1;
+      unawaited(
+        _product.recordPostImpression(docId).then((_) {}, onError: (_) {}),
+      );
+    }
+  }
+
+  /// Counts one search appearance per person per searcher per day
+  /// when they show up in my people-search results (never myself).
+  void recordSearchAppearances(Iterable<TMember> results) {
+    final uid = _uid;
+    if (uid == null) return;
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    for (final member in results) {
+      final target = member.uid;
+      if (target == null || target == uid) continue;
+      if (!_searchAppearancesToday.add('${target}_$today')) continue;
+      member.searchAppearances += 1;
+      unawaited(
+        _product.recordSearchAppearance(target).then((_) {}, onError: (_) {}),
+      );
+    }
   }
 
   // Not-found returns null — never a wrong first item. Callers show
@@ -1703,23 +2172,25 @@ class TalaashStore extends ChangeNotifier {
   /// Discoverable company pages: client accounts with a real
   /// profile. Sorted by real follower count, then name.
   List<TMember> get companies {
-    final list = members
-        .where((m) => m.role == 'client' && m.discoverable && !m.blocked)
-        .toList()
-      ..sort((a, b) {
-        final byFollowers = b.followers.compareTo(a.followers);
-        return byFollowers != 0
-            ? byFollowers
-            : companyDisplayName(a.company, a.name)
-                .compareTo(companyDisplayName(b.company, b.name));
-      });
+    final list =
+        members
+            .where((m) => m.role == 'client' && m.discoverable && !m.blocked)
+            .toList()
+          ..sort((a, b) {
+            final byFollowers = b.followers.compareTo(a.followers);
+            return byFollowers != 0
+                ? byFollowers
+                : companyDisplayName(
+                    a.company,
+                    a.name,
+                  ).compareTo(companyDisplayName(b.company, b.name));
+          });
     return list;
   }
 
   /// People who affiliated themselves with a company page.
-  List<TMember> companyPeople(String companyUid) => members
-      .where((m) => m.companyId == companyUid && !m.blocked)
-      .toList();
+  List<TMember> companyPeople(String companyUid) =>
+      members.where((m) => m.companyId == companyUid && !m.blocked).toList();
 
   /// My profile as a CV (one-click apply text + snapshot).
   String myCvText({String note = ''}) => cvSummary(
@@ -1780,10 +2251,6 @@ class TalaashStore extends ChangeNotifier {
     }());
   }
 
-  /// Publishes a post after the client-side spam checks
-  /// (duplicate / link dump / rate limit). Returns a user-facing
-  /// error and publishes nothing when a check fails, else null.
-  /// The rate limit only applies to real signed-in publishing.
   /// Publish checks that need no upload. The post editor runs this
   /// BEFORE uploading a photo, so a rejected post never leaves an
   /// orphaned image on the media host (unsigned Cloudinary uploads
@@ -1801,12 +2268,21 @@ class TalaashStore extends ChangeNotifier {
     );
   }
 
+  /// Publishes a post after the client-side spam checks
+  /// (duplicate / link dump / rate limit). Returns a user-facing
+  /// error and publishes nothing when a check fails, else null.
+  /// The rate limit only applies to real signed-in publishing.
   String? createPost(
     String text,
     String kind, {
     Uint8List? mediaBytes,
     String? mediaName,
     String? mediaUrl,
+    String audience = 'anyone',
+    DateTime? scheduledAt,
+    List<String> pollOptions = const [],
+    DateTime? eventAt,
+    String eventLocation = '',
   }) {
     final error = postPublishError(text);
     if (error != null) return error;
@@ -1821,6 +2297,11 @@ class TalaashStore extends ChangeNotifier {
       ownerId: _uid,
       authorRole: role,
       createdAt: DateTime.now(),
+      audience: audience,
+      scheduledAt: scheduledAt,
+      pollOptions: pollOptions,
+      eventAt: eventAt,
+      eventLocation: eventLocation,
     );
     posts.insert(0, local);
     _lastOwnPostAt = DateTime.now();
@@ -1836,12 +2317,25 @@ class TalaashStore extends ChangeNotifier {
               mediaName: mediaName,
               mediaUrl: mediaUrl,
               authorRole: role,
+              audience: audience,
+              scheduledAt: scheduledAt,
+              pollOptions: pollOptions,
+              eventAt: eventAt,
+              eventLocation: eventLocation,
             )
             .then((id) {
               local.docId = id;
             }),
       );
-      _notify(uid, 'Your $kind was published');
+      _notify(
+        uid,
+        scheduledAt != null && scheduledAt.isAfter(DateTime.now())
+            ? 'Your $kind is scheduled'
+            : 'Your $kind was published',
+        route: '/student_home',
+        type: 'post_published',
+      );
+      _notifyMentions(text.trim());
       _notifyFollowers(
         '$companyDisplayNameValue published a new post',
         route: '/company_page',
@@ -1928,6 +2422,278 @@ class TalaashStore extends ChangeNotifier {
     return null;
   }
 
+  /// @username mentions -> real mention notifications.
+  void _notifyMentions(String text) {
+    final uid = _uid;
+    if (uid == null) return;
+    for (final mention in extractMentions(text)) {
+      final target = members
+          .where((m) => m.username.toLowerCase() == mention)
+          .firstOrNull;
+      if (target?.uid != null && target!.uid != uid) {
+        _notify(
+          target.uid!,
+          '$name mentioned you',
+          route: '/explore_feed',
+          type: 'mention',
+        );
+      }
+    }
+  }
+
+  /// Reaction picker: sets my reaction type (like/celebrate/…)
+  /// and keeps likedBy/likes in sync. Same type again removes it.
+  void react(TPost p, String type) {
+    if (!canInteract) {
+      lastWriteError = verificationBanner;
+      notifyListeners();
+      return;
+    }
+    final uid = _uid;
+    if (uid == null) return;
+    final current = p.reactions[uid];
+    if (current == type) {
+      p.reactions.remove(uid);
+      if (p.liked) toggleLike(p);
+    } else {
+      p.reactions[uid] = type;
+      if (!p.liked) toggleLike(p);
+    }
+    if (p.docId != null) {
+      _write(_posts.setReaction(p.docId!, uid, p.reactions[uid]));
+    }
+    refresh();
+  }
+
+  /// Poll vote: one vote per user, changeable.
+  void votePoll(TPost p, int optionIndex) {
+    final uid = _uid;
+    if (uid == null || !canInteract) return;
+    if (optionIndex < 0 || optionIndex >= p.pollOptions.length) return;
+    p.pollVotes[uid] = optionIndex;
+    if (p.docId != null) {
+      _write(_posts.setPollVote(p.docId!, uid, optionIndex));
+    }
+    refresh();
+  }
+
+  /// Not interested: hides the post from my feed for good
+  /// (users/{uid}/saved/hidden_{postId}).
+  void hidePost(TPost p) {
+    if (p.docId == null || _uid == null) return;
+    hiddenPostIds = {...hiddenPostIds, p.docId!};
+    _write(_saved.setSaved(_uid!, 'hidden', p.docId!, true));
+    refresh();
+  }
+
+  /// Repost with thoughts: my words on top, original attributed.
+  String? repostWithThoughts(TPost p, String thoughts) {
+    final error = createPost(thoughts, 'Update');
+    if (error != null) return error;
+    final local = posts.first;
+    local.repostOf = p.docId;
+    local.originalAuthor = p.author;
+    p.reposts += 1;
+    if (p.docId != null) _write(_product.recordRepost(p.docId!));
+    if (p.ownerId != null && p.ownerId != _uid) {
+      _notify(
+        p.ownerId!,
+        '$name reposted your post',
+        route: '/explore_feed',
+        type: 'post_repost',
+      );
+    }
+    refresh();
+    return null;
+  }
+
+  /// Send a post to a person as a real chat message.
+  Future<String?> sendPostToMember(TMember member, TPost p) async {
+    await startChatWith(member);
+    if (activeChatOtherUid != member.uid) {
+      return 'Could not open the conversation.';
+    }
+    final link = p.docId == null
+        ? ''
+        : '\nhttps://$talaashPublicHost/feed/${p.docId}';
+    return sendMessage('Shared a post by ${p.author}: ${p.text}$link');
+  }
+
+  /// Featured section save (post/article/link/media entries).
+  void setFeatured(List<ProfileEntry> entries) {
+    featured = entries.take(6).toList();
+    final uid = _uid;
+    if (uid != null) {
+      _write(
+        _users.updateProfile(uid, {
+          'featured': [for (final e in featured) e.toMap()],
+        }),
+      );
+    }
+    refresh();
+  }
+
+  /// Decline a received invitation (deletes the pair document).
+  void declineInvitation(TMember m) {
+    final uid = _uid;
+    if (uid == null || m.uid == null) return;
+    m.connectionState = 'none';
+    m.connected = false;
+    _connectionDocs.remove(m.uid);
+    _write(
+      FirebaseFirestore.instance
+          .collection('connections')
+          .doc(connectionPairId(uid, m.uid!))
+          .delete(),
+    );
+    refresh();
+  }
+
+  /// Opt-in birthday (month/day only) for Network catch-up.
+  void setBirthday({int? month, int? day, required bool show}) {
+    birthdayMonth = month;
+    birthdayDay = day;
+    showBirthday = show && month != null && day != null;
+    final uid = _uid;
+    if (uid != null) {
+      _write(
+        _users.updateProfile(uid, {
+          'birthdayMonth': month,
+          'birthdayDay': day,
+          'showBirthday': showBirthday,
+        }),
+      );
+    }
+    refresh();
+  }
+
+  /// Dismiss a people-you-may-know suggestion for good.
+  void dismissSuggestion(TMember m) {
+    if (m.uid == null) return;
+    dismissedPeople = {...dismissedPeople, m.uid!};
+    final uid = _uid;
+    if (uid != null) {
+      _write(
+        _users.updateProfile(uid, {
+          'dismissedPeople': dismissedPeople.take(100).toList(),
+        }),
+      );
+    }
+    refresh();
+  }
+
+  /// Opportunity preferences + alerts toggle.
+  void setOpportunityPrefs({
+    required List<String> types,
+    required String city,
+    required bool alerts,
+  }) {
+    oppPreferredTypes = types;
+    oppPreferredCity = city.trim();
+    oppAlerts = alerts;
+    final uid = _uid;
+    if (uid != null) {
+      _write(
+        _users.updateProfile(uid, {
+          'oppPreferredTypes': oppPreferredTypes,
+          'oppPreferredCity': oppPreferredCity,
+          'oppAlerts': oppAlerts,
+        }),
+      );
+    }
+    refresh();
+  }
+
+  void toggleSaveOpportunity(String opportunityId) {
+    final uid = _uid;
+    if (uid == null) return;
+    final saved = savedOpportunityIds.contains(opportunityId);
+    if (saved) {
+      _savedDocKeys.remove('opportunity_$opportunityId');
+    } else {
+      _savedDocKeys.add('opportunity_$opportunityId');
+    }
+    _write(_saved.setSaved(uid, 'opportunity', opportunityId, !saved));
+    refresh();
+  }
+
+  void dismissOpportunity(String opportunityId) {
+    dismissedOpportunities = {...dismissedOpportunities, opportunityId};
+    final uid = _uid;
+    if (uid != null) {
+      _write(
+        _users.updateProfile(uid, {
+          'dismissedOpportunities': dismissedOpportunities.take(100).toList(),
+        }),
+      );
+    }
+    refresh();
+  }
+
+  /// Mute/unmute a chat partner's notifications (my list only).
+  void toggleMuteChat(String otherUid) {
+    mutedChatUids = mutedChatUids.contains(otherUid)
+        ? ({...mutedChatUids}..remove(otherUid))
+        : {...mutedChatUids, otherUid};
+    final uid = _uid;
+    if (uid != null) {
+      _write(
+        _users.updateProfile(uid, {
+          'mutedChatUids': mutedChatUids.take(100).toList(),
+        }),
+      );
+    }
+    refresh();
+  }
+
+  /// Delete a conversation from my inbox (hides it for me only;
+  /// the other person keeps their copy). Reappears if I message
+  /// them again.
+  void hideConversation(String otherUid) {
+    hiddenChatUids = {...hiddenChatUids, otherUid};
+    final uid = _uid;
+    if (uid != null) {
+      _write(
+        _users.updateProfile(uid, {
+          'hiddenChatUids': hiddenChatUids.take(100).toList(),
+        }),
+      );
+    }
+    refresh();
+  }
+
+  /// Ask a connection for a recommendation (real notification;
+  /// they answer with a skill endorsement / message).
+  void askRecommendation(TMember m, String message) {
+    if (m.uid == null) return;
+    _notify(
+      m.uid!,
+      message.trim().isEmpty
+          ? '$name asked you for a recommendation'
+          : '$name asked for a recommendation: ${message.trim()}',
+      route: '/talent_profile',
+      type: 'recommendation_request',
+    );
+    refresh();
+  }
+
+  void deleteNotification(String notificationId) {
+    final uid = _uid;
+    if (uid == null) return;
+    _write(_notifications.deleteOne(uid, notificationId));
+    refresh();
+  }
+
+  void markNotificationRead(String notificationId) {
+    final uid = _uid;
+    if (uid == null) return;
+    unawaited(
+      _notifications
+          .markRead(uid, notificationId)
+          .then((_) {}, onError: (_) {}),
+    );
+  }
+
   void toggleLike(TPost p) {
     if (!canInteract) {
       lastWriteError = verificationBanner;
@@ -1983,6 +2749,15 @@ class TalaashStore extends ChangeNotifier {
         authorPhoto: photoUrl.isEmpty ? null : photoUrl,
       ),
     );
+    if (p.ownerId != null && p.ownerId != _uid) {
+      _notify(
+        p.ownerId!,
+        '$name commented on your post',
+        route: '/explore_feed',
+        type: 'post_comment',
+      );
+    }
+    _notifyMentions(text);
     if (p.docId != null) {
       _write(
         _posts.addComment(
@@ -2326,9 +3101,28 @@ class TalaashStore extends ChangeNotifier {
       throw StateError('Please sign in again to request verification.');
     }
     _uid ??= uid;
-    await _users.updateProfile(uid, {
+    // Unique institute+roll: the claim document is created in the
+    // same batch as this profile write. A claim held by another
+    // account blocks the submit with a clear message; a legacy
+    // account without a claim gets one here. Changing institute or
+    // roll frees the old claim in the same batch.
+    final effectiveInstitute = (institute ?? university).trim();
+    final effectiveRoll = (roll ?? rollNumber).trim();
+    final isCardRoute =
+        cardPath != null ||
+        myVerificationMethod == StudentVerification.methodCard;
+    final claimId = isCardRoute
+        ? RollClaim.claimId(effectiveInstitute, effectiveRoll)
+        : null;
+    final db = FirebaseFirestore.instance;
+    bool? claimHeld;
+    if (claimId != null) {
+      claimHeld = await RollClaims.heldByMe(db, claimId, uid);
+    }
+    final fields = <String, dynamic>{
       'verificationStatus': 'pending',
       'verificationNote': idNote.trim(),
+      'verificationRequestedAt': FieldValue.serverTimestamp(),
       if (cardPath != null) ...{
         'verificationMethod': StudentVerification.methodCard,
         'studentCardPath': cardPath,
@@ -2340,7 +3134,41 @@ class TalaashStore extends ChangeNotifier {
       if (degreeValue != null) 'degree': degreeValue,
       if (semesterValue != null) 'semester': semesterValue,
       if (roll != null) 'rollNumber': roll,
-    });
+      if (claimId != null) 'rollClaimId': claimId,
+    };
+    if (claimId == null || claimHeld == null) {
+      // No pair to claim, or claims rules not published yet.
+      await _users.updateProfile(uid, fields);
+    } else {
+      final batch = db.batch();
+      batch.set(db.collection('users').doc(uid), {
+        ...fields,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      if (claimHeld == false) {
+        batch.set(
+          RollClaims.ref(db, claimId),
+          RollClaims.claimDoc(uid, effectiveInstitute, effectiveRoll),
+        );
+      }
+      if (rollClaimId.isNotEmpty && rollClaimId != claimId) {
+        batch.delete(RollClaims.ref(db, rollClaimId));
+      }
+      try {
+        await batch.commit();
+      } on FirebaseException catch (e) {
+        // Lost a race for the same pair between the check above
+        // and the batch: say so plainly instead of a raw error.
+        if (e.code == 'permission-denied') {
+          try {
+            await RollClaims.heldByMe(db, claimId, uid);
+          } on RollClaimTakenException {
+            throw const RollClaimTakenException();
+          } catch (_) {}
+        }
+        rethrow;
+      }
+    }
     myVerificationStatus = 'pending';
     if (cardPath != null) {
       myVerificationMethod = StudentVerification.methodCard;
@@ -2351,6 +3179,7 @@ class TalaashStore extends ChangeNotifier {
     if (degreeValue != null) degree = degreeValue;
     if (semesterValue != null) semester = semesterValue;
     if (roll != null) rollNumber = roll;
+    if (claimId != null) rollClaimId = claimId;
     notifyListeners();
   }
 
@@ -2373,6 +3202,15 @@ class TalaashStore extends ChangeNotifier {
       throw StateError('Please sign in again to upload your student card.');
     }
     _uid ??= uid;
+    // Duplicate institute+roll is refused BEFORE the card upload,
+    // so a blocked submit never leaves an orphan card behind.
+    final claimId = RollClaim.claimId(
+      (institute ?? university).trim(),
+      (roll ?? rollNumber).trim(),
+    );
+    if (claimId != null) {
+      await RollClaims.heldByMe(FirebaseFirestore.instance, claimId, uid);
+    }
     final oldPath = studentCardPath;
     final path = await _studentCards.upload(uid, cardBytes, cardFilename);
     try {
@@ -2426,15 +3264,39 @@ class TalaashStore extends ChangeNotifier {
     await _studentCards.deleteAllFor(uid);
   }
 
-  Future<void> adminSetVerified(TMember m, bool verified) async {
+  /// Admin decision on one student-card request, in ONE profile
+  /// write: status + tick + the rejection reason the student sees
+  /// (cleared on approval). A failed write reverts the local member
+  /// and rethrows, so the admin UI never claims a decision the
+  /// server rejected. Rejecting requires a reason selected from
+  /// [VerificationRejection.reasons] (composed by the caller).
+  Future<void> adminSetVerified(
+    TMember m,
+    bool verified, {
+    String rejectionReason = '',
+  }) async {
     if (m.uid == null) return;
+    if (!verified && rejectionReason.trim().isEmpty) {
+      throw StateError('Select a rejection reason.');
+    }
+    final wasVerified = m.verified;
+    final wasStatus = m.verificationStatus;
     m.verified = verified;
     m.verificationStatus = verified ? 'verified' : 'rejected';
     notifyListeners();
-    await _users.updateProfile(m.uid!, {
-      'verified': verified,
-      'verificationStatus': m.verificationStatus,
-    });
+    try {
+      await _users.updateProfile(m.uid!, {
+        'verified': verified,
+        'verificationStatus': m.verificationStatus,
+        'verificationRejectionReason': verified ? '' : rejectionReason.trim(),
+        'verificationReviewedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {
+      m.verified = wasVerified;
+      m.verificationStatus = wasStatus;
+      notifyListeners();
+      rethrow;
+    }
     _notify(
       m.uid!,
       verified
@@ -2444,6 +3306,43 @@ class TalaashStore extends ChangeNotifier {
     );
   }
 
+  /// Bulk approve from the admin queue: every selected pending
+  /// request is approved in one batch, then each student is
+  /// notified. Returns how many were approved; on failure nothing
+  /// changes locally and the error propagates.
+  Future<int> adminApproveVerifications(List<TMember> selected) async {
+    final targets = selected
+        .where(
+          (m) =>
+              m.uid != null && !m.verified && m.verificationStatus == 'pending',
+        )
+        .toList();
+    if (targets.isEmpty) return 0;
+    final db = FirebaseFirestore.instance;
+    final batch = db.batch();
+    for (final m in targets) {
+      batch.set(db.collection('users').doc(m.uid), {
+        'verified': true,
+        'verificationStatus': 'verified',
+        'verificationRejectionReason': '',
+        'verificationReviewedAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    }
+    await batch.commit();
+    for (final m in targets) {
+      m.verified = true;
+      m.verificationStatus = 'verified';
+      _notify(
+        m.uid!,
+        'Your student verification is approved. Your account is active.',
+        route: '/my_profile',
+      );
+    }
+    notifyListeners();
+    return targets.length;
+  }
+
   Future<void> joinPremiumWaitlist() async {
     if (_uid == null) return;
     premiumWaitlist = true;
@@ -2451,19 +3350,82 @@ class TalaashStore extends ChangeNotifier {
     await _users.updateProfile(_uid!, {'premiumWaitlist': true});
   }
 
+  /// Real invitation flow over connections/{pairId}:
+  /// Connect sends a pending invitation, Pending withdraws it,
+  /// Accept (pending_received) accepts, Connected removes.
+  /// Legacy one-way relation flags are cleared on remove.
   void toggleConnection(TMember m) {
     if (!canInteract) {
       lastWriteError = verificationBanner;
       notifyListeners();
       return;
     }
-    m.connected = !m.connected;
-    if (m.uid != null && _uid != null)
-      _write(_saved.setRelation(_uid!, m.uid!, 'connected', m.connected));
+    final uid = _uid;
+    if (uid == null || m.uid == null || m.uid == uid) {
+      // Signed-out/local fallback keeps the old optimistic flag.
+      m.connected = !m.connected;
+      m.connectionState = m.connected ? 'connected' : 'none';
+      refresh();
+      return;
+    }
+    final pairId = connectionPairId(uid, m.uid!);
+    final ref = FirebaseFirestore.instance
+        .collection('connections')
+        .doc(pairId);
+    switch (m.connectionState) {
+      case 'connected':
+        m.connected = false;
+        m.connectionState = 'none';
+        _connectionDocs.remove(m.uid);
+        _write(ref.delete());
+        _write(_saved.setRelation(uid, m.uid!, 'connected', false));
+      case 'pending_sent':
+        m.connectionState = 'none';
+        _connectionDocs.remove(m.uid);
+        _write(ref.delete());
+      case 'pending_received':
+        m.connected = true;
+        m.connectionState = 'connected';
+        _write(
+          ref.update({
+            'status': 'accepted',
+            'updatedAt': FieldValue.serverTimestamp(),
+          }),
+        );
+        _notify(
+          m.uid!,
+          '$name accepted your connection invitation',
+          route: '/people_discovery',
+          type: 'connection_accepted',
+        );
+      default:
+        m.connectionState = 'pending_sent';
+        _write(
+          ref.set({
+            'participants': [uid, m.uid],
+            'fromId': uid,
+            'toId': m.uid,
+            'status': 'pending',
+            'createdAt': FieldValue.serverTimestamp(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          }),
+        );
+        _notify(
+          m.uid!,
+          '$name sent you a connection invitation',
+          route: '/people_discovery',
+          type: 'connection_invitation',
+        );
+    }
     refresh();
   }
 
   void toggleShortlist(TMember m) {
+    if (!canInteract) {
+      lastWriteError = verificationBanner;
+      notifyListeners();
+      return;
+    }
     m.shortlisted = !m.shortlisted;
     if (m.uid != null && _uid != null)
       _write(_saved.setRelation(_uid!, m.uid!, 'shortlisted', m.shortlisted));
@@ -2847,8 +3809,12 @@ class TalaashStore extends ChangeNotifier {
     refresh();
   }
 
-  void _notify(String uid, String title,
-      {String route = '/notifications', String? type}) {
+  void _notify(
+    String uid,
+    String title, {
+    String route = '/notifications',
+    String? type,
+  }) {
     if (uid == _uid) alerts.insert(0, title);
     _write(
       _notifications.add(
@@ -2998,6 +3964,13 @@ class TalaashStore extends ChangeNotifier {
   void toggleFollow(TMember m) {
     final uid = _uid;
     if (uid == null || m.uid == null || m.uid == uid) return;
+    // Pending card students browse only; unfollowing stays allowed
+    // so a pre-existing follow can always be undone.
+    if (!canInteract && !m.followingByMe) {
+      lastWriteError = verificationBanner;
+      notifyListeners();
+      return;
+    }
     final next = !m.followingByMe;
     m.followingByMe = next;
     m.followers += next ? 1 : -1;

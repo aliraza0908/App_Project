@@ -416,12 +416,30 @@ class OpportunityRepository extends FirestoreRepository {
     return list;
   }
 
-  /// Owner decision on an applicant: Shortlisted / Accepted /
-  /// Completed / Rejected (gated again in firestore.rules; no
-  /// escrow step exists for opportunities).
-  Future<void> updateApplicationStatus(String applicationId, String status) =>
-      _applications.doc(applicationId).update({
-        'status': status,
-        'updatedAt': FieldValue.serverTimestamp(),
+  /// Owner decision on an applicant: Viewed / Shortlisted /
+  /// Accepted / Completed / Rejected (gated again in
+  /// firestore.rules; no escrow step exists for opportunities).
+  /// The student is notified in-app on every tracker change.
+  Future<void> updateApplicationStatus(
+    String applicationId,
+    String status, {
+    String applicantId = '',
+    String opportunityTitle = '',
+  }) async {
+    await _applications.doc(applicationId).update({
+      'status': status,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    if (applicantId.isEmpty) return;
+    try {
+      await db.collection('users').doc(applicantId).collection('notifications').add({
+        'title': status == 'Viewed'
+            ? 'Your application for "$opportunityTitle" was viewed by the company'
+            : 'Your application for "$opportunityTitle" is now $status',
+        'read': false,
+        'route': '/opportunities',
+        'createdAt': FieldValue.serverTimestamp(),
       });
+    } catch (_) {}
+  }
 }

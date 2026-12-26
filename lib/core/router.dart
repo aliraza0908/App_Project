@@ -63,6 +63,16 @@ import '../features/opportunities/presentation/admin_opportunities.dart';
 import '../features/opportunities/presentation/my_opportunities.dart';
 import '../features/opportunities/presentation/opportunities_page.dart';
 import '../features/opportunities/presentation/opportunity_form.dart';
+import '../features/retention/presentation/retention_page.dart';
+import '../features/referral/presentation/referral_page.dart';
+import '../features/marketplace/presentation/marketplace_page.dart';
+import '../features/marketplace/presentation/gig_detail_page.dart';
+import '../features/marketplace/presentation/create_gig_wizard.dart';
+import '../features/marketplace/presentation/my_orders_page.dart';
+import '../features/marketplace/presentation/order_detail_page.dart';
+import '../features/marketplace/presentation/seller_dashboard_page.dart';
+import '../features/marketplace/presentation/briefs_page.dart';
+import '../features/verification/presentation/verification_page.dart';
 
 class ScreenEntry {
   final String path, title, role;
@@ -282,6 +292,20 @@ class Nav {
       'student',
       Icons.school_outlined,
       (ctx) => const SettingsPage(),
+    ),
+    ScreenEntry(
+      'retention',
+      'Your Daily Talaash',
+      'student',
+      Icons.local_fire_department_outlined,
+      (ctx) => const RetentionPage(),
+    ),
+    ScreenEntry(
+      'referral',
+      'Invite Friends',
+      'student',
+      Icons.group_add_outlined,
+      (ctx) => const ReferralPage(),
     ),
     ScreenEntry(
       'client_home',
@@ -520,6 +544,62 @@ class Nav {
       'admin',
       Icons.shield_outlined,
       (ctx) => const AdminOpportunitiesPage(),
+    ),
+    ScreenEntry(
+      'marketplace',
+      'Marketplace',
+      'student',
+      Icons.storefront_outlined,
+      (ctx) => const MarketplacePage(),
+    ),
+    ScreenEntry(
+      'marketplace_gig',
+      'Marketplace Gig',
+      'student',
+      Icons.storefront_outlined,
+      (ctx) => const MarketplaceGigDetailPage(),
+    ),
+    ScreenEntry(
+      'marketplace_create_gig',
+      'Create Marketplace Gig',
+      'student',
+      Icons.add_business_outlined,
+      (ctx) => const MarketplaceCreateGigPage(),
+    ),
+    ScreenEntry(
+      'marketplace_orders',
+      'My Marketplace Orders',
+      'student',
+      Icons.receipt_long_outlined,
+      (ctx) => const MarketplaceOrdersPage(),
+    ),
+    ScreenEntry(
+      'marketplace_order',
+      'Marketplace Order',
+      'student',
+      Icons.receipt_long_outlined,
+      (ctx) => const MarketplaceOrderDetailPage(),
+    ),
+    ScreenEntry(
+      'marketplace_seller',
+      'Seller Dashboard',
+      'student',
+      Icons.storefront_outlined,
+      (ctx) => const MarketplaceSellerDashboardPage(),
+    ),
+    ScreenEntry(
+      'verification',
+      'Verification Checklist',
+      'student',
+      Icons.verified_user_outlined,
+      (ctx) => const VerificationPage(),
+    ),
+    ScreenEntry(
+      'marketplace_briefs',
+      'Buyer Briefs',
+      'student',
+      Icons.assignment_outlined,
+      (ctx) => const MarketplaceBriefsPage(),
     ),
   ];
 

@@ -34,7 +34,7 @@ Widget _app(TalaashStore store) => TalaashScope(
     );
 
 void main() {
-  testWidgets('profile header stays clean and zero counts are hidden',
+  testWidgets('LinkedIn header shows real counts, dashboard is private',
       (tester) async {
     tester.view.physicalSize = const Size(390, 3200);
     tester.view.devicePixelRatio = 1;
@@ -46,28 +46,24 @@ void main() {
     await tester.pumpWidget(_app(store));
     await tester.pump();
 
-    // Clean header: identity + Edit, no count crowd.
+    // LinkedIn-style header: real connection/follower counts show
+    // even at zero, and the private dashboard carries the zeros.
     expect(find.text('Ali Raza'), findsOneWidget);
     expect(find.text('Edit profile'), findsOneWidget);
-    for (final label in [
-      'Connections',
-      'Followers',
-      'Following',
-      'Profile views',
-      'Your activity at a glance',
-    ]) {
-      expect(find.text(label), findsNothing, reason: '$label at zero');
-    }
-    expect(find.text('0'), findsNothing);
+    expect(find.text('0 connections'), findsOneWidget);
+    expect(find.text('0 followers'), findsWidgets);
+    await tester.scrollUntilVisible(find.text('Your dashboard'), 300);
+    expect(find.text('Your dashboard'), findsOneWidget);
+    expect(find.text('Private to you'), findsOneWidget);
+    expect(find.text('Your activity at a glance'), findsNothing);
 
-    // Once a count is real, it appears in its own stats row below.
+    // Once a count is real, the header and dashboard move with it.
     store.myFollowers = 3;
+    store.myProfileViews = 7;
     store.refresh();
     await tester.pump(const Duration(milliseconds: 250));
-    expect(find.text('Your activity at a glance'), findsOneWidget);
-    expect(find.text('Followers'), findsOneWidget);
-    expect(find.text('3'), findsOneWidget);
-    expect(find.text('Connections'), findsNothing);
-    expect(find.text('Profile views'), findsNothing);
+    expect(find.text('3 followers'), findsWidgets);
+    expect(find.text('Profile views'), findsOneWidget);
+    expect(find.text('7'), findsOneWidget);
   });
 }

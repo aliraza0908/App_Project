@@ -6,14 +6,20 @@ import '../../../core/structure.dart';
 import '../../../core/router.dart';
 import '../../../core/theme.dart';
 import '../../../data/member_directory.dart';
+import '../../../data/roll_claims.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../product/presentation/product_screens.dart';
+import '../domain/linkedin_profile.dart';
+import 'profile_widgets.dart';
 
-/// LinkedIn-style profile: cover banner, overlapping photo, name +
-/// tick + headline, counts, then About / Skills / Gigs / Portfolio /
-/// Reviews / Activity — one clean card per section, same order for
-/// every user.
+/// LinkedIn-style profile: uploadable cover banner (branded
+/// gradient by default), overlapping photo, name + tick, headline,
+/// city + contact info, connections/followers, university/company,
+/// Open to / Add section / Edit / More, Open-to-work card,
+/// Suggested prompts, private dashboard, then About / Services /
+/// Activity / Experience / Education / Licenses & certifications /
+/// Projects / Skills / Interests — one clean card per section.
 class MyProfilePage extends StatelessWidget {
   const MyProfilePage({super.key});
 
@@ -36,7 +42,7 @@ class MyProfilePage extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Text(
-                  'Student card ki tasveer lagayein, verification ke baad account active ho jayega.',
+                  'Upload a photo of your student card. Your account will be activated after verification.',
                 ),
                 const SizedBox(height: 14),
                 TextField(
@@ -85,7 +91,7 @@ class MyProfilePage extends StatelessWidget {
                   icon: const Icon(Icons.badge_outlined),
                   label: Text(
                     cardName == null
-                        ? 'Student card ki tasveer lagayein'
+                        ? 'Upload a photo of your student card'
                         : 'Card selected: $cardName',
                   ),
                 ),
@@ -109,7 +115,7 @@ class MyProfilePage extends StatelessWidget {
               onPressed: () {
                 if (institute.text.trim().isEmpty ||
                     degree.text.trim().isEmpty) {
-                  setState(() => error = 'Institute aur degree likhein.');
+                  setState(() => error = 'Please enter your institute and degree.');
                   return;
                 }
                 final rollError = StudentVerification.rollNumber(roll.text);
@@ -118,7 +124,7 @@ class MyProfilePage extends StatelessWidget {
                   return;
                 }
                 if (cardBytes == null) {
-                  setState(() => error = 'Student card ki tasveer lagayein.');
+                  setState(() => error = 'Please upload a photo of your student card.');
                   return;
                 }
                 Navigator.pop(ctx, true);
@@ -144,6 +150,8 @@ class MyProfilePage extends StatelessWidget {
       if (context.mounted) {
         toast(context, 'Verification request sent to admin');
       }
+    } on RollClaimTakenException catch (e) {
+      if (context.mounted) toast(context, e.message);
     } catch (_) {
       if (context.mounted) {
         toast(
@@ -166,60 +174,90 @@ class MyProfilePage extends StatelessWidget {
     ),
   );
 
-  /// One LinkedIn-style section (education / certificates /
-  /// achievements): real entries only, honest empty state otherwise.
-  Widget _entriesSection(
-    BuildContext context,
-    String title,
-    IconData icon,
-    List<ProfileEntry> entries,
-    String emptyText,
-  ) {
-    return _section(
-      title,
-      [
-        if (entries.isEmpty)
-          secondary(emptyText)
-        else
-          for (final e in entries)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(icon, color: Pal.tealDeep),
-              title: Text(
-                e.title,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              subtitle: e.subtitle.isEmpty ? null : Text(e.subtitle),
-            ),
+  String _cvText(TalaashStore s) => profileCvText(
+    name: s.name,
+    headline: s.headline,
+    location: [
+      s.city,
+      s.location,
+    ].where((x) => x.trim().isNotEmpty).join(' · '),
+    publicUrl: s.publicProfileLink,
+    about: s.about,
+    university: s.university,
+    degree: s.degree,
+    skills: s.skills,
+    services: s.services,
+    experience: [...s.experience, ...s.internships],
+    education: s.education,
+    certificates: s.certificates,
+    projects: s.profileProjects,
+    interests: s.interests,
+  );
+
+  /// "..." More menu (own profile): share, save PDF CV, copy link.
+  /// Message / report / block live on other people's profiles.
+  Widget _moreMenu(BuildContext context, TalaashStore s) {
+    return PopupMenuButton<String>(
+      tooltip: 'More actions',
+      icon: const Icon(Icons.more_horiz_rounded),
+      onSelected: (value) async {
+        switch (value) {
+          case 'share':
+            await shareProfileSheet(context, s.publicProfileLink, name: s.name);
+          case 'copy':
+            await copyProfileLink(context, s.publicProfileLink);
+          case 'pdf':
+            await saveProfilePdf(context, name: s.name, cvText: _cvText(s));
+          case 'edit':
+            Nav.go(context, 'edit_profile');
+          case 'settings':
+            Nav.go(context, 'settings');
+        }
+      },
+      itemBuilder: (_) => const [
+        PopupMenuItem(
+          value: 'share',
+          child: ListTile(
+            leading: Icon(Icons.share_outlined),
+            title: Text('Share profile'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+        PopupMenuItem(
+          value: 'pdf',
+          child: ListTile(
+            leading: Icon(Icons.picture_as_pdf_outlined),
+            title: Text('Save profile as PDF'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+        PopupMenuItem(
+          value: 'copy',
+          child: ListTile(
+            leading: Icon(Icons.link_rounded),
+            title: Text('Copy profile link'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+        PopupMenuItem(
+          value: 'edit',
+          child: ListTile(
+            leading: Icon(Icons.edit_outlined),
+            title: Text('Edit profile'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+        PopupMenuItem(
+          value: 'settings',
+          child: ListTile(
+            leading: Icon(Icons.settings_outlined),
+            title: Text('Settings & privacy'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
       ],
-      action: 'Edit',
-      onAction: () => Nav.go(context, 'edit_profile'),
     );
   }
-
-  Widget _count(BuildContext context, String value, String label) => Expanded(
-    child: Column(
-      children: [
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 19,
-            fontWeight: FontWeight.w900,
-            letterSpacing: -.4,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            color: context.mutedColor,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    ),
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -235,81 +273,33 @@ class MyProfilePage extends StatelessWidget {
     final myGigs = s.gigs
         .where((g) => s.myGigs.contains(g) || g.owner == s.name)
         .toList();
-    final myPosts = s.posts.where(s.isOwnPost).take(2).toList();
-    final connections = s.members.where((m) => m.connected).length;
-    // Counts live in their own small stats row below, never in the
-    // header, and a zero count is simply not shown.
-    final stats = <(int, String)>[
-      if (connections > 0) (connections, 'Connections'),
-      if (s.myFollowers > 0) (s.myFollowers, 'Followers'),
-      if (s.myFollowing > 0) (s.myFollowing, 'Following'),
-      if (s.myProfileViews > 0) (s.myProfileViews, 'Profile views'),
-      if (s.myCompletedOrders > 0) (s.myCompletedOrders, 'Completed orders'),
-      if (s.myEndorsements > 0) (s.myEndorsements, 'Endorsed skills'),
-    ];
+    final cityLine = [
+      if (s.city.trim().isNotEmpty) s.city.trim(),
+      if (s.location.trim().isNotEmpty && s.location.trim() != s.city.trim())
+        s.location.trim(),
+    ].join(' · ');
+    final followingPeople = s.members
+        .where((m) => m.followingByMe && !m.blocked)
+        .toList();
+    final prompts = suggestedPrompts(
+      hasPhoto: s.photoUrl.isNotEmpty,
+      hasCover: s.coverUrl.isNotEmpty,
+      hasHeadline: s.headline.trim().isNotEmpty,
+      hasAbout: s.about.trim().length >= 20,
+      hasUsername: s.username.isNotEmpty,
+      openToWork: s.openToWork,
+      hasServices: s.services.isNotEmpty,
+      hasExperience: s.experience.isNotEmpty || s.internships.isNotEmpty,
+    );
 
-    return TPage(
-      title: 'My profile',
-      tag: 'STUDENT / PROFILE',
-      hero: false,
-      children: [
+    final sections = <Widget>[
         // ── Header: cover + overlapping photo + identity ──────────────
         TCard(
           padding: 0,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                height: 132,
-                decoration: const BoxDecoration(
-                  gradient: Pal.heroGradient,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-                ),
-                child: Stack(
-                  children: [
-                    Positioned(
-                      right: -30,
-                      top: -52,
-                      child: Container(
-                        width: 140,
-                        height: 140,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: Pal.tealBright.withValues(alpha: .35),
-                            width: 18,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      right: 30,
-                      bottom: 18,
-                      child: Container(
-                        width: 12,
-                        height: 12,
-                        decoration: const BoxDecoration(
-                          gradient: Pal.goldGradient,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                    const Positioned(
-                      left: 22,
-                      top: 20,
-                      child: Text(
-                        'TALAASH',
-                        style: TextStyle(
-                          color: Pal.tealBright,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 2.4,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              ProfileCover(coverUrl: s.coverUrl, editable: true),
               Padding(
                 padding: const EdgeInsets.fromLTRB(22, 0, 22, 22),
                 child: Column(
@@ -317,19 +307,54 @@ class MyProfilePage extends StatelessWidget {
                   children: [
                     Transform.translate(
                       offset: const Offset(0, -42),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: context.surfaceColor,
-                            width: 4,
+                      child: Stack(
+                        children: [
+                          Container(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: context.surfaceColor,
+                                width: 4,
+                              ),
+                            ),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () => showPhotoViewer(
+                                context,
+                                name: s.name,
+                                photoUrl: s.photoUrl,
+                                editable: true,
+                              ),
+                              child: avatar(
+                                s.name,
+                                radius: 46,
+                                photoUrl: s.photoUrl.isEmpty
+                                    ? null
+                                    : s.photoUrl,
+                              ),
+                            ),
                           ),
-                        ),
-                        child: avatar(
-                          s.name,
-                          radius: 46,
-                          photoUrl: s.photoUrl.isEmpty ? null : s.photoUrl,
-                        ),
+                          Positioned(
+                            right: 0,
+                            bottom: 0,
+                            child: Material(
+                              color: Pal.tealDeep,
+                              shape: const CircleBorder(),
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: () => Nav.go(context, 'edit_profile'),
+                                child: const Padding(
+                                  padding: EdgeInsets.all(6),
+                                  child: Icon(
+                                    Icons.camera_alt_outlined,
+                                    color: Colors.white,
+                                    size: 15,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     Transform.translate(
@@ -358,70 +383,116 @@ class MyProfilePage extends StatelessWidget {
                                 const SizedBox(width: 8),
                                 premiumBadge(),
                               ],
+                              const Spacer(),
+                              IconButton(
+                                tooltip: 'Share profile',
+                                onPressed: () => shareProfileSheet(
+                                  context,
+                                  s.publicProfileLink,
+                                  name: s.name,
+                                ),
+                                icon: const Icon(
+                                  Icons.share_outlined,
+                                  size: 20,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Edit intro',
+                                onPressed: () => showEditIntroSheet(context),
+                                icon: const Icon(
+                                  Icons.edit_outlined,
+                                  size: 20,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Settings',
+                                onPressed: () => Nav.go(context, 'settings'),
+                                icon: const Icon(
+                                  Icons.settings_outlined,
+                                  size: 20,
+                                ),
+                              ),
+                              _moreMenu(context, s),
                             ],
                           ),
                           const SizedBox(height: 4),
-                          FutureBuilder<Map<String, dynamic>?>(
-                            future: MemberDirectory.fetchProfile(s.uid),
-                            builder: (context, snap) {
-                              final doc = snap.data;
-                              final realHeadline =
-                                  (doc?['headline'] as String?)?.trim() ?? '';
-                              final university =
-                                  (doc?['university'] as String?)?.trim() ?? '';
-                              final location =
-                                  (doc?['location'] as String?)?.trim() ?? '';
-                              final place = [
-                                university,
-                                location,
-                              ].where((x) => x.isNotEmpty).join(' · ');
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    realHeadline.isNotEmpty
-                                        ? realHeadline
-                                        : fallbackHeadline,
-                                    style: const TextStyle(
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  if (place.isNotEmpty) ...[
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      place,
-                                      style: TextStyle(
-                                        color: context.mutedColor,
-                                        fontSize: 13.5,
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              );
-                            },
+                          Text(
+                            s.headline.trim().isNotEmpty
+                                ? s.headline.trim()
+                                : fallbackHeadline,
+                            style: const TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                           const SizedBox(height: 5),
+                          // City · Contact info (privacy-aware dialog)
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              if (cityLine.isNotEmpty)
+                                Text(
+                                  cityLine,
+                                  style: TextStyle(
+                                    color: context.mutedColor,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                              if (cityLine.isNotEmpty)
+                                Text(
+                                  ' · ',
+                                  style: TextStyle(color: context.mutedColor),
+                                ),
+                              InkWell(
+                                onTap: () => showContactInfo(
+                                  context,
+                                  name: s.name,
+                                  publicUrl: s.publicProfileLink,
+                                  city: cityLine,
+                                  email: s.email,
+                                  phone: s.showPhone ? s.phone : null,
+                                  restricted: false,
+                                ),
+                                child: const Text(
+                                  'Contact info',
+                                  style: TextStyle(
+                                    color: Pal.tealDeep,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          // University / company
                           Row(
                             children: [
                               Icon(
-                                Icons.school_outlined,
+                                s.affiliationLabel.isNotEmpty
+                                    ? Icons.business_outlined
+                                    : Icons.school_outlined,
                                 size: 16,
                                 color: context.mutedColor,
                               ),
                               const SizedBox(width: 5),
-                              Text(
-                                [
-                                  if (s.degree.trim().isNotEmpty)
-                                    s.degree.trim(),
-                                  'Semester ${s.semester}',
-                                  if (s.cgpa != null)
-                                    'CGPA ${Cgpa.format(s.cgpa)}',
-                                  'Student',
-                                ].join(' · '),
-                                style: TextStyle(
-                                  color: context.mutedColor,
-                                  fontSize: 13.5,
+                              Flexible(
+                                child: Text(
+                                  [
+                                    if (s.affiliationLabel.isNotEmpty)
+                                      s.affiliationLabel,
+                                    if (s.university.trim().isNotEmpty)
+                                      s.university.trim(),
+                                    if (s.degree.trim().isNotEmpty)
+                                      s.degree.trim(),
+                                    'Semester ${s.semester}',
+                                    if (s.cgpa != null)
+                                      'CGPA ${Cgpa.format(s.cgpa)}',
+                                  ].join(' · '),
+                                  style: TextStyle(
+                                    color: context.mutedColor,
+                                    fontSize: 13.5,
+                                  ),
                                 ),
                               ),
                               if (s.myRatingCount > 0) ...[
@@ -438,11 +509,97 @@ class MyProfilePage extends StatelessWidget {
                               ],
                             ],
                           ),
+                          const SizedBox(height: 8),
+                          // Real connections / followers
+                          Wrap(
+                            spacing: 14,
+                            children: [
+                              InkWell(
+                                onTap: () => Nav.go(context, 'connections'),
+                                child: Text(
+                                  '${s.myConnections} connections',
+                                  style: const TextStyle(
+                                    color: Pal.tealDeep,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '${s.myFollowers} followers',
+                                style: TextStyle(
+                                  color: context.mutedColor,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                              Text(
+                                '${s.myFollowing} following',
+                                style: TextStyle(
+                                  color: context.mutedColor,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (s.publicProfileLink.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            InkWell(
+                              onTap: () =>
+                                  copyProfileLink(context, s.publicProfileLink),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.link_rounded,
+                                    size: 15,
+                                    color: Pal.tealDeep,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      s.publicProfileLink.replaceFirst(
+                                        'https://',
+                                        '',
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Pal.tealDeep,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 18),
-                          TButton(
-                            'Edit profile',
-                            icon: Icons.edit_outlined,
-                            onTap: () => Nav.go(context, 'edit_profile'),
+                          // Open to · Add section · Edit · More
+                          Wrap(
+                            spacing: 9,
+                            runSpacing: 9,
+                            children: [
+                              FilledButton(
+                                onPressed: () => s.openToWork
+                                    ? showOpenToEditor(context)
+                                    : s.setOpenTo(enabled: true),
+                                child: Text(
+                                  s.openToWork ? 'Open to' : 'Open to work',
+                                ),
+                              ),
+                              OutlinedButton(
+                                onPressed: () => showAddSectionSheet(context),
+                                child: const Text('Add section'),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () =>
+                                    Nav.go(context, 'edit_profile'),
+                                icon: const Icon(Icons.edit_outlined, size: 17),
+                                label: const Text('Edit profile'),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -454,6 +611,29 @@ class MyProfilePage extends StatelessWidget {
           ),
         ),
 
+        // ── Open to work / Suggested / Dashboard / completeness ─────
+        OpenToCard(
+          enabled: s.openToWork,
+          options: s.openTo,
+          note: s.openToNote,
+          editable: true,
+        ),
+        SuggestedPromptsCard(
+          prompts: prompts,
+          onAction: (prompt) {
+            if (prompt.actionLabel == 'Turn on') {
+              s.setOpenTo(enabled: true);
+              toast(context, 'Open to work is on');
+            } else {
+              Nav.go(context, 'edit_profile');
+            }
+          },
+        ),
+        FeaturedCard(entries: s.featured, editable: true),
+        InkWell(
+          onTap: () => showAnalyticsDetail(context),
+          child: ProfileDashboardCard(dashboard: s.myDashboard),
+        ),
         ProfileCompletenessCard(
           percent: s.profileCompleteness,
           missingSteps: s.profileMissingSteps,
@@ -461,15 +641,65 @@ class MyProfilePage extends StatelessWidget {
         ),
 
         // ── About ─────────────────────────────────────────────────────
-        _section('About', [
-          secondary(
-            s.about.isEmpty
-                ? 'Tell clients who you are, what you build and what you are looking for. Tap Edit profile to add your story.'
-                : s.about,
-          ),
-        ]),
+        AboutCard(
+          about: s.about,
+          onEdit: () => Nav.go(context, 'edit_profile'),
+        ),
 
-        // ── Skills ────────────────────────────────────────────────────
+        // ── Services ──────────────────────────────────────────────────
+        ProfileEntriesCard(
+          title: 'Services',
+          icon: Icons.design_services_outlined,
+          entries: s.services,
+          emptyText:
+              'List the services clients can hire you for, e.g. Flutter app UI or AI chatbot setup.',
+          onEdit: () => Nav.go(context, 'edit_profile'),
+        ),
+
+        // ── Activity ──────────────────────────────────────────────────
+        const ActivityCard(member: null),
+
+        // ── Experience (roles + internships) ──────────────────────────
+        ProfileEntriesCard(
+          title: 'Experience',
+          icon: Icons.work_history_outlined,
+          entries: [...s.experience, ...s.internships],
+          emptyText:
+              'No experience yet. Add internships and roles you have done, with the company name.',
+          onEdit: () => Nav.go(context, 'edit_profile'),
+        ),
+
+        // ── Education ─────────────────────────────────────────────────
+        ProfileEntriesCard(
+          title: 'Education',
+          icon: Icons.school_outlined,
+          entries: s.education,
+          emptyText:
+              'Add your degree and university so clients know your background. Tap Edit to add it.',
+          onEdit: () => Nav.go(context, 'edit_profile'),
+        ),
+
+        // ── Licenses & certifications ─────────────────────────────────
+        ProfileEntriesCard(
+          title: 'Licenses & certifications',
+          icon: Icons.workspace_premium_outlined,
+          entries: s.certificates,
+          emptyText:
+              'No certificates yet. Add courses or certifications you have completed.',
+          onEdit: () => Nav.go(context, 'edit_profile'),
+        ),
+
+        // ── Projects ──────────────────────────────────────────────────
+        ProfileEntriesCard(
+          title: 'Projects',
+          icon: Icons.folder_special_outlined,
+          entries: s.profileProjects,
+          emptyText:
+              'Add your projects — they are part of your profile CV when you apply.',
+          onEdit: () => Nav.go(context, 'edit_profile'),
+        ),
+
+        // ── Skills + endorsements ─────────────────────────────────────
         _section('Skills', [
           if (skillList.isEmpty)
             secondary(
@@ -506,14 +736,77 @@ class MyProfilePage extends StatelessWidget {
           ),
         ]),
 
+        // ── Recommendations + Accomplishments ─────────────────────────
+        const RecommendationsCard(),
+        ProfileEntriesCard(
+          title: 'Accomplishments',
+          icon: Icons.military_tech_outlined,
+          entries: [
+            ...s.profileProjects,
+            ...s.certificates,
+            ...s.achievements,
+          ],
+          emptyText:
+              'Projects, courses and certificates you add will group here.',
+          onEdit: () => Nav.go(context, 'edit_profile'),
+        ),
+
+        // ── Interests + following ─────────────────────────────────────
+        _section(
+          'Interests',
+          [
+            if (s.interests.isEmpty && followingPeople.isEmpty)
+              secondary(
+                'Add interest topics and follow people or companies — they will show here.',
+              ),
+            if (s.interests.isNotEmpty)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [for (final interest in s.interests) tag(interest)],
+              ),
+            if (followingPeople.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              const Text(
+                'Following',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+              ),
+              const SizedBox(height: 6),
+              for (final m in followingPeople.take(5))
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: avatar(m.name, radius: 18, photoUrl: m.photoUrl),
+                  title: Text(
+                    m.name,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    m.role == 'client'
+                        ? (m.company.isNotEmpty ? m.company : 'Company')
+                        : (m.headline.isNotEmpty ? m.headline : m.skill),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    s.activeMemberId = m.id;
+                    Nav.go(
+                      context,
+                      m.role == 'client' ? 'company_page' : 'talent_profile',
+                    );
+                  },
+                ),
+            ],
+          ],
+          action: 'Edit',
+          onAction: () => Nav.go(context, 'edit_profile'),
+        ),
+
         if (s.affiliationLabel.isNotEmpty)
           _section('Company', [
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(
-                Icons.business_outlined,
-                color: Pal.tealDeep,
-              ),
+              leading: const Icon(Icons.business_outlined, color: Pal.tealDeep),
               title: Text(
                 s.affiliationLabel,
                 style: const TextStyle(fontWeight: FontWeight.w700),
@@ -533,42 +826,14 @@ class MyProfilePage extends StatelessWidget {
               },
             ),
           ]),
-        _entriesSection(
-          context,
-          'Projects',
-          Icons.folder_special_outlined,
-          s.profileProjects,
-          'Add your projects — they are part of your profile CV when you apply.',
-        ),
-        _entriesSection(
-          context,
-          'Internships',
-          Icons.work_history_outlined,
-          s.internships,
-          'No internships yet. Add roles you have done, with the company name.',
-        ),
 
-        // ── Education / Certificates / Achievements ───────────────────
-        _entriesSection(
-          context,
-          'Education',
-          Icons.school_outlined,
-          s.education,
-          'Add your degree and university so clients know your background. Tap Edit to add it.',
-        ),
-        _entriesSection(
-          context,
-          'Certificates',
-          Icons.workspace_premium_outlined,
-          s.certificates,
-          'No certificates yet. Add courses or certifications you have completed.',
-        ),
-        _entriesSection(
-          context,
-          'Achievements',
-          Icons.emoji_events_outlined,
-          s.achievements,
-          'No achievements yet. Add hackathon wins, awards or society roles.',
+        ProfileEntriesCard(
+          title: 'Achievements',
+          icon: Icons.emoji_events_outlined,
+          entries: s.achievements,
+          emptyText:
+              'No achievements yet. Add hackathon wins, awards or society roles.',
+          onEdit: () => Nav.go(context, 'edit_profile'),
         ),
 
         // ── Gigs ──────────────────────────────────────────────────────
@@ -618,6 +883,13 @@ class MyProfilePage extends StatelessWidget {
                     Nav.go(context, 'gig_details');
                   },
                 ),
+            const SizedBox(height: 12),
+            TButton(
+              'Gig analytics',
+              outline: true,
+              icon: Icons.auto_graph_outlined,
+              onTap: () => Nav.go(context, 'gig_analytics'),
+            ),
           ],
           action: 'My gigs',
           onAction: () => Nav.go(context, 'my_gigs'),
@@ -709,39 +981,6 @@ class MyProfilePage extends StatelessWidget {
           ],
         ]),
 
-        // ── Stats (only counts above zero; hidden entirely when all zero) ──
-        if (stats.isNotEmpty)
-          _section('Your activity at a glance', [
-            Row(
-              children: [
-                for (final (value, label) in stats)
-                  _count(context, '$value', label),
-              ],
-            ),
-            const SizedBox(height: 14),
-            TButton(
-              'Gig analytics',
-              outline: true,
-              icon: Icons.auto_graph_outlined,
-              onTap: () => Nav.go(context, 'gig_analytics'),
-            ),
-          ]),
-
-        // ── Activity ──────────────────────────────────────────────────
-        sectionHeader(
-          'Activity',
-          'See feed',
-          () => Nav.go(context, 'explore_feed'),
-        ),
-        if (myPosts.isEmpty)
-          TCard(
-            child: secondary(
-              'Your posts will appear here. Share an update with your network from the home feed.',
-            ),
-          )
-        else
-          for (final p in myPosts) postTile(context, p),
-
         // ── Verification + Premium ────────────────────────────────────
         _section('Verification', [
           Row(
@@ -756,7 +995,7 @@ class MyProfilePage extends StatelessWidget {
                       ? 'Your verification request is with the admin. The tick appears here once approved.'
                       : s.myVerificationStatus == 'rejected'
                       ? 'Your last verification request was not approved. Check your details and submit again.'
-                      : 'Student card ki tasveer lagayein, verification ke baad account active ho jayega.',
+                      : 'Upload a photo of your student card. Your account will be activated after verification.',
                 ),
               ),
             ],
@@ -765,10 +1004,13 @@ class MyProfilePage extends StatelessWidget {
             FutureBuilder<Map<String, dynamic>?>(
               future: MemberDirectory.fetchProfile(s.uid),
               builder: (context, snap) {
-                final reason =
+                final fetched =
                     (snap.data?['verificationRejectionReason'] as String?)
                         ?.trim() ??
                     '';
+                final reason = fetched.isNotEmpty
+                    ? fetched
+                    : s.verificationRejectionReason.trim();
                 if (reason.isEmpty) return const SizedBox.shrink();
                 return Padding(
                   padding: const EdgeInsets.only(top: 10),
@@ -780,7 +1022,7 @@ class MyProfilePage extends StatelessWidget {
             const SizedBox(height: 14),
             TButton(
               s.myVerificationStatus == 'rejected'
-                  ? 'Request verification again'
+                  ? 'Resubmit student card'
                   : 'Request verification',
               icon: Icons.badge_outlined,
               onTap: () => _requestVerification(context),
@@ -839,6 +1081,99 @@ class MyProfilePage extends StatelessWidget {
               ),
             ],
           ),
+        ),
+    ];
+    final similarPeople = s.members
+        .where((m) => !m.blocked && m.uid != s.uid)
+        .toList()
+      ..sort((a, b) {
+        int score(TMember m) =>
+            (m.university.isNotEmpty && m.university == s.university
+                ? 2
+                : 0) +
+            m.skill
+                .split(',')
+                .where(
+                  (x) => s.skills
+                      .toLowerCase()
+                      .contains(x.trim().toLowerCase()),
+                )
+                .length;
+        return score(b).compareTo(score(a));
+      });
+    return TPage(
+      title: 'My profile',
+      tag: 'STUDENT / PROFILE',
+      hero: false,
+      maxWidth: 1180,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            // Wide: banner card + sections left, university /
+            // people-also-viewed rail right. Mobile: stacked.
+            if (constraints.maxWidth >= 1080) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: sections,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  SizedBox(
+                    width: 300,
+                    child: Column(
+                      children: [
+                        if (s.university.trim().isNotEmpty ||
+                            s.affiliationLabel.isNotEmpty)
+                          TCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                tTitle('University / Company', size: 17),
+                                const SizedBox(height: 8),
+                                if (s.university.trim().isNotEmpty)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(
+                                      Icons.school_outlined,
+                                      color: Pal.tealDeep,
+                                    ),
+                                    title: Text(s.university.trim()),
+                                    subtitle: Text(
+                                      [
+                                        if (s.degree.trim().isNotEmpty)
+                                          s.degree.trim(),
+                                        'Semester ${s.semester}',
+                                      ].join(' · '),
+                                    ),
+                                  ),
+                                if (s.affiliationLabel.isNotEmpty)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(
+                                      Icons.business_outlined,
+                                      color: Pal.tealDeep,
+                                    ),
+                                    title: Text(s.affiliationLabel),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        PeopleAlsoViewedCard(people: similarPeople),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: sections,
+            );
+          },
         ),
       ],
     );

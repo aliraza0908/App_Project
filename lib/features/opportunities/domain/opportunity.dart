@@ -404,3 +404,140 @@ List<Opportunity> publicOpportunities(Iterable<Opportunity> all, DateTime now) {
     ..sort((a, b) => a.deadline.compareTo(b.deadline));
   return list;
 }
+
+/// Professional retention (25 Dec 2026): personalized ranking so a
+/// student sees their own field / semester / university first, an
+/// application tracker with a real "Viewed" step, and deadline
+/// reminder windows. Pure logic, mirrored by web lib/personalize.ts.
+typedef PersonalProfile = ({
+  String university,
+  String degree,
+  int semester,
+  String city,
+  String province,
+  List<String> skills,
+});
+
+const _fieldStop = {
+  'university', 'institute', 'college', 'of', 'the', 'and', 'pakistan',
+  'campus', 'bs', 'bachelor', 'science', 'degree', 'students', 'student',
+};
+
+List<String> fieldWords(String value) => value
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^a-z0-9 ]'), ' ')
+    .split(RegExp(r'\s+'))
+    .where((w) => w.length >= 3 && !_fieldStop.contains(w))
+    .toSet()
+    .toList();
+
+/// Score + honest reasons. Only orders real opportunities.
+({int score, List<String> reasons}) opportunityMatchScore(
+  Opportunity o,
+  EligibilityProfile eligibility,
+  PersonalProfile personal,
+) {
+  final text = '${o.title} ${o.description} ${o.organization}'
+      .toLowerCase();
+  final reasons = <String>[];
+  var score = 0;
+  if (eligibilityBlockers(o, eligibility).isEmpty) {
+    score += 30;
+    reasons.add('You are eligible');
+  } else {
+    score -= 25;
+  }
+  if (o.eligibleDegrees.any(
+    (d) => d.trim().toLowerCase() == personal.degree.trim().toLowerCase(),
+  )) {
+    score += 25;
+    reasons.add('For ${personal.degree} students');
+  } else if (fieldWords(personal.degree).any(text.contains)) {
+    score += 15;
+    reasons.add('Matches your field');
+  }
+  if ((o.minSemester > 0 || o.maxSemester > 0) &&
+      (o.minSemester == 0 || personal.semester >= o.minSemester) &&
+      (o.maxSemester == 0 || personal.semester <= o.maxSemester)) {
+    score += 15;
+    reasons.add('Open to semester ${personal.semester}');
+  }
+  if (fieldWords(personal.university).any(text.contains)) {
+    score += 20;
+    reasons.add('From your university');
+  }
+  final matchedSkills = personal.skills
+      .where((s) => s.trim().isNotEmpty && text.contains(s.trim().toLowerCase()))
+      .take(3)
+      .toList();
+  if (matchedSkills.isNotEmpty) {
+    score += matchedSkills.length * 8 > 24 ? 24 : matchedSkills.length * 8;
+    reasons.add('Matches your skills: ${matchedSkills.join(', ')}');
+  }
+  if (o.eligibilityCity.isNotEmpty &&
+      _samePlace(o.eligibilityCity, personal.city)) {
+    score += 10;
+    reasons.add('In ${personal.city}');
+  } else if (o.eligibilityProvince.isNotEmpty &&
+      _samePlace(o.eligibilityProvince, personal.province)) {
+    score += 6;
+    reasons.add('In ${personal.province}');
+  }
+  return (score: score, reasons: reasons.take(4).toList());
+}
+
+/// Personalized order: best match first, then soonest deadline.
+List<Opportunity> personalizedOpportunities(
+  Iterable<Opportunity> all,
+  DateTime now,
+  EligibilityProfile eligibility,
+  PersonalProfile personal,
+) {
+  final list = publicOpportunities(all, now);
+  final scores = {
+    for (final o in list)
+      o.id: opportunityMatchScore(o, eligibility, personal).score,
+  };
+  list.sort((a, b) {
+    final byScore = (scores[b.id] ?? 0).compareTo(scores[a.id] ?? 0);
+    return byScore != 0 ? byScore : a.deadline.compareTo(b.deadline);
+  });
+  return list;
+}
+
+/// Tracker steps shown to the student, in order.
+const applicationTrackerSteps = ['Applied', 'Viewed', 'Shortlisted', 'Accepted'];
+
+/// Stored status -> tracker label ('Pending' is the applied state).
+String applicationTrackerLabel(String status) => switch (status) {
+  'Pending' => 'Applied',
+  'Viewed' => 'Viewed by company',
+  _ => status,
+};
+
+/// Next owner actions from a stored status, including the Viewed step.
+List<String> applicationNextStatuses(String status) => switch (status) {
+  'Pending' => ['Viewed', 'Shortlisted', 'Rejected'],
+  'Viewed' => ['Shortlisted', 'Rejected'],
+  'Shortlisted' => ['Accepted', 'Rejected'],
+  'Accepted' => ['Completed', 'Rejected'],
+  _ => const [],
+};
+
+/// Reminder window: 2 = closes in 1–2 days, 1 = last day, 0 = none.
+int deadlineReminderWindow(DateTime deadline, DateTime now) {
+  final ms = deadline.difference(now).inMilliseconds;
+  if (ms <= 0) return 0;
+  if (ms <= 24 * 3600 * 1000) return 1;
+  if (ms <= 48 * 3600 * 1000) return 2;
+  return 0;
+}
+
+/// Opt-in WhatsApp self-reminder link. Talaash never sends bulk WhatsApp.
+String whatsappReminderLink(String title, DateTime deadline) {
+  final text =
+      'Reminder: "$title" on Talaash closes on '
+      '${formatDeadline(deadline)}. Apply here: '
+      'https://talaash.microx.tech/opportunities';
+  return 'https://wa.me/?text=${Uri.encodeComponent(text)}';
+}

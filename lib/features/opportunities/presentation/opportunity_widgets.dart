@@ -211,12 +211,7 @@ class _ApplicantTile extends StatelessWidget {
     final cv = a['cv'] is Map
         ? Map<String, dynamic>.from(a['cv'] as Map)
         : const <String, dynamic>{};
-    final next = switch (status) {
-      'Pending' => ['Shortlisted', 'Rejected'],
-      'Shortlisted' => ['Accepted', 'Rejected'],
-      'Accepted' => ['Completed', 'Rejected'],
-      _ => const <String>[],
-    };
+    final next = applicationNextStatuses(status);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
@@ -273,6 +268,8 @@ class _ApplicantTile extends StatelessWidget {
                         await OpportunityRepository().updateApplicationStatus(
                           '${a['_id']}',
                           target,
+                          applicantId: '${a['applicantId'] ?? ''}',
+                          opportunityTitle: '${a['targetTitle'] ?? ''}',
                         );
                         if (context.mounted) {
                           toast(context, 'Application is now $target');

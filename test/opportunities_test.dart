@@ -239,4 +239,63 @@ void main() {
       );
     });
   });
+  group('professional retention', () {
+    test('personalized ranking puts field/semester/university first', () {
+      final mine = opp(
+        eligibleDegrees: ['BS Computer Science'],
+        minSemester: 5,
+        maxSemester: 8,
+      );
+      final other = Opportunity(
+        id: 'opp2',
+        type: 'internship',
+        title: 'Marketing Internship',
+        organization: 'Other Co',
+        description: 'Marketing work.',
+        deadline: DateTime(2027, 1, 25),
+        ownerId: 'company2',
+        status: 'approved',
+      );
+      final personal = (
+        university: 'COMSATS Sahiwal',
+        degree: 'BS Computer Science',
+        semester: 6,
+        city: 'Sahiwal',
+        province: 'Punjab',
+        skills: ['Flutter'],
+      );
+      final ranked = personalizedOpportunities(
+        [other, mine],
+        now,
+        profile(),
+        personal,
+      );
+      expect(ranked.first.id, 'opp1');
+      final match = opportunityMatchScore(mine, profile(), personal);
+      expect(match.reasons, contains('You are eligible'));
+      expect(match.reasons, contains('Open to semester 6'));
+    });
+
+    test('tracker includes Viewed step', () {
+      expect(applicationNextStatuses('Pending'), contains('Viewed'));
+      expect(applicationNextStatuses('Viewed'), contains('Shortlisted'));
+      expect(applicationTrackerLabel('Viewed'), 'Viewed by company');
+      expect(
+        canTransitionApplicationStatus(
+          'Pending',
+          'Viewed',
+          paymentStatus: 'not_applicable',
+        ),
+        isTrue,
+      );
+    });
+
+    test('deadline reminder windows and WhatsApp opt-in link', () {
+      expect(deadlineReminderWindow(DateTime(2027, 1, 22, 12), now), 2);
+      expect(deadlineReminderWindow(DateTime(2027, 1, 21, 12), now), 1);
+      expect(deadlineReminderWindow(DateTime(2027, 2, 1), now), 0);
+      expect(whatsappReminderLink('Internship', DateTime(2027, 2, 1)),
+          startsWith('https://wa.me/?text='));
+    });
+  });
 }

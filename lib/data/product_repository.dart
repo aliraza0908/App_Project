@@ -189,6 +189,21 @@ class ProductRepository extends FirestoreRepository {
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
+  /// One search appearance: the searcher moves the found person's
+  /// counter +1 (never their own; rules enforce both).
+  Future<void> recordSearchAppearance(String targetId) =>
+      db.collection('users').doc(targetId).update({
+        'searchAppearances': FieldValue.increment(1),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+  /// One feed impression on someone else's post (+1, rules-held).
+  Future<void> recordPostImpression(String postId) =>
+      db.collection('posts').doc(postId).update({
+        'impressions': FieldValue.increment(1),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
   // ---------------- Gig analytics counters ----------------
   Future<void> recordGigView(String gigId) =>
       db.collection('gigs').doc(gigId).update({

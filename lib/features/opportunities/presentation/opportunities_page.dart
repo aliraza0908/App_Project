@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/router.dart';
+import '../../../core/theme.dart';
 import '../../../core/utils.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../data/opportunity_repository.dart';
+import '../../student/domain/linkedin_profile.dart'
+    show opportunityMatchesPrefs;
 import '../domain/opportunity.dart';
 import 'opportunity_widgets.dart';
 
@@ -20,10 +23,135 @@ class OpportunitiesPage extends StatefulWidget {
 
 class _OpportunitiesPageState extends State<OpportunitiesPage> {
   String _type = 'all';
+  String _tab = 'recommended'; // recommended | tracker | all
+  bool _eligibleOnly = false;
+  final _cityFilter = TextEditingController();
   final _repo = OpportunityRepository();
 
   @override
+  void dispose() {
+    _cityFilter.dispose();
+    super.dispose();
+  }
+
+  void _open(Opportunity o) => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => OpportunityDetailPage(opportunity: o),
+    ),
+  );
+
+  Widget _card(TalaashStore s, Opportunity o, {bool dismissible = false}) {
+    final saved = s.savedOpportunityIds.contains(o.id);
+    return OpportunityCard(
+      opportunity: o,
+      onTap: () => _open(o),
+      footer: Row(
+        children: [
+          TextButton.icon(
+            onPressed: () => s.toggleSaveOpportunity(o.id),
+            icon: Icon(
+              saved ? Icons.bookmark : Icons.bookmark_border,
+              size: 18,
+            ),
+            label: Text(saved ? 'Saved' : 'Save'),
+          ),
+          if (dismissible)
+            TextButton.icon(
+              onPressed: () => s.dismissOpportunity(o.id),
+              icon: const Icon(Icons.close_rounded, size: 18),
+              label: const Text('Dismiss'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _preferencesCard(TalaashStore s) {
+    final cityController = TextEditingController(text: s.oppPreferredCity);
+    return TCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          tTitle('Job preferences', size: 18),
+          const SizedBox(height: 4),
+          secondary(
+            'Recommended listings match these preferences and your eligibility.',
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final entry in const [
+                ('scholarship', 'Scholarships'),
+                ('internship', 'Internships'),
+                ('job', 'Jobs'),
+                ('gig', 'Gigs'),
+              ])
+                FilterChip(
+                  label: Text(entry.$2),
+                  selected: s.oppPreferredTypes.contains(entry.$1),
+                  onSelected: (selected) {
+                    final types = [...s.oppPreferredTypes];
+                    selected ? types.add(entry.$1) : types.remove(entry.$1);
+                    s.setOpportunityPrefs(
+                      types: types,
+                      city: s.oppPreferredCity,
+                      alerts: s.oppAlerts,
+                    );
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: cityController,
+                  decoration: const InputDecoration(
+                    labelText: 'Preferred city (optional)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  onSubmitted: (v) => s.setOpportunityPrefs(
+                    types: s.oppPreferredTypes,
+                    city: v,
+                    alerts: s.oppAlerts,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              FilledButton(
+                onPressed: () => s.setOpportunityPrefs(
+                  types: s.oppPreferredTypes,
+                  city: cityController.text,
+                  alerts: s.oppAlerts,
+                ),
+                child: const Text('Save'),
+              ),
+            ],
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Opportunity alerts'),
+            subtitle: const Text(
+              'Get notified about new listings matching your preferences',
+            ),
+            value: s.oppAlerts,
+            onChanged: (v) => s.setOpportunityPrefs(
+              types: s.oppPreferredTypes,
+              city: s.oppPreferredCity,
+              alerts: v,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final s = TalaashScope.of(context);
     return TPage(
       title: 'Opportunities',
       subtitle:
@@ -33,49 +161,178 @@ class _OpportunitiesPageState extends State<OpportunitiesPage> {
       children: [
         neverPayBanner(),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: 9,
           children: [
             for (final entry in const [
-              ('all', 'All'),
-              ('scholarship', 'Scholarships'),
-              ('internship', 'Internships'),
-              ('job', 'Jobs'),
-              ('gig', 'Gigs'),
+              ('recommended', 'Recommended'),
+              ('tracker', 'My tracker'),
+              ('all', 'All opportunities'),
             ])
               ChoiceChip(
                 label: Text(entry.$2),
-                selected: _type == entry.$1,
-                onSelected: (_) => setState(() => _type = entry.$1),
+                selected: _tab == entry.$1,
+                onSelected: (_) => setState(() => _tab = entry.$1),
               ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
+        if (_tab == 'recommended') _preferencesCard(s),
+        if (_tab == 'all') ...[
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final entry in const [
+                ('all', 'All'),
+                ('scholarship', 'Scholarships'),
+                ('internship', 'Internships'),
+                ('job', 'Jobs'),
+                ('gig', 'Gigs'),
+              ])
+                ChoiceChip(
+                  label: Text(entry.$2),
+                  selected: _type == entry.$1,
+                  onSelected: (_) => setState(() => _type = entry.$1),
+                ),
+              FilterChip(
+                label: const Text('Eligible for me'),
+                selected: _eligibleOnly,
+                onSelected: (v) => setState(() => _eligibleOnly = v),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _cityFilter,
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.place_outlined),
+              hintText: 'Filter by city',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 16),
+        ],
         StreamBuilder<List<Opportunity>>(
           stream: _repo.watchApproved(),
           builder: (context, snapshot) {
-            final visible = publicOpportunities(
+            final profile = (
+              gender: s.gender,
+              province: s.province,
+              city: s.city,
+              cgpa: s.cgpa,
+              degree: s.degree,
+              semester: s.semester,
+            );
+            // For you first: field, semester and university matches
+            // rank above the rest; deadline breaks ties.
+            final all = personalizedOpportunities(
               snapshot.data ?? const [],
               DateTime.now(),
-            ).where((o) => _type == 'all' || o.type == _type).toList();
+              profile,
+              (
+                university: s.university,
+                degree: s.degree,
+                semester: s.semester,
+                city: s.city,
+                province: s.province,
+                skills: s.skills
+                    .split(',')
+                    .map((x) => x.trim())
+                    .where((x) => x.isNotEmpty)
+                    .toList(),
+              ),
+            );
+            final recommended = all
+                .where((o) => !s.dismissedOpportunities.contains(o.id))
+                .where(
+                  (o) => opportunityMatchesPrefs(
+                    type: o.type,
+                    city: o.city,
+                    preferredTypes: s.oppPreferredTypes,
+                    preferredCity: s.oppPreferredCity,
+                  ),
+                )
+                .where((o) => eligibilityBlockers(o, profile).isEmpty)
+                .toList();
+            final saved = all
+                .where((o) => s.savedOpportunityIds.contains(o.id))
+                .toList();
+            final appliedIds = {
+              for (final a in s.applications)
+                if (a.targetType == 'opportunity' && a.applicantId == s.uid)
+                  a.projectId,
+            };
+            final applied = all
+                .where((o) => appliedIds.contains(stableIntId(o.id)))
+                .toList();
+            final cityQ = _cityFilter.text.trim().toLowerCase();
+            final visible = all
+                .where((o) => _type == 'all' || o.type == _type)
+                .where(
+                  (o) =>
+                      cityQ.isEmpty ||
+                      o.city.toLowerCase().contains(cityQ) ||
+                      o.province.toLowerCase().contains(cityQ),
+                )
+                .where(
+                  (o) =>
+                      !_eligibleOnly ||
+                      eligibilityBlockers(o, profile).isEmpty,
+                )
+                .toList();
+            final List<Widget> body = switch (_tab) {
+              'tracker' => [
+                sectionHeader('Saved (${saved.length})'),
+                if (saved.isEmpty)
+                  TCard(
+                    child: secondary(
+                      'Save an opportunity and it will wait for you here.',
+                    ),
+                  )
+                else
+                  for (final o in saved) _card(s, o),
+                sectionHeader('Applied (${applied.length})'),
+                if (applied.isEmpty)
+                  TCard(
+                    child: secondary(
+                      'Applications you submit will be tracked here.',
+                    ),
+                  )
+                else
+                  for (final o in applied) _card(s, o),
+              ],
+              'all' => [
+                if (visible.isEmpty)
+                  TCard(
+                    child: secondary(
+                      'No opportunities match these filters.',
+                    ),
+                  )
+                else
+                  for (final o in visible) _card(s, o, dismissible: true),
+              ],
+              _ => [
+                if (recommended.isEmpty)
+                  TCard(
+                    child: secondary(
+                      'No recommendations yet. Set your preferences above, or browse All opportunities — eligible listings matching your preferences appear here.',
+                    ),
+                  )
+                else
+                  for (final o in recommended)
+                    _card(s, o, dismissible: true),
+              ],
+            };
             return opportunityStreamBody<List<Opportunity>>(
               snapshot: snapshot,
               emptyMessage:
                   'No open opportunities right now. New verified '
                   'listings appear here after admin approval — '
                   'check back soon.',
-              isEmpty: (_) => visible.isEmpty,
-              children: (_) => [
-                for (final o in visible)
-                  OpportunityCard(
-                    opportunity: o,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => OpportunityDetailPage(opportunity: o),
-                      ),
-                    ),
-                  ),
-              ],
+              isEmpty: (_) => all.isEmpty && _tab != 'tracker',
+              children: (_) => body,
             );
           },
         ),
@@ -273,8 +530,61 @@ class _OpportunityDetailPageState extends State<OpportunityDetailPage> {
                   a.projectId == stableIntId(o.id),
             );
         final isMine = o.ownerId == s.uid;
+        final saved = s.savedOpportunityIds.contains(o.id);
+        final canApply =
+            !expired &&
+            o.status == 'approved' &&
+            !isMine &&
+            s.role == 'student' &&
+            !alreadyApplied;
         return TPage(
           title: o.title,
+          stickyBar: Container(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            decoration: BoxDecoration(
+              color: context.surfaceColor,
+              border: Border(
+                top: BorderSide(color: context.lineColor),
+              ),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => s.toggleSaveOpportunity(o.id),
+                      icon: Icon(
+                        saved ? Icons.bookmark : Icons.bookmark_border,
+                      ),
+                      label: Text(saved ? 'Saved' : 'Save'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: !canApply || _applying
+                          ? null
+                          : () {
+                              if (blockers.isNotEmpty) {
+                                toast(context, blockers.first);
+                                return;
+                              }
+                              _apply(o);
+                            },
+                      child: Text(
+                        alreadyApplied
+                            ? 'Applied'
+                            : expired
+                            ? 'Expired'
+                            : 'Apply',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
           subtitle: [
             o.organization,
             if (o.locationLabel.isNotEmpty) o.locationLabel,

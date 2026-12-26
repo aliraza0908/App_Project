@@ -8,7 +8,7 @@ class PostRepository extends FirestoreRepository {
   Stream<List<Map<String, dynamic>>> watchPosts() => _col.limit(100).snapshots().map(
       (snap) => sortedByCreatedDesc(snap.docs.map(withId).toList()));
 
-  Future<String> createPost({required String authorId, required String authorName, required String text, required String kind, String? mediaName, String? mediaUrl, String? repostOf, String? originalAuthor, String authorRole = ''}) async {
+  Future<String> createPost({required String authorId, required String authorName, required String text, required String kind, String? mediaName, String? mediaUrl, String? repostOf, String? originalAuthor, String authorRole = '', String audience = 'anyone', DateTime? scheduledAt, List<String> pollOptions = const [], DateTime? eventAt, String eventLocation = ''}) async {
     final ref = await _col.add({
       'authorId': authorId,
       'authorName': authorName,
@@ -23,6 +23,14 @@ class PostRepository extends FirestoreRepository {
       'mediaName': mediaName,
       'mediaUrl': mediaUrl,
       'reposts': 0,
+      'impressions': 0,
+      'audience': audience,
+      'scheduledAt': scheduledAt == null ? null : Timestamp.fromDate(scheduledAt),
+      'pollOptions': pollOptions,
+      'pollVotes': <String, int>{},
+      'reactions': <String, String>{},
+      'eventAt': eventAt == null ? null : Timestamp.fromDate(eventAt),
+      'eventLocation': eventLocation,
       'repostOf': repostOf,
       'originalAuthor': originalAuthor,
       'createdAt': FieldValue.serverTimestamp(),
@@ -57,6 +65,21 @@ class PostRepository extends FirestoreRepository {
           {'author': authorName, 'text': text,
            'authorId': authorId, 'authorPhoto': authorPhoto}
         ]),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+  /// My reaction type on a post (null removes it). Rules only
+  /// allow changing my own key in the reactions map.
+  Future<void> setReaction(String id, String uid, String? type) =>
+      _col.doc(id).update({
+        'reactions.$uid': type ?? FieldValue.delete(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+  /// My poll vote (option index). Rules only allow my own key.
+  Future<void> setPollVote(String id, String uid, int optionIndex) =>
+      _col.doc(id).update({
+        'pollVotes.$uid': optionIndex,
         'updatedAt': FieldValue.serverTimestamp(),
       });
 }

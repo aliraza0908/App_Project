@@ -5,6 +5,8 @@ import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../auth/data/repositories/auth_repository_impl.dart';
 import '../../auth/domain/account_deletion.dart';
+import '../../retention/presentation/retention_cards.dart';
+import 'profile_widgets.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -16,6 +18,81 @@ class SettingsPage extends StatelessWidget {
       subtitle: 'Choose how Talaash works for you.',
       tag: 'PREFERENCES / ACCOUNT',
       children: [
+        // LinkedIn-style settings list (gear menu destinations).
+        TCard(
+          child: Column(
+            children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.person_outline_rounded),
+                title: const Text('Edit intro'),
+                subtitle: const Text('Name, headline, city, username'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => showEditIntroSheet(context),
+              ),
+              const Divider(),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.contact_mail_outlined),
+                title: const Text('Contact info & privacy'),
+                subtitle: Text(
+                  'Visible to: ${switch (s.contactPrivacy) {
+                    'everyone' => 'Everyone',
+                    'only_me' => 'Only me',
+                    _ => 'Connections only',
+                  }}',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => showEditIntroSheet(context),
+              ),
+              const Divider(),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.work_outline_rounded),
+                title: const Text('Open to work'),
+                subtitle: Text(
+                  s.openToWork
+                      ? s.openTo.join(', ')
+                      : 'Off — turn on to show recruiters you are open',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => showOpenToEditor(context),
+              ),
+              const Divider(),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.cake_outlined),
+                title: const Text('Birthday'),
+                subtitle: Text(
+                  s.showBirthday && s.birthdayMonth != null
+                      ? 'Shared with connections (${s.birthdayDay}/${s.birthdayMonth})'
+                      : 'Not shared with connections',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Nav.go(context, 'people_discovery'),
+              ),
+              const Divider(),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.tune_rounded),
+                title: const Text('Opportunity preferences & alerts'),
+                subtitle: Text(
+                  s.oppAlerts ? 'Alerts on' : 'Alerts off',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Nav.go(context, 'opportunities'),
+              ),
+              const Divider(),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.bookmark_border_rounded),
+                title: const Text('Saved items'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Nav.go(context, 'saved_items'),
+              ),
+            ],
+          ),
+        ),
         TCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -86,6 +163,8 @@ class SettingsPage extends StatelessWidget {
             ],
           ),
         ),
+        const DigestPreferenceCard(),
+        const LeaderboardOptInCard(),
         TButton(
           'Saved items',
           outline: true,
@@ -122,6 +201,7 @@ class SettingsPage extends StatelessWidget {
         ? 'GitHub'
         : 'your sign-in provider';
     final passwordController = TextEditingController();
+    final confirmController = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -155,6 +235,13 @@ class SettingsPage extends StatelessWidget {
               Text(
                 'You signed in with $providerName, so there is no password to enter. Tap Delete and confirm with $providerName to prove this is your account.',
               ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: confirmController,
+              decoration: const InputDecoration(
+                labelText: 'Type DELETE to confirm',
+              ),
+            ),
           ],
           ),
         ),
@@ -176,6 +263,10 @@ class SettingsPage extends StatelessWidget {
     if (confirmed != true || !context.mounted) return;
     if (hasPassword && passwordController.text.isEmpty) {
       toast(context, 'Enter your password to confirm account deletion.');
+      return;
+    }
+    if (!isDeleteConfirmation(confirmController.text)) {
+      toast(context, 'Type DELETE exactly to confirm permanent deletion.');
       return;
     }
     final vm = TalaashScope.auth(context);

@@ -35,7 +35,9 @@ class CloudinaryMediaRepository implements MediaRepository {
   final http.Client? _clientOverride;
 
   static const maxBytes = 5 * 1024 * 1024;
+  static const maxVideoBytes = 20 * 1024 * 1024;
   static const _allowedExtensions = {'jpg', 'jpeg', 'png', 'webp', 'gif'};
+  static const _allowedVideoExtensions = {'mp4', 'mov', 'webm'};
 
   @override
   Future<String> uploadImage({
@@ -55,6 +57,36 @@ class CloudinaryMediaRepository implements MediaRepository {
   }
 
   @override
+  Future<String> uploadVideo({
+    required String uid,
+    required Uint8List bytes,
+    required String filename,
+    void Function(double progress)? onProgress,
+  }) {
+    final ext = filename.toLowerCase().split('.').last;
+    if (!_allowedVideoExtensions.contains(ext)) {
+      throw const MediaException(
+        'Only MP4, MOV or WebM videos can be uploaded.',
+      );
+    }
+    if (bytes.length > maxVideoBytes) {
+      throw const MediaException(
+        'Video is larger than 20 MB. Choose a shorter video.',
+      );
+    }
+    return _upload(
+      folder: 'talaash/$uid/posts',
+      publicId: _randomId(),
+      bytes: bytes,
+      filename: filename,
+      onProgress: onProgress,
+      resourceType: 'video',
+      maxBytesOverride: maxVideoBytes,
+      skipExtensionCheck: true,
+    );
+  }
+
+  @override
   Future<String> uploadAttachment({
     required String uid,
     required Uint8List bytes,
@@ -64,13 +96,16 @@ class CloudinaryMediaRepository implements MediaRepository {
     final isPdf = ext == 'pdf';
     if (!isPdf && !_allowedExtensions.contains(ext)) {
       throw const MediaException(
-          'Only PDF or JPG/PNG/WebP photo attachments are allowed.');
+        'Only PDF or JPG/PNG/WebP photo attachments are allowed.',
+      );
     }
     final max = isPdf ? 10 * 1024 * 1024 : maxBytes;
     if (bytes.length > max) {
-      throw MediaException(isPdf
-          ? 'PDF is larger than 10 MB. Choose a smaller file.'
-          : 'Photo is larger than 5 MB. Choose a smaller photo.');
+      throw MediaException(
+        isPdf
+            ? 'PDF is larger than 10 MB. Choose a smaller file.'
+            : 'Photo is larger than 5 MB. Choose a smaller photo.',
+      );
     }
     return _upload(
       folder: 'talaash/$uid/chat',
@@ -109,10 +144,21 @@ class CloudinaryMediaRepository implements MediaRepository {
     return switch (ext) {
       'jpg' || 'jpeg' => starts([0xFF, 0xD8, 0xFF]),
       'png' => starts([0x89, 0x50, 0x4E, 0x47]),
-      'webp' => starts([0x52, 0x49, 0x46, 0x46]) &&
-          b.length > 11 && b[8] == 0x57 && b[9] == 0x45,
+      'webp' =>
+        starts([0x52, 0x49, 0x46, 0x46]) &&
+            b.length > 11 &&
+            b[8] == 0x57 &&
+            b[9] == 0x45,
       'gif' => starts([0x47, 0x49, 0x46, 0x38]),
       'pdf' => starts([0x25, 0x50, 0x44, 0x46]), // %PDF
+      // MP4/MOV: 'ftyp' box at offset 4. WebM: EBML header.
+      'mp4' || 'mov' =>
+        b.length > 8 &&
+            b[4] == 0x66 &&
+            b[5] == 0x74 &&
+            b[6] == 0x79 &&
+            b[7] == 0x70,
+      'webm' => starts([0x1A, 0x45, 0xDF, 0xA3]),
       _ => false,
     };
   }
@@ -131,6 +177,9 @@ class CloudinaryMediaRepository implements MediaRepository {
       'png' => MediaType('image', 'png'),
       'webp' => MediaType('image', 'webp'),
       'gif' => MediaType('image', 'gif'),
+      'mp4' => MediaType('video', 'mp4'),
+      'mov' => MediaType('video', 'quicktime'),
+      'webm' => MediaType('video', 'webm'),
       _ => MediaType('image', 'jpeg'),
     };
   }
@@ -151,15 +200,18 @@ class CloudinaryMediaRepository implements MediaRepository {
       );
     }
     if (bytes.length > (maxBytesOverride ?? maxBytes)) {
-      throw const MediaException(
-        'Image is larger than 5 MB. Choose a smaller image.',
+      throw MediaException(
+        resourceType == 'video'
+            ? 'Video is larger than 20 MB. Choose a shorter video.'
+            : 'Image is larger than 5 MB. Choose a smaller image.',
       );
     }
     final ext = filename.toLowerCase().split('.').last;
     // Magic-byte check: renamed files (exe -> .jpg/.pdf) are rejected.
     if (!_magicMatches(bytes, ext)) {
       throw const MediaException(
-          'That file is not a real image/PDF. Please choose another file.');
+        'That file is not a real image, video or PDF. Please choose another file.',
+      );
     }
     if (!skipExtensionCheck && !_allowedExtensions.contains(ext)) {
       throw const MediaException(

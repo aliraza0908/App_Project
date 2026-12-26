@@ -201,6 +201,104 @@ class StudentVerification {
   }
 }
 
+/// Admin student-card rejection: the admin must SELECT a reason
+/// (free text alone is not accepted any more). "Other" additionally
+/// requires a note. The composed string is stored as
+/// verificationRejectionReason and shown to the student, who can
+/// then resubmit from their profile.
+class VerificationRejection {
+  static const blurryPhoto = 'Blurry photo';
+  static const expiredCard = 'Old or expired card';
+  static const nameMismatch = 'Name does not match';
+  static const rollMismatch = 'Roll number does not match';
+  static const other = 'Other';
+
+  static const reasons = [
+    blurryPhoto,
+    expiredCard,
+    nameMismatch,
+    rollMismatch,
+    other,
+  ];
+
+  /// Why [selected]/[note] cannot be submitted yet, or null when the
+  /// rejection may go ahead.
+  static String? error(String? selected, String note) {
+    if (selected == null || !reasons.contains(selected)) {
+      return 'Select a rejection reason.';
+    }
+    if (selected == other && note.trim().isEmpty) {
+      return 'Write a short note for "Other".';
+    }
+    return null;
+  }
+
+  /// The student-facing reason text, or null when invalid (see
+  /// [error]). A note is appended when the admin wrote one.
+  static String? compose(String? selected, String note) {
+    if (error(selected, note) != null) return null;
+    // Single line: firestore.rules validates the composed reason
+    // with a regex whose . does not cross newlines.
+    final cleanNote = note.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (cleanNote.isEmpty) return selected;
+    return selected == other ? '$other: $cleanNote' : '$selected — $cleanNote';
+  }
+}
+
+/// Unique institute + roll number, enforced by a `rollClaims`
+/// document whose id is the normalized pair. Normalization must
+/// stay identical to firestore.rules (which recomputes the id from
+/// the profile's university/rollNumber with replace()): institute
+/// lower-cased with every non-alphanumeric run collapsed to one
+/// dash, roll lower-cased with separators removed — so
+/// "COMSATS  Sahiwal" / "FA24-BSE-105" and "comsats sahiwal" /
+/// "fa24bse105" are the same claim.
+class RollClaim {
+  static const duplicateMessage =
+      'This roll number is already registered at this institute. '
+      'If this is your roll number, sign in with your existing '
+      'account or contact the Talaash admin.';
+
+  static String normalizeInstitute(String value) => value
+      .toLowerCase()
+      .trim()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+      .replaceAll(RegExp(r'^-+|-+$'), '');
+
+  static String normalizeRoll(String value) =>
+      value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+  /// Claim document id, or null when either side normalizes to
+  /// nothing (no claim can be made for a blank institute/roll).
+  static String? claimId(String institute, String roll) {
+    final inst = normalizeInstitute(institute);
+    final r = normalizeRoll(roll);
+    if (inst.isEmpty || r.isEmpty) return null;
+    return '${inst}__$r';
+  }
+}
+
+/// Admin verification queue order: oldest request first so nobody
+/// waits behind newer sign-ups. Requests without a timestamp
+/// (legacy accounts from before verificationRequestedAt existed)
+/// sort by account creation, then by key for a stable order.
+int verificationQueueOrder(
+  DateTime? aRequestedAt,
+  DateTime? aCreatedAt,
+  String aKey,
+  DateTime? bRequestedAt,
+  DateTime? bCreatedAt,
+  String bKey,
+) {
+  final a = aRequestedAt ?? aCreatedAt;
+  final b = bRequestedAt ?? bCreatedAt;
+  if (a == null && b == null) return aKey.compareTo(bKey);
+  if (a == null) return 1; // unknown age goes last, never jumps queue
+  if (b == null) return -1;
+  final byTime = a.compareTo(b);
+  return byTime != 0 ? byTime : aKey.compareTo(bKey);
+}
+
 /// Honest template suggestion (no AI key in the app). Labelled as a
 /// template in the UI; the user edits it before saving.
 String templateDescription({

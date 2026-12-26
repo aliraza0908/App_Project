@@ -5,6 +5,8 @@ import '../../../data/feed_guard.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../../shared/widgets/states.dart';
+import '../../retention/presentation/retention_cards.dart';
+import '../domain/linkedin_profile.dart';
 
 /// Community feed with search and filters. Filters run on real
 /// post data only: kind, saved state, and the author's role
@@ -19,6 +21,7 @@ class ExploreFeedPage extends StatefulWidget {
 class _ExploreFeedPageState extends State<ExploreFeedPage> {
   final _search = TextEditingController();
   FeedFilter _filter = FeedFilter.all;
+  FeedSort _sort = FeedSort.top;
 
   @override
   void dispose() {
@@ -29,7 +32,27 @@ class _ExploreFeedPageState extends State<ExploreFeedPage> {
   @override
   Widget build(BuildContext context) {
     final s = TalaashScope.of(context);
-    final base = s.posts.where((p) => !s.onlySavedFeed || p.saved).toList();
+    final connectedUids = <String>{
+      for (final m in s.members)
+        if (m.connected && m.uid != null) m.uid!,
+    };
+    final now = DateTime.now();
+    final base = s.posts
+        .where((p) => !s.onlySavedFeed || p.saved)
+        .where((p) => p.docId == null || !s.hiddenPostIds.contains(p.docId))
+        .where(
+          (p) =>
+              p.scheduledAt == null ||
+              !p.scheduledAt!.isAfter(now) ||
+              s.isOwnPost(p),
+        )
+        .where(
+          (p) =>
+              p.audience != 'connections' ||
+              s.isOwnPost(p) ||
+              connectedUids.contains(p.ownerId),
+        )
+        .toList();
     final visible = base
         .where((p) => feedPostMatches(
               author: p.author,
@@ -43,6 +66,10 @@ class _ExploreFeedPageState extends State<ExploreFeedPage> {
         .toList();
     final searching =
         _search.text.trim().isNotEmpty || _filter != FeedFilter.all;
+    final sorted = sortFeedPosts(visible, _sort);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) s.recordPostImpressions(sorted);
+    });
     return TPage(
       title: 'Explore feed',
       subtitle: 'Discover what the Talaash community is building.',
@@ -82,9 +109,39 @@ class _ExploreFeedPageState extends State<ExploreFeedPage> {
               ),
           ],
         ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Text(
+              'Sort by:',
+              style: TextStyle(
+                color: context.mutedColor,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(width: 6),
+            DropdownButton<FeedSort>(
+              value: _sort,
+              underline: const SizedBox.shrink(),
+              items: const [
+                DropdownMenuItem(value: FeedSort.top, child: Text('Top')),
+                DropdownMenuItem(
+                  value: FeedSort.recent,
+                  child: Text('Recent'),
+                ),
+              ],
+              onChanged: (value) =>
+                  setState(() => _sort = value ?? FeedSort.top),
+            ),
+          ],
+        ),
         space,
         if (s.loading && s.posts.isEmpty) const SkeletonList(),
-        for (final p in visible) postTile(context, p),
+        for (final p in sorted) ...[
+          postTile(context, p),
+          FeedReasonChips(post: p),
+        ],
         if (!s.loading && s.posts.isEmpty)
           EmptyState(
             icon: Icons.dynamic_feed_outlined,

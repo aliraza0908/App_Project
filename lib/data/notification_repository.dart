@@ -11,6 +11,18 @@ class NotificationRepository extends FirestoreRepository {
       _col(uid).limit(100).snapshots().map((snap) => sortedByCreatedDesc(
           snap.docs.map(withId).where((d) => d['read'] != true).toList()));
 
+  /// All recent notifications including read ones (the list shows
+  /// unread highlighted, read dimmed — LinkedIn-style).
+  Stream<List<Map<String, dynamic>>> watchAllNotifications(String uid) =>
+      _col(uid).limit(100).snapshots().map(
+          (snap) => sortedByCreatedDesc(snap.docs.map(withId).toList()));
+
+  Future<void> markRead(String uid, String id) =>
+      _col(uid).doc(id).update({'read': true});
+
+  Future<void> deleteOne(String uid, String id) =>
+      _col(uid).doc(id).delete();
+
   Future<void> add(String uid, String title,
           {String route = '/notifications', String? actorId,
            String? actorName, String? actorPhoto, String? type}) =>

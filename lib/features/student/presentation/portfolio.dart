@@ -6,6 +6,7 @@ import '../../../shared/widgets/guards.dart';
 import '../../../shared/widgets/media.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../../shared/widgets/states.dart';
+import '../../retention/presentation/retention_cards.dart';
 
 class PortfolioPage extends StatelessWidget {
   const PortfolioPage({super.key});
@@ -65,6 +66,7 @@ class PortfolioPage extends StatelessWidget {
           cta: 'Add project',
           onTap: () => Nav.go(context, 'add_portfolio_project'),
         ),
+        const WeeklyShowcaseSection(),
         if (s.loading && s.portfolio.isEmpty) const SkeletonList(count: 2),
         if (!s.loading && s.portfolio.isEmpty)
           EmptyState(

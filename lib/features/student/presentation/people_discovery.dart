@@ -9,6 +9,7 @@ import '../../../features/ai/smart_helper.dart';
 import '../../../shared/widgets/member_tile.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../../shared/widgets/states.dart';
+import '../domain/linkedin_profile.dart';
 
 class PeopleDiscoveryPage extends StatefulWidget {
   const PeopleDiscoveryPage({super.key});
@@ -23,6 +24,8 @@ class _PeopleDiscoveryPageState extends State<PeopleDiscoveryPage> {
   late final _profilesStream = MemberDirectory.watchProfiles();
   late final _graphStream = NetworkRepository.instance.watchGraph();
   String? _queryError;
+  String _tab = 'grow'; // grow | catchup
+  String _catchFilter = 'all'; // all | job | birthday | anniversary
 
   @override
   void dispose() {
@@ -42,15 +45,75 @@ class _PeopleDiscoveryPageState extends State<PeopleDiscoveryPage> {
   Widget build(BuildContext context) {
     final s = TalaashScope.of(context);
     return TPage(
-      title: 'Meet emerging talent',
-      subtitle: 'Discover students who share your interests.',
+      title: 'My Network',
+      subtitle: 'Grow your network and catch up with connections.',
       tag: 'NETWORK / PEOPLE',
       children: [
-        TCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TextField(
+        Wrap(
+          spacing: 9,
+          children: [
+            ChoiceChip(
+              label: const Text('Grow'),
+              selected: _tab == 'grow',
+              onSelected: (_) => setState(() => _tab = 'grow'),
+            ),
+            ChoiceChip(
+              label: const Text('Catch up'),
+              selected: _tab == 'catchup',
+              onSelected: (_) => setState(() => _tab = 'catchup'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (_tab == 'catchup') ..._catchUp(context, s),
+        if (_tab == 'grow') ...[
+          if (s.receivedInvitations.isNotEmpty) ...[
+            sectionHeader(
+              'Invitations (${s.receivedInvitations.length})',
+            ),
+            for (final m in s.receivedInvitations)
+              MemberTile(
+                member: m,
+                trailing: Wrap(
+                  spacing: 6,
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => s.declineInvitation(m),
+                      child: const Text('Ignore'),
+                    ),
+                    FilledButton(
+                      onPressed: () => s.toggleConnection(m),
+                      child: const Text('Accept'),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          if (s.sentInvitations.isNotEmpty) ...[
+            sectionHeader('Sent invitations'),
+            for (final m in s.sentInvitations)
+              MemberTile(
+                member: m,
+                trailing: OutlinedButton(
+                  onPressed: () => s.toggleConnection(m),
+                  child: const Text('Withdraw'),
+                ),
+              ),
+          ],
+          TButton(
+            'Manage my connections',
+            outline: true,
+            icon: Icons.people_outline,
+            onTap: () => Nav.go(context, 'connections'),
+          ),
+          space,
+        ],
+        if (_tab == 'grow')
+          TCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
                 controller: _search,
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search),
@@ -68,14 +131,15 @@ class _PeopleDiscoveryPageState extends State<PeopleDiscoveryPage> {
                 ),
                 onChanged: _setQuery,
               ),
-              if (_queryError != null) ...[
-                const SizedBox(height: 8),
-                secondary(_queryError!),
+                if (_queryError != null) ...[
+                  const SizedBox(height: 8),
+                  secondary(_queryError!),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
-        StreamBuilder<Map<String, Map<String, dynamic>>>(
+        if (_tab == 'grow')
+          StreamBuilder<Map<String, Map<String, dynamic>>>(
           stream: _profilesStream,
           builder: (context, snap) {
             final docs = snap.data ?? const {};
@@ -92,6 +156,11 @@ class _PeopleDiscoveryPageState extends State<PeopleDiscoveryPage> {
               people: eligible,
               docs: docs,
             );
+            if (_query.isNotEmpty && people.isNotEmpty) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) s.recordSearchAppearances(people);
+              });
+            }
             return StreamBuilder<NetworkGraph>(
               stream: _graphStream,
               builder: (context, graphSnap) {
@@ -122,14 +191,34 @@ class _PeopleDiscoveryPageState extends State<PeopleDiscoveryPage> {
                         'From your network, shared skills and institute.',
                       ),
                       const SizedBox(height: 10),
-                      for (final suggestion in suggestions) ...[
+                      for (final suggestion in suggestions.where(
+                        (x) => !s.dismissedPeople.contains(x.member.uid),
+                      )) ...[
                         MemberTile(
                           member: suggestion.member,
                           doc: docs[suggestion.member.uid],
-                          trailing: TextButton(
-                            onPressed: () =>
-                                s.toggleConnection(suggestion.member),
-                            child: const Text('Connect'),
+                          trailing: Wrap(
+                            spacing: 2,
+                            children: [
+                              TextButton(
+                                onPressed: () =>
+                                    s.toggleConnection(suggestion.member),
+                                child: Text(
+                                  switch (suggestion.member.connectionState) {
+                                    'connected' => 'Connected',
+                                    'pending_sent' => 'Pending',
+                                    'pending_received' => 'Accept',
+                                    _ => 'Connect',
+                                  },
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Dismiss suggestion',
+                                onPressed: () =>
+                                    s.dismissSuggestion(suggestion.member),
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                              ),
+                            ],
                           ),
                         ),
                         Padding(
@@ -152,7 +241,12 @@ class _PeopleDiscoveryPageState extends State<PeopleDiscoveryPage> {
                         doc: docs[m.uid],
                         trailing: TextButton(
                           onPressed: () => s.toggleConnection(m),
-                          child: Text(m.connected ? 'Connected' : 'Connect'),
+                          child: Text(switch (m.connectionState) {
+                            'connected' => 'Connected',
+                            'pending_sent' => 'Pending',
+                            'pending_received' => 'Accept',
+                            _ => 'Connect',
+                          }),
                         ),
                       ),
                     if (!s.loading && people.isEmpty && _query.isNotEmpty)
@@ -187,11 +281,145 @@ class _PeopleDiscoveryPageState extends State<PeopleDiscoveryPage> {
           onTap: () => Nav.go(context, 'companies'),
         ),
         space,
-        TButton(
-          'View my connections',
-          onTap: () => Nav.go(context, 'connections'),
-        ),
+        if (_tab == 'grow')
+          TButton(
+            'View my connections',
+            onTap: () => Nav.go(context, 'connections'),
+          ),
       ],
     );
+  }
+
+  /// Catch up: only real signals — affiliation changes in the
+  /// last 30 days, opt-in birthdays today, and connection
+  /// anniversaries are not tracked (no fake dates), so that
+  /// filter honestly shows the empty state.
+  List<Widget> _catchUp(BuildContext context, TalaashStore s) {
+    final now = DateTime.now();
+    final connections = s.members.where((m) => m.connected && !m.blocked);
+    final jobChanges = connections
+        .where((m) => isRecentJobChange(m.affiliationChangedAt, now: now))
+        .toList();
+    final birthdays = connections
+        .where(
+          (m) => isBirthdayToday(
+            month: m.birthdayMonth,
+            day: m.birthdayDay,
+            showBirthday: m.showBirthday,
+            now: now,
+          ),
+        )
+        .toList();
+    Widget congratsTile(TMember m, String line, String message) =>
+        MemberTile(
+          member: m,
+          trailing: OutlinedButton.icon(
+            onPressed: () async {
+              await s.startChatWith(m);
+              final error = await s.sendMessage(message);
+              if (context.mounted) {
+                toast(context, error ?? 'Message sent to ${m.name}');
+              }
+            },
+            icon: const Icon(Icons.celebration_outlined, size: 16),
+            label: const Text('Congrats'),
+          ),
+        );
+    final showJob = _catchFilter == 'all' || _catchFilter == 'job';
+    final showBirthday = _catchFilter == 'all' || _catchFilter == 'birthday';
+    return [
+      Wrap(
+        spacing: 9,
+        children: [
+          for (final (value, label) in [
+            ('all', 'All'),
+            ('job', 'Job changes'),
+            ('birthday', 'Birthdays'),
+            ('anniversary', 'Anniversaries'),
+          ])
+            ChoiceChip(
+              label: Text(label),
+              selected: _catchFilter == value,
+              onSelected: (_) => setState(() => _catchFilter = value),
+            ),
+        ],
+      ),
+      const SizedBox(height: 14),
+      if (showJob && jobChanges.isNotEmpty) ...[
+        sectionHeader('Job changes'),
+        for (final m in jobChanges)
+          congratsTile(
+            m,
+            'New role',
+            'Congratulations on the new role, ${m.name.split(' ').first}!',
+          ),
+      ],
+      if (showBirthday && birthdays.isNotEmpty) ...[
+        sectionHeader('Birthdays today'),
+        for (final m in birthdays)
+          congratsTile(
+            m,
+            'Birthday',
+            'Happy birthday, ${m.name.split(' ').first}!',
+          ),
+      ],
+      if ((showJob && jobChanges.isEmpty && _catchFilter == 'job') ||
+          (showBirthday && birthdays.isEmpty && _catchFilter == 'birthday') ||
+          _catchFilter == 'anniversary' ||
+          (_catchFilter == 'all' && jobChanges.isEmpty && birthdays.isEmpty))
+        EmptyState(
+          icon: Icons.celebration_outlined,
+          title: 'Nothing to catch up on',
+          message: _catchFilter == 'anniversary'
+              ? 'Connection anniversaries appear here once Talaash has a full year of connection history.'
+              : 'Job changes and birthdays from your connections will appear here. Birthdays only show when a connection shares theirs.',
+        ),
+      TCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            tTitle('Your birthday', size: 17),
+            const SizedBox(height: 6),
+            secondary(
+              s.showBirthday && s.birthdayMonth != null
+                  ? 'Shared with connections: ${s.birthdayDay}/${s.birthdayMonth} (day/month only).'
+                  : 'Not shared. Connections only see your birthday if you opt in.',
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 9,
+              children: [
+                OutlinedButton(
+                  onPressed: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      firstDate: DateTime(1950),
+                      lastDate: DateTime.now(),
+                      initialDate: DateTime(2000, 1, 1),
+                      helpText: 'Pick your birthday (year stays private)',
+                    );
+                    if (picked == null) return;
+                    s.setBirthday(
+                      month: picked.month,
+                      day: picked.day,
+                      show: true,
+                    );
+                    if (context.mounted) {
+                      toast(context, 'Birthday shared with connections');
+                    }
+                  },
+                  child: const Text('Share my birthday'),
+                ),
+                if (s.showBirthday)
+                  TextButton(
+                    onPressed: () => s.setBirthday(show: false),
+                    child: const Text('Stop sharing'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ];
   }
 }

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../features/student/domain/linkedin_profile.dart';
 import '../../core/theme.dart';
 import '../../core/router.dart';
 import '../../data/store.dart';
@@ -367,7 +369,7 @@ String? positivePrice(String? s) {
   return value == null || value <= 0 ? 'Enter an amount greater than 0' : null;
 }
 
-class TPage extends StatelessWidget {
+class TPage extends StatefulWidget {
   const TPage({
     super.key,
     required this.title,
@@ -378,12 +380,65 @@ class TPage extends StatelessWidget {
     this.nav = true,
     this.hero = true,
     this.scrollController,
+    this.maxWidth = 900,
+    this.stickyBar,
+    this.collapsibleBars = false,
   });
 
   final String title, subtitle, tag;
   final List<Widget> children, actions;
   final bool nav, hero;
   final ScrollController? scrollController;
+
+  /// Content column cap: 900 default, wider for home/profile
+  /// multi-column layouts on desktop.
+  final double maxWidth;
+
+  /// Sticky action bar pinned above the bottom navigation
+  /// (e.g. opportunity Save / Apply).
+  final Widget? stickyBar;
+
+  /// Feed behaviour: bars hide scrolling down, return scrolling up.
+  final bool collapsibleBars;
+
+  @override
+  State<TPage> createState() => _TPageState();
+}
+
+class _TPageState extends State<TPage> {
+  ScrollController? _ownController;
+  bool _barsVisible = true;
+  double _lastOffset = 0;
+
+  ScrollController get _controller =>
+      widget.scrollController ?? (_ownController ??= ScrollController());
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onScroll);
+    _ownController?.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!widget.collapsibleBars || !_controller.hasClients) return;
+    final offset = _controller.offset;
+    final delta = offset - _lastOffset;
+    _lastOffset = offset;
+    if (offset <= 40 && !_barsVisible) {
+      setState(() => _barsVisible = true);
+    } else if (delta > 6 && offset > 140 && _barsVisible) {
+      setState(() => _barsVisible = false);
+    } else if (delta < -6 && !_barsVisible) {
+      setState(() => _barsVisible = true);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -402,11 +457,18 @@ class TPage extends StatelessWidget {
     };
     final routeName = ModalRoute.of(context)?.settings.name;
     final showChrome = store.signedIn && !authRoutes.contains(routeName);
+    final barsShown = !widget.collapsibleBars || _barsVisible;
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 66,
-        titleSpacing: 8,
-        title: Row(
+      appBar: PreferredSize(
+        preferredSize: Size.fromHeight(barsShown ? 66 : 0),
+        child: AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+          child: barsShown
+              ? AppBar(
+                  toolbarHeight: 66,
+                  titleSpacing: 8,
+                  title: Row(
           children: [
             const TalaashLogo(size: 36),
             const SizedBox(width: 9),
@@ -439,14 +501,26 @@ class TPage extends StatelessWidget {
             ),
           ],
         ),
-        actions: [
-          if (showChrome) ...[
-            ...actions,
+                  actions: [
+                    if (showChrome) ...[
+            ...widget.actions,
             IconButton(
               tooltip: 'Search across Talaash',
               onPressed: () =>
                   showSearch(context: context, delegate: TalaashSearch(store)),
               icon: const Icon(Icons.search_rounded),
+            ),
+            IconButton(
+              tooltip: 'Messaging',
+              onPressed: () => Nav.go(
+                context,
+                store.role == 'client' ? 'client_messages' : 'messages',
+              ),
+              icon: Badge(
+                isLabelVisible: store.totalUnreadMessages > 0,
+                label: Text('${store.totalUnreadMessages}'),
+                child: const Icon(Icons.chat_bubble_outline_rounded),
+              ),
             ),
             IconButton(
               tooltip: 'Notifications',
@@ -468,20 +542,23 @@ class TPage extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 6),
-          ],
-        ],
+                  const SizedBox(width: 6),
+                    ],
+                  ],
+                )
+              : const SizedBox.shrink(),
+        ),
       ),
       drawer: showChrome ? _accountDrawer(context, store) : null,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 900),
+            constraints: BoxConstraints(maxWidth: widget.maxWidth),
             child: ListView(
-              controller: scrollController,
+              controller: _controller,
               padding: const EdgeInsets.fromLTRB(20, 17, 20, 36),
               children: [
-                if (hero) ...[
+                if (widget.hero) ...[
                   Container(
                     margin: const EdgeInsets.only(bottom: 22),
                     padding: const EdgeInsets.fromLTRB(24, 24, 24, 26),
@@ -542,7 +619,7 @@ class TPage extends StatelessWidget {
                                 const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
-                                    tag.toUpperCase(),
+                                    widget.tag.toUpperCase(),
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       fontSize: 11,
@@ -556,7 +633,7 @@ class TPage extends StatelessWidget {
                             ),
                             const SizedBox(height: 12),
                             Text(
-                              title,
+                              widget.title,
                               style: const TextStyle(
                                 fontSize: 36,
                                 fontWeight: FontWeight.w900,
@@ -565,10 +642,10 @@ class TPage extends StatelessWidget {
                                 height: 1.08,
                               ),
                             ),
-                            if (subtitle.isNotEmpty) ...[
+                            if (widget.subtitle.isNotEmpty) ...[
                               const SizedBox(height: 10),
                               Text(
-                                subtitle,
+                                widget.subtitle,
                                 style: const TextStyle(
                                   fontSize: 14.5,
                                   color: Color(0xFFBFD3EA),
@@ -603,13 +680,18 @@ class TPage extends StatelessWidget {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            store.verificationBanner,
+                            '${store.verificationBanner} Tap to see what is left.',
                             style: const TextStyle(
                               color: Pal.purple,
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
+                        ),
+                        TextButton(
+                          onPressed: () =>
+                              Navigator.of(context).pushNamed('/verification'),
+                          child: const Text('Finish'),
                         ),
                       ],
                     ),
@@ -655,14 +737,24 @@ class TPage extends StatelessWidget {
                       ],
                     ),
                   ),
-                ...children,
+                ...widget.children,
               ],
             ),
           ),
         ),
       ),
-      bottomNavigationBar: nav && store.signedIn
-          ? SafeArea(
+      bottomNavigationBar: (widget.nav && store.signedIn) ||
+              widget.stickyBar != null
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.stickyBar != null) widget.stickyBar!,
+                if (widget.nav && store.signedIn)
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOut,
+                    child: barsShown
+                        ? SafeArea(
               top: false,
               child: Container(
                 margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
@@ -688,6 +780,38 @@ class TPage extends StatelessWidget {
                             final selected =
                                 ModalRoute.of(ctx)?.settings.name ==
                                 '/${item.$2}';
+                            if (item.$2 == 'create_post') {
+                              return InkWell(
+                                onTap: () => Nav.go(context, 'create_post'),
+                                borderRadius: BorderRadius.circular(16),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(7),
+                                      decoration: const BoxDecoration(
+                                        gradient: Pal.oliveGradient,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(
+                                        Icons.add_rounded,
+                                        color: Pal.plumDeep,
+                                        size: 22,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    const Text(
+                                      'Post',
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF93A7C4),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }
                             return InkWell(
                               onTap: () => Nav.replace(context, item.$2),
                               borderRadius: BorderRadius.circular(16),
@@ -706,18 +830,32 @@ class TPage extends StatelessWidget {
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(
-                                      item.$3,
-                                      color: selected
-                                          ? Pal.plumDeep
-                                          : const Color(0xFF93A7C4),
-                                      size: 22,
+                                    Badge(
+                                      isLabelVisible:
+                                          (item.$2 == 'messages' &&
+                                              store.totalUnreadMessages > 0) ||
+                                          (item.$2 == 'notifications' &&
+                                              store.alerts.isNotEmpty),
+                                      label: Text(
+                                        item.$2 == 'messages'
+                                            ? '${store.totalUnreadMessages}'
+                                            : '${store.alerts.length}',
+                                      ),
+                                      child: Icon(
+                                        item.$3,
+                                        color: selected
+                                            ? Pal.plumDeep
+                                            : const Color(0xFF93A7C4),
+                                        size: 22,
+                                      ),
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
                                       item.$1,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontSize: 10.5,
+                                        fontSize: 9.5,
                                         fontWeight: selected
                                             ? FontWeight.w900
                                             : FontWeight.w600,
@@ -734,8 +872,12 @@ class TPage extends StatelessWidget {
                         ),
                       ),
                   ],
-                ),
-              ),
+                        ),
+                      ),
+                    )
+                        : const SizedBox.shrink(),
+                  ),
+              ],
             )
           : null,
     );
@@ -913,12 +1055,14 @@ class TPage extends StatelessWidget {
         ('Chat', 'client_messages', Icons.chat_bubble_outline),
       ];
     }
+    // LinkedIn bottom nav: Home / Network / Post / Notifications /
+    // Opportunities. Messaging + Me live in the top bar / avatar.
     return [
-      ('Feed', 'student_home', Icons.home_outlined),
-      ('Projects', 'my_projects', Icons.work_outline),
-      ('Gigs', 'discover_gigs', Icons.grid_view_outlined),
+      ('Home', 'student_home', Icons.home_outlined),
       ('Network', 'people_discovery', Icons.people_outline),
-      ('Messages', 'messages', Icons.chat_bubble_outline),
+      ('Post', 'create_post', Icons.add_rounded),
+      ('Notifications', 'notifications', Icons.notifications_none_rounded),
+      ('Opportunities', 'opportunities', Icons.work_outline),
     ];
   }
 }
@@ -1304,8 +1448,22 @@ Future<void> reportPostDialog(BuildContext ctx, TPost p) async {
   toast(ctx, error ?? 'Report submitted. Our team will review this post.');
 }
 
-Widget postTile(BuildContext ctx, TPost p) {
-  final s = TalaashScope.of(ctx);
+Widget postTile(BuildContext ctx, TPost p) => _PostTile(post: p);
+
+class _PostTile extends StatefulWidget {
+  const _PostTile({required this.post});
+  final TPost post;
+  @override
+  State<_PostTile> createState() => _PostTileState();
+}
+
+class _PostTileState extends State<_PostTile> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext ctx) {
+    final p = widget.post;
+    final s = TalaashScope.of(ctx);
   final mine = s.isOwnPost(p);
   final roleLabel = switch (s.postAuthorRole(p)) {
     'student' => 'Student',
@@ -1346,9 +1504,39 @@ Widget postTile(BuildContext ctx, TPost p) {
                 ],
               ),
             ),
+            if (!mine && p.ownerId != null)
+              Builder(
+                builder: (_) {
+                  final author = s.members
+                      .where((m) => m.uid == p.ownerId)
+                      .firstOrNull;
+                  if (author == null) return const SizedBox.shrink();
+                  final following = s.followingIds.contains(p.ownerId);
+                  return TextButton.icon(
+                    onPressed: () => s.toggleFollow(author),
+                    icon: Icon(
+                      following ? Icons.check_rounded : Icons.add_rounded,
+                      size: 17,
+                    ),
+                    label: Text(following ? 'Following' : 'Follow'),
+                  );
+                },
+              ),
             PopupMenuButton<String>(
               onSelected: (v) async {
-                if (v == 'save') {
+                if (v == 'copy') {
+                  await Clipboard.setData(
+                    ClipboardData(
+                      text: p.docId == null
+                          ? p.text
+                          : 'https://$talaashPublicHost/feed/${p.docId}',
+                    ),
+                  );
+                  if (ctx.mounted) toast(ctx, 'Post link copied');
+                } else if (v == 'hide') {
+                  s.hidePost(p);
+                  toast(ctx, 'Post hidden. You will see less like this.');
+                } else if (v == 'save') {
                   s.togglePostSave(p);
                 } else if (v == 'edit') {
                   await editPostDialog(ctx, p);
@@ -1385,6 +1573,15 @@ Widget postTile(BuildContext ctx, TPost p) {
                   value: 'save',
                   child: Text(p.saved ? 'Unsave' : 'Save'),
                 ),
+                const PopupMenuItem(
+                  value: 'copy',
+                  child: Text('Copy link to post'),
+                ),
+                if (!mine)
+                  const PopupMenuItem(
+                    value: 'hide',
+                    child: Text('Not interested'),
+                  ),
                 if (mine)
                   const PopupMenuItem(value: 'edit', child: Text('Edit post')),
                 if (mine)
@@ -1412,8 +1609,151 @@ Widget postTile(BuildContext ctx, TPost p) {
           ),
         ],
         const SizedBox(height: 15),
-        Text(p.text, style: const TextStyle(fontSize: 16, height: 1.5)),
-        if (p.mediaUrl != null && p.mediaUrl!.isNotEmpty) ...[
+        if (p.kind == 'Article') ...[tag('ARTICLE'), const SizedBox(height: 8)],
+        if (p.audience == 'connections' || p.scheduledAt != null) ...[
+          secondary(
+            [
+              if (p.audience == 'connections') 'Connections only',
+              if (p.scheduledAt != null &&
+                  p.scheduledAt!.isAfter(DateTime.now()))
+                'Scheduled',
+            ].join(' · '),
+          ),
+          const SizedBox(height: 6),
+        ],
+        Text(
+          p.text,
+          maxLines: _expanded ? null : 4,
+          overflow: _expanded ? null : TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: p.kind == 'Article' ? 16.5 : 16,
+            height: 1.5,
+          ),
+        ),
+        if (p.text.length > 280)
+          TextButton(
+            onPressed: () => setState(() => _expanded = !_expanded),
+            child: Text(_expanded ? 'See less' : 'See more'),
+          ),
+        if (p.kind == 'Event' && p.eventAt != null) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: ctx.lilacColor,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.event_rounded, color: Pal.purple),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${p.eventAt!.day}/${p.eventAt!.month}/${p.eventAt!.year}'
+                    '${p.eventLocation.isEmpty ? '' : ' · ${p.eventLocation}'}',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (p.kind == 'Poll' && p.pollOptions.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Builder(
+            builder: (_) {
+              final results = pollResults(p.pollOptions, p.pollVotes);
+              final myVote = s.uid == null ? null : p.pollVotes[s.uid];
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < p.pollOptions.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: OutlinedButton(
+                        onPressed: () => s.votePoll(p, i),
+                        style: OutlinedButton.styleFrom(
+                          alignment: Alignment.centerLeft,
+                          backgroundColor: myVote == i
+                              ? Pal.tealDeep.withValues(alpha: .14)
+                              : null,
+                        ),
+                        child: Text(
+                          myVote == null
+                              ? p.pollOptions[i]
+                              : '${p.pollOptions[i]} · ${results.total == 0 ? 0 : (results.counts[i] * 100 / results.total).round()}% (${results.counts[i]})',
+                        ),
+                      ),
+                    ),
+                  secondary(
+                    '${p.pollVotes.length} votes${myVote == null ? ' · tap to vote' : ''}',
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+        if (p.kind == 'Document' &&
+            p.mediaUrl != null &&
+            p.mediaUrl!.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () {
+              s.activePostId = p.id;
+              Nav.go(ctx, 'post_details');
+            },
+            icon: const Icon(Icons.description_outlined),
+            label: Text(p.mediaName ?? 'Open document'),
+          ),
+        ],
+        if (p.kind == 'Video' &&
+            p.mediaUrl != null &&
+            p.mediaUrl!.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          InkWell(
+            onTap: () {
+              s.activePostId = p.id;
+              Nav.go(ctx, 'post_details');
+            },
+            borderRadius: BorderRadius.circular(14),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Image.network(
+                    // Cloudinary serves a frame grab for a video URL
+                    // when the extension is swapped to .jpg.
+                    p.mediaUrl!.replaceFirst(
+                      RegExp(r'\.(mp4|mov|webm)(\?.*)?$'),
+                      '.jpg',
+                    ),
+                    fit: BoxFit.cover,
+                    width: double.infinity,
+                    height: 210,
+                    errorBuilder: (_, _, _) => Container(
+                      height: 210,
+                      decoration: const BoxDecoration(
+                        gradient: Pal.heroGradient,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Pal.plumDeep.withValues(alpha: .55),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.play_arrow_rounded,
+                      color: Colors.white,
+                      size: 34,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ] else if (p.mediaUrl != null && p.mediaUrl!.isNotEmpty) ...[
           const SizedBox(height: 12),
           ClipRRect(
             borderRadius: BorderRadius.circular(14),
@@ -1458,37 +1798,52 @@ Widget postTile(BuildContext ctx, TPost p) {
           ),
         ],
         const SizedBox(height: 13),
+        if (p.reactions.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          secondary(
+            reactionCounts(p.reactions)
+                .entries
+                .map((e) => '${reactionLabel(e.key)} ${e.value}')
+                .join(' · '),
+          ),
+        ],
         Wrap(
           spacing: 6,
           children: [
-            TextButton.icon(
-              onPressed: () => s.toggleLike(p),
-              icon: Icon(
-                p.liked ? Icons.favorite : Icons.favorite_border,
-                size: 19,
-                color: p.liked ? Colors.redAccent : Pal.muted,
+            GestureDetector(
+              onLongPress: () => _showReactions(ctx, s, p),
+              child: TextButton.icon(
+                onPressed: () => s.toggleLike(p),
+                icon: Icon(
+                  p.liked ? Icons.favorite : Icons.favorite_border,
+                  size: 19,
+                  color: p.liked ? Colors.redAccent : Pal.muted,
+                ),
+                label: Text(
+                  s.uid != null && p.reactions[s.uid] != null
+                      ? '${reactionLabel(p.reactions[s.uid]!)} · ${p.likes}'
+                      : '${p.likes} Like',
+                ),
               ),
-              label: Text('${p.likes} Likes'),
             ),
             TextButton.icon(
-              onPressed: () {
-                s.activePostId = p.id;
-                Nav.go(ctx, 'post_details');
-              },
+              onPressed: () => _showComments(ctx, s, p),
               icon: const Icon(Icons.mode_comment_outlined, size: 19),
-              label: Text('${p.comments.length} Comments'),
+              label: Text('${p.comments.length} Comment'),
             ),
             TextButton.icon(
-              onPressed: () {
-                s.repost(p);
-                toast(ctx, 'Reposted to your feed');
-              },
+              onPressed: () => _showRepost(ctx, s, p),
               icon: const Icon(
                 Icons.repeat_rounded,
                 size: 19,
                 color: Pal.muted,
               ),
-              label: Text('${p.reposts} Reposts'),
+              label: Text('${p.reposts} Repost'),
+            ),
+            TextButton.icon(
+              onPressed: () => _showSend(ctx, s, p),
+              icon: const Icon(Icons.send_rounded, size: 18),
+              label: const Text('Send'),
             ),
             IconButton(
               tooltip: 'Bookmark',
@@ -1528,6 +1883,271 @@ Widget postTile(BuildContext ctx, TPost p) {
           ),
         ],
       ],
+    ),
+  );
+  }
+}
+
+void _showReactions(BuildContext ctx, TalaashStore s, TPost p) {
+  showModalBottomSheet<void>(
+    context: ctx,
+    builder: (sheet) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (type, _) in postReactions)
+              ChoiceChip(
+                label: Text(reactionLabel(type)),
+                selected: s.uid != null && p.reactions[s.uid] == type,
+                onSelected: (_) {
+                  s.react(p, type);
+                  Navigator.pop(sheet);
+                },
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+void _showComments(BuildContext ctx, TalaashStore s, TPost p) {
+  final controller = TextEditingController();
+  showModalBottomSheet<void>(
+    context: ctx,
+    isScrollControlled: true,
+    builder: (sheet) => StatefulBuilder(
+      builder: (sheet, setSheetState) => Padding(
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 16,
+          bottom: MediaQuery.of(sheet).viewInsets.bottom + 16,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${p.comments.length} comments',
+              style: const TextStyle(fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 10),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 320),
+              child: p.commentDetails.isEmpty
+                  ? secondary('No comments yet. Start the conversation.')
+                  : ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final c in p.commentDetails)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: avatar(
+                              c.author,
+                              radius: 16,
+                              photoUrl: c.authorPhoto,
+                            ),
+                            title: Text(
+                              c.author,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                            subtitle: Text(c.text),
+                          ),
+                      ],
+                    ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                avatar(
+                  s.name.isEmpty ? 'You' : s.name,
+                  radius: 16,
+                  photoUrl: s.photoUrl.isEmpty ? null : s.photoUrl,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: controller,
+                    decoration: const InputDecoration(
+                      hintText: 'Add a comment…',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(24)),
+                      ),
+                      isDense: true,
+                    ),
+                    onChanged: (_) => setSheetState(() {}),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Post comment',
+                  onPressed: controller.text.trim().isEmpty
+                      ? null
+                      : () {
+                          s.comment(p, controller.text);
+                          controller.clear();
+                          setSheetState(() {});
+                        },
+                  icon: const Icon(Icons.send_rounded),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+void _showRepost(BuildContext ctx, TalaashStore s, TPost p) {
+  final controller = TextEditingController();
+  showModalBottomSheet<void>(
+    context: ctx,
+    isScrollControlled: true,
+    builder: (sheet) => Padding(
+      padding: EdgeInsets.only(
+        left: 16,
+        right: 16,
+        top: 16,
+        bottom: MediaQuery.of(sheet).viewInsets.bottom + 16,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.repeat_rounded),
+            title: const Text('Repost instantly'),
+            subtitle: const Text('Share to your feed right away'),
+            onTap: () {
+              s.repost(p);
+              Navigator.pop(sheet);
+              toast(ctx, 'Reposted to your feed');
+            },
+          ),
+          const Divider(),
+          TextField(
+            controller: controller,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              hintText: 'Add your thoughts…',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 10),
+          FilledButton(
+            onPressed: () {
+              final error = s.repostWithThoughts(p, controller.text);
+              Navigator.pop(sheet);
+              toast(ctx, error ?? 'Reposted with your thoughts');
+            },
+            child: const Text('Repost with thoughts'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+void _showSend(BuildContext ctx, TalaashStore s, TPost p) {
+  var query = '';
+  showModalBottomSheet<void>(
+    context: ctx,
+    isScrollControlled: true,
+    builder: (sheet) => StatefulBuilder(
+      builder: (sheet, setSheetState) {
+        final q = query.trim().toLowerCase();
+        final threadUids = {for (final t in s.chatThreads) t.otherUid};
+        final people = s.members
+            .where(
+              (m) =>
+                  m.uid != null &&
+                  !m.blocked &&
+                  (q.isEmpty || m.name.toLowerCase().contains(q)),
+            )
+            .toList()
+          ..sort((a, b) {
+            final at = threadUids.contains(a.uid) ? 0 : 1;
+            final bt = threadUids.contains(b.uid) ? 0 : 1;
+            return at != bt ? at - bt : a.name.compareTo(b.name);
+          });
+        return Padding(
+          padding: EdgeInsets.only(
+            left: 16,
+            right: 16,
+            top: 16,
+            bottom: MediaQuery.of(sheet).viewInsets.bottom + 16,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Send post',
+                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                decoration: const InputDecoration(
+                  hintText: 'Search conversations and people',
+                  prefixIcon: Icon(Icons.search_rounded),
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                onChanged: (v) => setSheetState(() => query = v),
+              ),
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 340),
+                child: people.isEmpty
+                    ? secondary('No people match your search.')
+                    : ListView(
+                        shrinkWrap: true,
+                        children: [
+                          for (final m in people.take(30))
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: avatar(
+                                m.name,
+                                radius: 18,
+                                photoUrl: m.photoUrl,
+                              ),
+                              title: Text(m.name),
+                              subtitle: Text(
+                                threadUids.contains(m.uid)
+                                    ? 'Existing conversation'
+                                    : m.headline.isEmpty
+                                    ? m.university
+                                    : m.headline,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: const Icon(Icons.send_rounded),
+                              onTap: () async {
+                                Navigator.pop(sheet);
+                                final error = await s.sendPostToMember(m, p);
+                                if (ctx.mounted) {
+                                  toast(
+                                    ctx,
+                                    error ?? 'Post sent to ${m.name}',
+                                  );
+                                }
+                              },
+                            ),
+                        ],
+                      ),
+              ),
+            ],
+          ),
+        );
+      },
     ),
   );
 }

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../features/student/domain/linkedin_profile.dart'
+    show pushRecentSearch;
 import '../../data/store.dart';
 import '../../core/theme.dart';
 import '../search_match.dart';
@@ -9,6 +12,24 @@ import '../../core/parity.dart';
 class TalaashSearch extends SearchDelegate<void> {
   TalaashSearch(this.store);
   final TalaashStore store;
+
+  static const _recentKey = 'recent_searches';
+
+  Future<List<String>> _recent() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getStringList(_recentKey) ?? const [];
+  }
+
+  Future<void> _saveRecent(String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    final current = prefs.getStringList(_recentKey) ?? const [];
+    await prefs.setStringList(_recentKey, pushRecentSearch(current, value));
+  }
+
+  Future<void> _clearRecent() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_recentKey);
+  }
   @override
   String get searchFieldLabel => 'Search people, projects, gigs...';
   @override
@@ -31,13 +52,54 @@ class TalaashSearch extends SearchDelegate<void> {
   Widget buildSuggestions(BuildContext context) => _results(context);
   Widget _results(BuildContext context) {
     final q = query.trim().toLowerCase();
-    if (q.isEmpty)
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(30),
-          child: Text('Try “Flutter”, “Design”, or “portfolio”.'),
-        ),
+    if (q.isEmpty) {
+      return FutureBuilder<List<String>>(
+        future: _recent(),
+        builder: (context, snap) {
+          final recent = snap.data ?? const <String>[];
+          if (recent.isEmpty) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(30),
+                child: Text('Try “Flutter”, “Design”, or “portfolio”.'),
+              ),
+            );
+          }
+          return ListView(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 18, 12, 4),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Recent searches',
+                        style: TextStyle(fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        await _clearRecent();
+                        query = ' ';
+                        query = '';
+                      },
+                      child: const Text('Clear all'),
+                    ),
+                  ],
+                ),
+              ),
+              for (final item in recent)
+                ListTile(
+                  leading: const Icon(Icons.history_rounded),
+                  title: Text(item),
+                  trailing: const Icon(Icons.north_west_rounded, size: 16),
+                  onTap: () => query = item,
+                ),
+            ],
+          );
+        },
       );
+    }
     final people = store.members
         .where(
           (x) =>
@@ -48,11 +110,18 @@ class TalaashSearch extends SearchDelegate<void> {
                 x.verificationStatus,
               ) &&
               matchesAllWords(
-                '${x.name} ${x.skill} ${x.company} ${x.university} ${x.role}',
+                '${x.name} ${x.skill} ${x.company} ${x.university} ${x.role} ${x.username}',
                 q,
               ),
         )
         .toList();
+    // Real search appearances: people shown in my results count
+    // once per searcher per day (dedupe lives in the store).
+    if (people.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        store.recordSearchAppearances(people);
+      });
+    }
     final gigs = store.gigs
         .where(
           (x) =>
@@ -70,6 +139,7 @@ class TalaashSearch extends SearchDelegate<void> {
         .where((x) => matchesAllWords('${x.author} ${x.text}', q))
         .toList();
     void open(String destination, int id) {
+      _saveRecent(query);
       if (destination == 'talent_profile') store.activeMemberId = id;
       if (destination == 'gig_details') store.activeGigId = id;
       if (destination == 'project_details') store.activeProjectId = id;

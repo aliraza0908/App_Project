@@ -7,6 +7,8 @@ import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../ai/smart_helper.dart';
 import '../../product/presentation/product_screens.dart';
+import '../../student/domain/linkedin_profile.dart';
+import '../../../core/router.dart';
 
 class ChatConversationPage extends StatefulWidget {
   const ChatConversationPage({super.key});
@@ -154,6 +156,115 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
     }
   }
 
+  void _showDetails() {
+    final s = TalaashScope.of(context);
+    final otherUid = s.activeChatOtherUid;
+    if (otherUid == null) return;
+    final member = s.members.where((m) => m.uid == otherUid).firstOrNull;
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: avatar(
+                s.activeChatTitle,
+                radius: 22,
+                photoUrl: member?.photoUrl,
+              ),
+              title: Text(
+                s.activeChatTitle,
+                style: const TextStyle(fontWeight: FontWeight.w900),
+              ),
+              subtitle: Text(
+                [
+                  if (presenceLabel(member?.lastActiveAt).isNotEmpty)
+                    presenceLabel(member?.lastActiveAt),
+                  if (member != null && member.headline.isNotEmpty)
+                    member.headline,
+                ].join(' · '),
+              ),
+              trailing: member == null
+                  ? null
+                  : TextButton(
+                      onPressed: () {
+                        Navigator.pop(sheet);
+                        s.activeMemberId = member.id;
+                        Nav.go(context, 'talent_profile');
+                      },
+                      child: const Text('View profile'),
+                    ),
+            ),
+            const Divider(),
+            ListTile(
+              leading: Icon(
+                s.mutedChatUids.contains(otherUid)
+                    ? Icons.notifications_active_outlined
+                    : Icons.notifications_off_outlined,
+              ),
+              title: Text(
+                s.mutedChatUids.contains(otherUid)
+                    ? 'Unmute notifications'
+                    : 'Mute notifications',
+              ),
+              onTap: () {
+                s.toggleMuteChat(otherUid);
+                Navigator.pop(sheet);
+                toast(
+                  context,
+                  s.mutedChatUids.contains(otherUid)
+                      ? 'Notifications muted'
+                      : 'Notifications unmuted',
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.flag_outlined),
+              title: const Text('Report'),
+              onTap: () {
+                Navigator.pop(sheet);
+                s.fileReport(
+                  'Reported from conversation with ${s.activeChatTitle}',
+                  targetType: 'user',
+                  targetId: otherUid,
+                );
+                toast(context, 'Report sent. Our team will review it.');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.block_outlined),
+              title: Text(
+                s.activeChatBlockedByMe ? 'Unblock' : 'Block',
+              ),
+              onTap: () {
+                Navigator.pop(sheet);
+                _confirmBlock(s.activeChatBlockedByMe);
+              },
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.delete_outline_rounded,
+                color: Color(0xFFB3261E),
+              ),
+              title: const Text(
+                'Delete conversation',
+                style: TextStyle(color: Color(0xFFB3261E)),
+              ),
+              subtitle: const Text('Removes it from your inbox only'),
+              onTap: () {
+                Navigator.pop(sheet);
+                s.hideConversation(otherUid);
+                toast(context, 'Conversation deleted from your inbox');
+                Nav.replace(context, 'messages');
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = TalaashScope.of(context);
@@ -172,11 +283,26 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
     // "Seen" belongs on my latest message only, like real messengers.
     final lastMineIndex = s.chats.lastIndexWhere((m) => m.mine && !m.deleted);
     _maybeScrollToBottom(s.chats.length);
+    final otherMember = s.members
+        .where((m) => m.uid == s.activeChatOtherUid)
+        .firstOrNull;
+    final presence = presenceLabel(otherMember?.lastActiveAt);
     return TPage(
       scrollController: scroll,
       title: s.activeChatTitle,
-      subtitle: 'Messages are saved to your account',
+      subtitle: s.activeChatOtherTyping
+          ? 'Typing…'
+          : presence.isNotEmpty
+          ? presence
+          : 'Messages are saved to your account',
       tag: 'MESSAGES / CONVERSATION',
+      actions: [
+        IconButton(
+          tooltip: 'Conversation details',
+          onPressed: _showDetails,
+          icon: const Icon(Icons.info_outline_rounded),
+        ),
+      ],
       children: [
         if (order != null)
           MilestonesPanel(

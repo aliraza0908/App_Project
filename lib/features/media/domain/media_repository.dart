@@ -13,6 +13,15 @@ abstract class MediaRepository {
     void Function(double progress)? onProgress,
   });
 
+  /// Uploads a post video (MP4/MOV/WebM) under talaash/{uid}/posts
+  /// and returns the public video URL.
+  Future<String> uploadVideo({
+    required String uid,
+    required Uint8List bytes,
+    required String filename,
+    void Function(double progress)? onProgress,
+  });
+
   /// Uploads a manual-payment screenshot and returns its URL. The
   /// URL carries a long random id (unguessable) and is only stored on
   /// the application document, readable by payer + admin.

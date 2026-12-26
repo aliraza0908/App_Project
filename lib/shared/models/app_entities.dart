@@ -31,7 +31,18 @@ class TPost {
     this.editedAt,
     List<String>? likedBy,
     List<TComment>? commentDetails,
-  }) : comments = comments ?? [],
+    this.impressions = 0,
+    this.audience = 'anyone',
+    this.scheduledAt,
+    List<String>? pollOptions,
+    Map<String, int>? pollVotes,
+    Map<String, String>? reactions,
+    this.eventAt,
+    this.eventLocation = '',
+  }) : pollOptions = pollOptions ?? [],
+       pollVotes = pollVotes ?? {},
+       reactions = reactions ?? {},
+       comments = comments ?? [],
        likedBy = likedBy ?? [],
        commentDetails = commentDetails ?? [];
   final int id;
@@ -58,6 +69,30 @@ class TPost {
   String? ownerId;
   List<String> likedBy;
   List<TComment> commentDetails;
+
+  /// Real feed impressions (posts/{id}.impressions): +1 once per
+  /// viewer session from someone other than the author, rules-
+  /// enforced. Feeds the author's private dashboard.
+  int impressions;
+
+  /// 'anyone' | 'connections' — connections-only posts are
+  /// readable by the author + accepted connections (rules-held).
+  String audience;
+
+  /// Future publish time; feed + rules hide the post until then.
+  DateTime? scheduledAt;
+
+  /// Poll kind: options + votes {uid: optionIndex}.
+  List<String> pollOptions;
+  Map<String, int> pollVotes;
+
+  /// Reactions {uid: type} (like/celebrate/support/love/
+  /// insightful/funny); likedBy/likes stay in sync.
+  Map<String, String> reactions;
+
+  /// Event kind: when + where.
+  DateTime? eventAt;
+  String eventLocation;
 }
 
 /// One post comment with its author, for avatar + profile tap.
@@ -164,6 +199,8 @@ class TMember {
     this.rollNumber = '',
     this.studentCardUrl = '',
     this.studentCardPath = '',
+    this.verificationRequestedAt,
+    this.accountCreatedAt,
     this.email = '',
     this.cgpa,
     this.skillsText = '',
@@ -175,7 +212,31 @@ class TMember {
     List<ProfileEntry>? achievements,
     List<ProfileEntry>? projects,
     List<ProfileEntry>? internships,
-  }) : education = education ?? [],
+    this.coverUrl = '',
+    this.username = '',
+    this.openToWork = false,
+    List<String>? openTo,
+    this.openToNote = '',
+    List<ProfileEntry>? services,
+    List<ProfileEntry>? experience,
+    List<String>? interests,
+    this.contactPrivacy = 'connections',
+    this.phone = '',
+    this.showPhone = false,
+    this.searchAppearances = 0,
+    List<ProfileEntry>? featured,
+    this.birthdayMonth,
+    this.birthdayDay,
+    this.showBirthday = false,
+    this.affiliationChangedAt,
+    this.lastActiveAt,
+    this.connectionState = 'none',
+  }) : featured = featured ?? [],
+       openTo = openTo ?? [],
+       services = services ?? [],
+       experience = experience ?? [],
+       interests = interests ?? [],
+       education = education ?? [],
        certificates = certificates ?? [],
        achievements = achievements ?? [],
        projects = projects ?? [],
@@ -225,6 +286,15 @@ class TMember {
   /// `student-cards/{uid}/card.<ext>` — not a URL, owner+admin read.
   String studentCardPath;
 
+  /// When the current student-card request was submitted (admin
+  /// queue is oldest-first); null for legacy accounts that never
+  /// resubmitted since the field was added.
+  DateTime? verificationRequestedAt;
+
+  /// Account creation time (users/{uid}.createdAt), the queue
+  /// fallback for legacy requests without a request timestamp.
+  DateTime? accountCreatedAt;
+
   /// LinkedIn-style profile sections, stored as lists of
   /// {title, detail, year} maps on users/{uid}.
   List<ProfileEntry> education;
@@ -239,6 +309,47 @@ class TMember {
   List<ProfileEntry> projects;
   List<ProfileEntry> internships;
   String companyId, companyName, companyRole;
+
+  /// LinkedIn-style profile fields (users/{uid}): cover banner,
+  /// public username, Open-to-work state, services / experience
+  /// sections, interest tags and contact-info privacy. Empty /
+  /// false / 'connections' defaults mean "not set" — contact
+  /// details are never public by default.
+  String coverUrl;
+  String username;
+  bool openToWork;
+  List<String> openTo;
+  String openToNote;
+  List<ProfileEntry> services;
+  List<ProfileEntry> experience;
+  List<String> interests;
+  String contactPrivacy;
+  String phone;
+  bool showPhone;
+
+  /// Denormalized counter: times this profile appeared in someone
+  /// else's people search (moved +1 by the searcher, rules-held).
+  int searchAppearances;
+
+  /// Featured section entries (post/article/link/media).
+  List<ProfileEntry> featured;
+
+  /// Opt-in birthday (month/day only, never the year) for
+  /// Network catch-up; shown only when [showBirthday] is true.
+  int? birthdayMonth;
+  int? birthdayDay;
+  bool showBirthday;
+
+  /// When the company affiliation last changed (job-change
+  /// catch-up, 30-day window).
+  DateTime? affiliationChangedAt;
+
+  /// Real presence stamp (users/{uid}.lastActiveAt).
+  DateTime? lastActiveAt;
+
+  /// none | pending_sent | pending_received | connected
+  /// (connections/{pairId} document; legacy relation = connected).
+  String connectionState;
 
   /// "Flutter Intern at Micro X" or '' when not affiliated.
   String get affiliationLabel => companyName.trim().isEmpty

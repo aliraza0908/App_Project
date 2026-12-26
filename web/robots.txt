@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://aliraza0908.github.io/App_Project//sitemap.xml

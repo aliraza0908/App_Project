@@ -1,3 +1,4 @@
+import '../../../shared/pick_photo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -261,7 +262,7 @@ class _MarketplaceCreateGigPageState extends State<MarketplaceCreateGigPage> {
       return;
     }
     try {
-      final file = await ImagePicker().pickImage(
+      final file = await pickPhoto(
         source: ImageSource.gallery,
         maxWidth: 1400,
         imageQuality: 80,

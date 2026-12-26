@@ -1,3 +1,4 @@
+import '../../../shared/pick_photo.dart';
 import 'package:flutter/material.dart';
 import 'dart:typed_data';
 import 'package:flutter/services.dart';
@@ -300,7 +301,7 @@ class _GigFormScreenState extends State<GigFormScreen> {
                       ? null
                       : () async {
                           try {
-                            final file = await ImagePicker().pickImage(
+                            final file = await pickPhoto(
                                 source: ImageSource.gallery,
                                 maxWidth: 1200,
                                 imageQuality: 75);

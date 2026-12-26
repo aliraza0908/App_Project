@@ -1,3 +1,4 @@
+import '../../../shared/pick_photo.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -265,7 +266,7 @@ class _ManualPaymentPageState extends State<ManualPaymentPage> {
   );
 
   Future<void> _pickScreenshot() async {
-    final file = await ImagePicker().pickImage(
+    final file = await pickPhoto(
       source: ImageSource.gallery,
       maxWidth: 1200,
       imageQuality: 75,

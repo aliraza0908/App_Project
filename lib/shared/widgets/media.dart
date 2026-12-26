@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../core/theme.dart';
 
@@ -72,8 +73,8 @@ class NetworkCover extends StatelessWidget {
         height: height,
         child: url.isEmpty
             ? _placeholder()
-            : Image.network(
-                url,
+            : Image(
+                image: CachedNetworkImageProvider(url),
                 fit: BoxFit.cover,
                 loadingBuilder: (ctx, child, progress) =>
                     progress == null ? child : _placeholder(),
@@ -119,8 +120,8 @@ class Portrait extends StatelessWidget {
     final url = photoUrl?.trim() ?? '';
     if (url.isEmpty) return _fallback();
     return ClipOval(
-      child: Image.network(
-        url,
+      child: Image(
+        image: CachedNetworkImageProvider(url),
         width: radius * 2,
         height: radius * 2,
         fit: BoxFit.cover,

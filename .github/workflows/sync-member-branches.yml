@@ -1,0 +1,44 @@
+name: Sync member branches with main
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-member-branches
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [Maheen-Branch, Amta-Branch]
+    steps:
+      - name: Checkout member branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.branch }}
+          fetch-depth: 0
+
+      - name: Merge main into ${{ matrix.branch }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          if git merge-base --is-ancestor origin/main HEAD; then
+            echo "${{ matrix.branch }} pehle se main ke saath updated hai."
+            exit 0
+          fi
+          if ! git merge --no-edit origin/main; then
+            git merge --abort
+            echo "::error::${{ matrix.branch }} mein main merge karte hue conflict aaya. Member ko apni branch mein khud main merge karke conflict theek karna hoga."
+            exit 1
+          fi
+          git push origin HEAD:${{ matrix.branch }}
+          echo "${{ matrix.branch }} main ke saath sync ho gayi."

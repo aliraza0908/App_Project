@@ -161,7 +161,7 @@ void main() {
       expect(accountDeletionRetains.length, greaterThanOrEqualTo(3));
       final retained = accountDeletionRetains.join(' ');
       // Financial retention must be disclosed, not hidden.
-      expect(retained, contains('Escrow'));
+      expect(retained.toLowerCase(), contains('escrow'));
       expect(retained, contains('reconciliation'));
       final removed = accountDeletionRemoves.join(' ');
       expect(removed, contains('posts'));

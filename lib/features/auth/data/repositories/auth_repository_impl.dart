@@ -146,6 +146,9 @@ class AuthRepositoryImpl implements AuthRepository {
         case 'account-banned':
           return error.message ??
               'Your Talaash account has been suspended by an administrator.';
+        case 'roll-already-registered':
+          return error.message ??
+              'This roll number is already registered at this institute.';
         case 'student-email-required':
           return error.message ??
               'Students must register with their university email (.edu.pk)';

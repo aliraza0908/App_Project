@@ -8,7 +8,10 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import '../../../../core/config/access_config.dart';
+import '../../../../core/parity.dart';
+import '../../../../data/roll_claims.dart';
 import '../../../media/data/student_card_storage.dart';
+import '../../domain/account_deletion.dart';
 
 /// Datasource (data layer): the only place that talks to Firebase Auth
 /// and the users/{uid} profile document for authentication.
@@ -189,7 +192,31 @@ class FirebaseAuthDatasource {
     // email is already registered (exactly the live bug of
     // 21 Dec 2026, when the verification email threw
     // UNAUTHORIZED_DOMAIN for the not-yet-authorized continue URL).
-    await _db.collection('users').doc(user.uid).set({
+    // Unique institute+roll for the student-card route: the
+    // rollClaims document is created in the same batch as the
+    // profile, so a second account with the same pair is refused
+    // here — before any card upload — and the just-created Auth
+    // user is removed again so the email stays usable.
+    final institute = '${profile['university'] ?? ''}';
+    final roll = '${profile['rollNumber'] ?? ''}';
+    final claimId = method == StudentVerification.methodCard
+        ? RollClaim.claimId(institute, roll)
+        : null;
+    bool? claimHeld;
+    if (claimId != null) {
+      try {
+        claimHeld = await RollClaims.heldByMe(_db, claimId, user.uid);
+      } on RollClaimTakenException {
+        try {
+          await user.delete();
+        } catch (_) {}
+        throw FirebaseAuthException(
+          code: 'roll-already-registered',
+          message: RollClaim.duplicateMessage,
+        );
+      }
+    }
+    final profileDoc = <String, dynamic>{
       'name': name,
       'email': email,
       'role': role == 'client'
@@ -198,17 +225,65 @@ class FirebaseAuthDatasource {
       // Onboarding fields (student card / client company). Never
       // trust verified/counters from the client payload.
       for (final e in profile.entries)
-        if (!const {'verified', 'banned', 'premiumUntil', 'followers',
-              'following', 'profileViews', 'endorsements', 'role', 'email',
-              'companyStatus', 'showPhone', 'studentCardUrl',
-              'studentCardPath'}
-            .contains(e.key))
+        if (!const {
+          'verified',
+          'banned',
+          'premiumUntil',
+          'followers',
+          'following',
+          'profileViews',
+          'endorsements',
+          'role',
+          'email',
+          'companyStatus',
+          'showPhone',
+          'studentCardUrl',
+          'studentCardPath',
+          'rollClaimId',
+        }.contains(e.key))
           e.key: e.value,
+      if (claimId != null) 'rollClaimId': claimId,
+      if (claimId != null)
+        'verificationRequestedAt': FieldValue.serverTimestamp(),
       // Company approval: new client pages wait for admin approval.
       'companyStatus': role == 'client' ? 'pending' : 'not_required',
       'showPhone': false,
       'createdAt': FieldValue.serverTimestamp(),
-    });
+    };
+    if (claimId == null || claimHeld == null) {
+      await _db.collection('users').doc(user.uid).set(profileDoc);
+    } else {
+      final batch = _db.batch();
+      batch.set(_db.collection('users').doc(user.uid), profileDoc);
+      if (claimHeld == false) {
+        batch.set(
+          RollClaims.ref(_db, claimId),
+          RollClaims.claimDoc(user.uid, institute, roll),
+        );
+      }
+      try {
+        await batch.commit();
+      } on FirebaseException catch (e) {
+        // Lost a race for the same pair: remove the Auth user and
+        // report the duplicate plainly.
+        var taken = false;
+        if (e.code == 'permission-denied') {
+          try {
+            await RollClaims.heldByMe(_db, claimId, user.uid);
+          } on RollClaimTakenException {
+            taken = true;
+          } catch (_) {}
+        }
+        if (!taken) rethrow;
+        try {
+          await user.delete();
+        } catch (_) {}
+        throw FirebaseAuthException(
+          code: 'roll-already-registered',
+          message: RollClaim.duplicateMessage,
+        );
+      }
+    }
     try {
       await user.updateDisplayName(name);
     } catch (_) {
@@ -321,8 +396,70 @@ class FirebaseAuthDatasource {
       await _reauthenticateWithProvider(user);
     }
     final uid = user.uid;
+    await _assertDeletionAllowed(user);
     await _deleteUserData(uid);
     await user.delete();
+  }
+
+  /// Permanent deletion is refused while money is in escrow or an
+  /// order is active, and for admin accounts, so nobody can delete
+  /// their way out of a live payment or leave the platform adminless.
+  Future<void> _assertDeletionAllowed(User user) async {
+    final uid = user.uid;
+    var activeOrders = 0;
+    var activeEscrow = 0;
+    for (final field in ['buyerId', 'sellerId']) {
+      try {
+        final orders = await _db
+            .collection('orders')
+            .where(field, isEqualTo: uid)
+            .get();
+        for (final doc in orders.docs) {
+          final data = doc.data();
+          if (accountDeletionActiveOrderStatuses.contains(data['status'])) {
+            activeOrders++;
+          }
+          if (accountDeletionActiveEscrowStatuses
+              .contains(data['paymentStatus'])) {
+            activeEscrow++;
+          }
+        }
+      } catch (_) {}
+    }
+    for (final field in ['applicantId', 'ownerId']) {
+      try {
+        final apps = await _db
+            .collection('applications')
+            .where(field, isEqualTo: uid)
+            .get();
+        for (final doc in apps.docs) {
+          if (accountDeletionActiveEscrowStatuses
+              .contains(doc.data()['paymentStatus'])) {
+            activeEscrow++;
+          }
+        }
+      } catch (_) {}
+    }
+    var isAdmin = false;
+    try {
+      final profile = await _db.collection('users').doc(uid).get();
+      final role = await _effectiveRole(
+        user.email ?? '',
+        profile.data()?['role'] as String?,
+      );
+      isAdmin = role == 'admin';
+    } catch (_) {}
+    final blockers = accountDeletionBlockers(
+      activeOrders: activeOrders,
+      activeEscrow: activeEscrow,
+      isAdmin: isAdmin,
+    );
+    if (blockers.isNotEmpty) {
+      throw FirebaseAuthException(
+        code: 'deletion-blocked',
+        message: blockers.first,
+      );
+    }
   }
 
   /// Removes everything account deletion promises to remove (see
@@ -378,6 +515,9 @@ class FirebaseAuthDatasource {
         _db.collection('endorsements').where('endorserId', isEqualTo: uid));
     await deleteQuery(
         _db.collection('reports').where('reporterId', isEqualTo: uid));
+    // Free the institute+roll claim so the pair can register again.
+    await deleteQuery(
+        _db.collection('rollClaims').where('uid', isEqualTo: uid));
     // Unpaid Premium requests go; paid/active records are retained
     // as financial history (rules enforce the same line).
     try {
@@ -453,6 +593,115 @@ class FirebaseAuthDatasource {
           }
         } catch (_) {}
       }
+    } catch (_) {}
+    // Connections, username claim, referrals and referral code.
+    await deleteQuery(
+        _db.collection('connections').where('participants', arrayContains: uid));
+    await deleteQuery(
+        _db.collection('usernames').where('uid', isEqualTo: uid));
+    await deleteQuery(
+        _db.collection('referrals').where('referrerId', isEqualTo: uid));
+    try {
+      await _db.collection('referrals').doc(uid).delete();
+    } catch (_) {}
+    await deleteQuery(
+        _db.collection('referralCodes').where('uid', isEqualTo: uid));
+    // Own opportunities and applications to them / by me.
+    try {
+      final opps = await _db
+          .collection('opportunities')
+          .where('ownerId', isEqualTo: uid)
+          .get();
+      for (final opp in opps.docs) {
+        await deleteQuery(_db
+            .collection('applications')
+            .where('targetId', isEqualTo: opp.id));
+        try {
+          await opp.reference.delete();
+        } catch (_) {}
+      }
+    } catch (_) {}
+    // Own buyer briefs (with their offers) and my offers elsewhere.
+    try {
+      final briefs = await _db
+          .collection('briefs')
+          .where('buyerId', isEqualTo: uid)
+          .get();
+      for (final brief in briefs.docs) {
+        await deleteQuery(brief.reference.collection('offers'));
+        try {
+          await brief.reference.delete();
+        } catch (_) {}
+      }
+      final allBriefs = await _db.collection('briefs').get();
+      for (final brief in allBriefs.docs) {
+        try {
+          await brief.reference.collection('offers').doc(uid).delete();
+        } catch (_) {}
+      }
+    } catch (_) {}
+    // Anonymize final orders in place (ledger kept, PII scrubbed) and
+    // queue my uploaded media for permanent destruction.
+    final mediaUrls = <String>{};
+    for (final field in ['buyerId', 'sellerId']) {
+      try {
+        final orders = await _db
+            .collection('orders')
+            .where(field, isEqualTo: uid)
+            .get();
+        for (final doc in orders.docs) {
+          final data = doc.data();
+          for (final key in ['screenshotUrl', 'deliveryAttachmentUrl']) {
+            final url = data[key];
+            if (url is String &&
+                url.startsWith('https://res.cloudinary.com/')) {
+              mediaUrls.add(url);
+            }
+          }
+          try {
+            await doc.reference.update({
+              'buyerName': 'Deleted user',
+              'sellerName': 'Deleted user',
+              'payerNumber': 'deleted',
+              'screenshotUrl': '',
+              'requirementAnswers': <String, dynamic>{},
+              'deliveryMessage': '',
+              'deliveryAttachmentUrl': '',
+              'revisionNote': '',
+              'disputeReason': '',
+              'resolutionNote': '',
+              'updatedAt': FieldValue.serverTimestamp(),
+            });
+          } catch (_) {}
+        }
+      } catch (_) {}
+    }
+    try {
+      final profile = await _db.collection('users').doc(uid).get();
+      for (final key in ['avatarUrl', 'photoUrl', 'coverUrl', 'bannerUrl']) {
+        final url = profile.data()?[key];
+        if (url is String && url.startsWith('https://res.cloudinary.com/')) {
+          mediaUrls.add(url);
+        }
+      }
+    } catch (_) {}
+    for (final url in mediaUrls) {
+      try {
+        await _db.collection('mediaDeletionQueue').add({
+          'url': url,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      } catch (_) {}
+    }
+    // One PII-free audit line: counts only, no name/email/phone.
+    try {
+      await _db.collection('admin_logs').add({
+        'adminId': uid,
+        'action': 'account_deleted',
+        'targetType': 'user',
+        'details': 'mediaQueued=${mediaUrls.length}',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
     } catch (_) {}
     // Private student card object (student-cards/{uid}/...) goes
     // with the account; best-effort so a Storage hiccup cannot

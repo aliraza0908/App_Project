@@ -1,3 +1,4 @@
+import '../../../shared/pick_photo.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -744,7 +745,7 @@ class _MarketplaceOrderDetailPageState
                     ? null
                     : () async {
                         try {
-                          final file = await ImagePicker().pickImage(
+                          final file = await pickPhoto(
                             source: ImageSource.gallery,
                             maxWidth: 1200,
                             imageQuality: 75,

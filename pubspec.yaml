@@ -24,6 +24,7 @@ dependencies:
   sign_in_with_apple: ^8.2.0
   crypto: ^3.0.8
   cached_network_image: ^4.1.2
+  image_cropper: ^14.1.0
 # Pin xml to the last release supporting Dart 3.13 (Flutter 3.47.2),
 # so the project runs without a Flutter upgrade.
 dependency_overrides:

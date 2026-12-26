@@ -23,6 +23,19 @@ service cloud.firestore {
           || (exists(/databases/$(database)/documents/users/$(request.auth.uid))
             && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'));
     }
+    // Super admin = email in config/admins.superEmails (Ali) or a
+    // user doc with adminLevel 'super'. Only super admins manage
+    // admins; the last super admin cannot be removed (the app also
+    // checks, this rule is the hard floor).
+    function isSuperAdmin() {
+      return signedIn()
+        && ((request.auth.token.email is string
+              && exists(/databases/$(database)/documents/config/admins)
+              && request.auth.token.email in
+                   get(/databases/$(database)/documents/config/admins).data.get('superEmails', []))
+          || (exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('adminLevel', '') == 'super'));
+    }
     // Banned accounts (admin sets users/{uid}.banned = true, or
     // accountStatus = 'banned' by hand in Firebase Console) cannot
     // write anything. Reads stay open so the app can detect the ban
@@ -41,11 +54,19 @@ service cloud.firestore {
     }
     // Pending/rejected student-card accounts browse only: no posts,
     // messages or applications until an admin approves the card.
+    // Withdrawing the card (status back to 'none') does NOT unlock
+    // the account — the method stays student_card, so only an
+    // approved card (status 'verified') lifts the lock. This mirrors
+    // StudentVerification.isPendingCard in the app.
     function verificationPending() {
       return signedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid))
-             .data.get('verificationStatus', '') in ['pending', 'rejected'];
+        && (get(/databases/$(database)/documents/users/$(request.auth.uid))
+              .data.get('verificationStatus', '') in ['pending', 'rejected']
+            || (get(/databases/$(database)/documents/users/$(request.auth.uid))
+                  .data.get('verificationMethod', '') == 'student_card'
+                && get(/databases/$(database)/documents/users/$(request.auth.uid))
+                     .data.get('verificationStatus', '') != 'verified'));
     }
     function canInteract() {
       return canWrite() && (isAdmin() || !verificationPending());
@@ -82,11 +103,66 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
     }
 
+    // Unique institute + roll number. rollClaims/{id} is claimed in
+    // the same batch as the profile write carrying the pair; the id
+    // is recomputed here from the profile fields (normalization
+    // identical to RollClaim in lib/core/parity.dart), so a profile
+    // can never point at a claim for a different pair, and a second
+    // account with the same pair cannot create the claim document.
+    function normalizedInstitute(value) {
+      return value.lower().trim()
+        .replace('[^a-z0-9]+', '-').replace('^-+', '').replace('-+$', '');
+    }
+    function normalizedRoll(value) {
+      return value.lower().replace('[^a-z0-9]', '');
+    }
+    function rollClaimIdFor(d) {
+      return normalizedInstitute(d.get('university', ''))
+        + '__' + normalizedRoll(d.get('rollNumber', ''));
+    }
+    function rollClaimOwned(claimId, userId) {
+      return (exists(/databases/$(database)/documents/rollClaims/$(claimId))
+              && get(/databases/$(database)/documents/rollClaims/$(claimId))
+                   .data.uid == userId)
+        || (existsAfter(/databases/$(database)/documents/rollClaims/$(claimId))
+              && getAfter(/databases/$(database)/documents/rollClaims/$(claimId))
+                   .data.uid == userId);
+    }
+    function rollClaimOk(d, userId) {
+      return normalizedInstitute(d.get('university', '')).size() > 0
+        && normalizedRoll(d.get('rollNumber', '')).size() > 0
+        && d.get('rollClaimId', '') == rollClaimIdFor(d)
+        && rollClaimOwned(d.rollClaimId, userId);
+    }
+    // True when this profile carries a student-card identity pair
+    // that must be claimed.
+    function rollClaimRequired(d) {
+      return d.get('verificationMethod', '') == 'student_card'
+        && d.get('university', '') != ''
+        && d.get('rollNumber', '') != '';
+    }
+
+    // Public username ownership: a profile may only carry a
+    // username whose usernames/{username} claim it owns (created
+    // in the same batch as the profile write). Clearing the
+    // username is always allowed.
+    function usernameClaimOwned(username, userId) {
+      return (exists(/databases/$(database)/documents/usernames/$(username))
+              && get(/databases/$(database)/documents/usernames/$(username))
+                   .data.uid == userId)
+        || (existsAfter(/databases/$(database)/documents/usernames/$(username))
+              && getAfter(/databases/$(database)/documents/usernames/$(username))
+                   .data.uid == userId);
+    }
+
     // Server-side copy of the app's gig validation (users/{uid}/gigs).
     function validGig(d) {
       return d.keys().hasOnly(['title', 'titleLower', 'category', 'price', 'deliveryDays',
-                               'description', 'contactEmail', 'isActive', 'imageUrl', 'packages', 'createdAt', 'updatedAt'])
+                               'description', 'contactEmail', 'isActive', 'imageUrl', 'packages',
+                               'subcategory', 'tags', 'gallery', 'extras', 'faqs', 'requirements',
+                               'createdAt', 'updatedAt'])
         && (!('packages' in d) || (d.packages is list && d.packages.size() == 3))
+        && validMarketplaceGigFields(d)
         && d.title is string && d.title.size() >= 5 && d.title.size() <= 120
         && d.titleLower is string
         && d.category in ['Development', 'Design', 'AI & Data', 'Writing', 'Marketing']
@@ -105,7 +181,21 @@ service cloud.firestore {
         && d.isActive is bool
         && (!('imageUrl' in d) || (d.imageUrl is string && d.imageUrl.size() <= 1000))
         && (!('packages' in d) || (d.packages is list && d.packages.size() == 3))
+        && validMarketplaceGigFields(d)
         && d.ownerId is string && d.ownerName is string;
+    }
+    // Marketplace gig fields (create-gig wizard): bounded lists only.
+    // Item shapes are validated in the app (validateGigDraft); rules
+    // cap sizes so a gig document can never grow unbounded.
+    function validMarketplaceGigFields(d) {
+      return (!('subcategory' in d)
+              || (d.subcategory is string && d.subcategory.size() <= 60))
+        && (!('tags' in d) || (d.tags is list && d.tags.size() <= 10))
+        && (!('gallery' in d) || (d.gallery is list && d.gallery.size() <= 6))
+        && (!('extras' in d) || (d.extras is list && d.extras.size() <= 10))
+        && (!('faqs' in d) || (d.faqs is list && d.faqs.size() <= 10))
+        && (!('requirements' in d)
+            || (d.requirements is list && d.requirements.size() <= 10));
     }
     function validProject(d) {
       return d.title is string && d.title.size() >= 6 && d.title.size() <= 120
@@ -118,7 +208,11 @@ service cloud.firestore {
     function validPost(d) {
       return d.text is string && d.text.size() >= 1 && d.text.size() <= 3000
         && d.authorId is string && d.authorName is string
-        && d.kind in ['Update', 'Photo', 'Video', 'Project']
+        && d.kind in ['Update', 'Photo', 'Video', 'Article', 'Project',
+                      'Poll', 'Event', 'Celebration', 'Job', 'Document']
+        && (!('audience' in d) || d.audience in ['anyone', 'connections'])
+        && (!('pollOptions' in d)
+            || (d.pollOptions is list && d.pollOptions.size() <= 4))
         && (!('repostOf' in d) || d.repostOf == null || d.repostOf is string)
         && (!('originalAuthor' in d) || d.originalAuthor == null
             || (d.originalAuthor is string && d.originalAuthor.size() <= 100));
@@ -182,6 +276,53 @@ service cloud.firestore {
         // Student card: only the owner's canonical PRIVATE Storage
         // path may be stored (student-cards/{uid}/card.<ext>) —
         // never another user's card, never a URL.
+        // LinkedIn-style profile fields: bounded, typed, and the
+        // username (when set) is a lowercase slug. Uniqueness is
+        // held by the usernames/{username} claim document.
+        && (!('headline' in d)
+            || (d.headline is string && d.headline.size() <= 120))
+        && (!('coverUrl' in d)
+            || (d.coverUrl is string && d.coverUrl.size() <= 500))
+        && (!('username' in d) || d.username == ''
+            || (d.username is string
+                && d.username.matches('[a-z0-9][a-z0-9-]{2,29}')))
+        && (!('openToWork' in d) || d.openToWork is bool)
+        && (!('openTo' in d) || (d.openTo is list && d.openTo.size() <= 6))
+        && (!('openToNote' in d)
+            || (d.openToNote is string && d.openToNote.size() <= 140))
+        && (!('services' in d)
+            || (d.services is list && d.services.size() <= 10))
+        && (!('experience' in d)
+            || (d.experience is list && d.experience.size() <= 10))
+        && (!('interests' in d)
+            || (d.interests is list && d.interests.size() <= 20))
+        && (!('contactPrivacy' in d)
+            || d.contactPrivacy in ['everyone', 'connections', 'only_me'])
+        && (!('featured' in d)
+            || (d.featured is list && d.featured.size() <= 6))
+        && (!('birthdayMonth' in d) || d.birthdayMonth == null
+            || (d.birthdayMonth is int
+                && d.birthdayMonth >= 1 && d.birthdayMonth <= 12))
+        && (!('birthdayDay' in d) || d.birthdayDay == null
+            || (d.birthdayDay is int
+                && d.birthdayDay >= 1 && d.birthdayDay <= 31))
+        && (!('showBirthday' in d) || d.showBirthday is bool)
+        && (!('dismissedPeople' in d)
+            || (d.dismissedPeople is list && d.dismissedPeople.size() <= 100))
+        && (!('dismissedOpportunities' in d)
+            || (d.dismissedOpportunities is list
+                && d.dismissedOpportunities.size() <= 100))
+        && (!('oppPreferredTypes' in d)
+            || (d.oppPreferredTypes is list
+                && d.oppPreferredTypes.size() <= 4))
+        && (!('oppPreferredCity' in d)
+            || (d.oppPreferredCity is string
+                && d.oppPreferredCity.size() <= 80))
+        && (!('oppAlerts' in d) || d.oppAlerts is bool)
+        && (!('mutedChatUids' in d)
+            || (d.mutedChatUids is list && d.mutedChatUids.size() <= 100))
+        && (!('hiddenChatUids' in d)
+            || (d.hiddenChatUids is list && d.hiddenChatUids.size() <= 100))
         && (!('studentCardPath' in d) || d.studentCardPath == ''
             || (d.studentCardPath is string
                 && d.studentCardPath.matches(
@@ -317,6 +458,9 @@ service cloud.firestore {
         && request.resource.data.get('following', 0) == 0
         && request.resource.data.get('profileViews', 0) == 0
         && request.resource.data.get('endorsements', 0) == 0
+        && request.resource.data.get('searchAppearances', 0) == 0
+        && (request.resource.data.get('username', '') == ''
+            || usernameClaimOwned(request.resource.data.username, userId))
         && (!('email' in request.resource.data)
             || request.resource.data.email == request.auth.token.email)
         // No student-card URL or path at account creation: the
@@ -325,6 +469,10 @@ service cloud.firestore {
         // http(s) card URL is never accepted as a new write.
         && request.resource.data.get('studentCardUrl', '') == ''
         && request.resource.data.get('studentCardPath', '') == ''
+        // Student-card sign-up claims its institute+roll pair in
+        // the same batch (duplicate pair = create denied).
+        && (!rollClaimRequired(request.resource.data)
+            || rollClaimOk(request.resource.data, userId))
         && validStructureFields(request.resource.data, userId);
       allow update: if isOwner(userId)
         && resource.data.get('banned', false) != true
@@ -363,13 +511,60 @@ service cloud.firestore {
         // Users can request verification but never grant their own tick,
         // premium, or inflate their own social counters.
         && request.resource.data.get('verified', false) == resource.data.get('verified', false)
-        // Owner may request/re-request verification, never self-verify.
+        // Owner may request/re-request verification, never
+        // self-verify, and never move the status sideways to escape
+        // the browse-only lock: allowed moves are stay, -> pending
+        // (submit/resubmit), or pending/rejected -> none (withdraw;
+        // the method lock above keeps the account browse-only).
+        && (request.resource.data.get('verificationStatus', 'none')
+              == resource.data.get('verificationStatus', 'none')
+            || request.resource.data.get('verificationStatus', 'none')
+                 == 'pending'
+            || (request.resource.data.get('verificationStatus', 'none')
+                  == 'none'
+                && resource.data.get('verificationStatus', 'none')
+                     in ['pending', 'rejected']))
         && (request.resource.data.get('verificationStatus', 'none') != 'verified'
             || resource.data.get('verificationStatus', 'none') == 'verified')
+        // The admin's review stamp is not the owner's to change;
+        // the request stamp may only move to now (a fresh submit).
+        && request.resource.data.get('verificationReviewedAt', null)
+             == resource.data.get('verificationReviewedAt', null)
+        && (request.resource.data.get('verificationRequestedAt', null)
+              == resource.data.get('verificationRequestedAt', null)
+            || request.resource.data.get('verificationRequestedAt', null)
+                 == request.time)
+        // Identity pair: changing institute/roll/claim, or entering
+        // pending with a card pair, requires owning the matching
+        // rollClaims document (created in the same batch). Legacy
+        // accounts without a claim keep editing unrelated fields;
+        // their next submit creates the claim. A verified account
+        // cannot change its claimed institute/roll at all.
+        && (!rollClaimRequired(request.resource.data)
+            || ((request.resource.data.get('university', '')
+                   == resource.data.get('university', '')
+                 && request.resource.data.get('rollNumber', '')
+                      == resource.data.get('rollNumber', '')
+                 && request.resource.data.get('rollClaimId', '')
+                      == resource.data.get('rollClaimId', '')
+                 && !(request.resource.data.get('verificationStatus', 'none')
+                         == 'pending'
+                       && resource.data.get('verificationStatus', 'none')
+                            != 'pending'))
+                || rollClaimOk(request.resource.data, userId)))
+        && (resource.data.get('verificationStatus', 'none') != 'verified'
+            || (request.resource.data.get('university', '')
+                  == resource.data.get('university', '')
+                && request.resource.data.get('rollNumber', '')
+                     == resource.data.get('rollNumber', '')))
         && request.resource.data.get('premiumUntil', null) == resource.data.get('premiumUntil', null)
         && request.resource.data.get('followers', 0) == resource.data.get('followers', 0)
         && request.resource.data.get('profileViews', 0) == resource.data.get('profileViews', 0)
         && request.resource.data.get('endorsements', 0) == resource.data.get('endorsements', 0)
+        && request.resource.data.get('searchAppearances', 0) == resource.data.get('searchAppearances', 0)
+        && (request.resource.data.get('username', '') == resource.data.get('username', '')
+            || request.resource.data.get('username', '') == ''
+            || usernameClaimOwned(request.resource.data.username, userId))
         && (request.resource.data.get('following', 0) == resource.data.get('following', 0)
             || (changedOnly(['following', 'updatedAt'])
                 && (counterStep('following', 1) || counterStep('following', -1))))
@@ -377,16 +572,40 @@ service cloud.firestore {
       // Other users move exactly one social counter by one step:
       // follow/unfollow, one profile view, one approved endorsement.
       allow update: if canWrite() && request.auth.uid != userId && (
-        (changedOnly(['followers', 'updatedAt'])
+        // Following/endorsing is interaction (locked while a card
+        // is pending); a profile view is browsing and stays open.
+        (canInteract() && changedOnly(['followers', 'updatedAt'])
           && (counterStep('followers', 1) || counterStep('followers', -1)))
         || (changedOnly(['profileViews', 'updatedAt']) && counterStep('profileViews', 1))
-        || (changedOnly(['endorsements', 'updatedAt']) && counterStep('endorsements', 1))
+        || (changedOnly(['searchAppearances', 'updatedAt']) && counterStep('searchAppearances', 1))
+        || (canInteract() && changedOnly(['endorsements', 'updatedAt'])
+            && counterStep('endorsements', 1))
       );
       // Admin grants/revokes the verification tick, and sets
       // premiumUntil when activating a verified Premium payment.
+      // Rejecting requires a reason SELECTED from the fixed list
+      // (Other needs a note); approving clears it. The student
+      // reads this reason and resubmits.
       allow update: if isAdmin()
         && changedOnly(['verified', 'verificationStatus',
-                        'verificationRejectionReason', 'updatedAt']);
+                        'verificationRejectionReason',
+                        'verificationReviewedAt', 'updatedAt'])
+        && request.resource.data.get('verificationReviewedAt', null)
+             == request.time
+        && ((request.resource.data.get('verificationStatus', '')
+               == 'verified'
+             && request.resource.data.verified == true
+             && request.resource.data.get('verificationRejectionReason', '')
+                  == '')
+            || (request.resource.data.get('verificationStatus', '')
+                  == 'rejected'
+                && request.resource.data.verified == false
+                && request.resource.data
+                     .get('verificationRejectionReason', '') is string
+                && request.resource.data.verificationRejectionReason.size()
+                     <= 400
+                && request.resource.data.verificationRejectionReason.matches(
+                     '(Blurry photo|Old or expired card|Name does not match|Roll number does not match)( — .+)?|Other: .+')));
       allow update: if isAdmin()
         && changedOnly(['companyStatus', 'companyRejectionReason',
                         'verified', 'updatedAt'])
@@ -485,8 +704,9 @@ service cloud.firestore {
       // Analytics counters: other users move exactly one counter.
       allow update: if canWrite()
         && request.auth.uid != resource.data.ownerId && (
+          // Views/saves are browsing; applying is interaction.
           (changedOnly(['views', 'updatedAt']) && counterStep('views', 1))
-          || (changedOnly(['applicationsCount', 'updatedAt'])
+          || (canInteract() && changedOnly(['applicationsCount', 'updatedAt'])
               && counterStep('applicationsCount', 1))
           || (changedOnly(['savesCount', 'updatedAt'])
               && (counterStep('savesCount', 1) || counterStep('savesCount', -1)))
@@ -520,7 +740,8 @@ service cloud.firestore {
         && request.resource.data.authorId == request.auth.uid
         && validPost(request.resource.data)
         && request.resource.data.get('likes', 0) == 0
-        && request.resource.data.get('reposts', 0) == 0;
+        && request.resource.data.get('reposts', 0) == 0
+        && request.resource.data.get('impressions', 0) == 0;
       allow update: if canInteract() && (
         // Author edits own text only — never counters or authorship.
         (resource.data.authorId == request.auth.uid
@@ -529,7 +750,8 @@ service cloud.firestore {
           && request.resource.data.get('likes', 0) == resource.data.get('likes', 0)
           && request.resource.data.get('likedBy', []) == resource.data.get('likedBy', [])
           && request.resource.data.get('comments', []) == resource.data.get('comments', [])
-          && request.resource.data.get('reposts', 0) == resource.data.get('reposts', 0))
+          && request.resource.data.get('reposts', 0) == resource.data.get('reposts', 0)
+          && request.resource.data.get('impressions', 0) == resource.data.get('impressions', 0))
         // Like/unlike: exactly one step, own uid in/out of likedBy.
         || (changedOnly(['likes', 'likedBy', 'updatedAt']) && (
           (counterStep('likes', 1)
@@ -553,6 +775,20 @@ service cloud.firestore {
                request.resource.data.comments.size() - 1].get('authorId', '')
                == request.auth.uid)
         || (changedOnly(['reposts', 'updatedAt']) && counterStep('reposts', 1))
+        // Reaction: only my own key in the reactions map changes.
+        || (changedOnly(['reactions', 'updatedAt'])
+          && request.resource.data.get('reactions', {})
+               .diff(resource.data.get('reactions', {}))
+               .affectedKeys().hasOnly([request.auth.uid]))
+        // Poll vote: only my own key in the pollVotes map changes.
+        || (changedOnly(['pollVotes', 'updatedAt'])
+          && request.resource.data.get('pollVotes', {})
+               .diff(resource.data.get('pollVotes', {}))
+               .affectedKeys().hasOnly([request.auth.uid]))
+        // Feed impression: someone other than the author, +1 only.
+        || (resource.data.authorId != request.auth.uid
+            && changedOnly(['impressions', 'updatedAt'])
+            && counterStep('impressions', 1))
       );
       allow delete: if signedIn()
         && (resource.data.authorId == request.auth.uid || isAdmin());
@@ -616,7 +852,7 @@ service cloud.firestore {
         && changedOnly(['status', 'updatedAt'])
         && request.resource.data.status == 'removed';
       // Applicant moves the counter exactly +1 on a live listing.
-      allow update: if canWrite()
+      allow update: if canInteract()
         && request.auth.uid != resource.data.ownerId
         && resource.data.status == 'approved'
         && resource.data.deadline > request.time
@@ -681,6 +917,8 @@ service cloud.firestore {
         && changedOnly(['status', 'updatedAt'])
         && (
           (resource.data.status == 'Pending'
+            && request.resource.data.status in ['Viewed', 'Shortlisted', 'Rejected'])
+          || (resource.data.status == 'Viewed'
             && request.resource.data.status in ['Shortlisted', 'Rejected'])
           || (resource.data.status == 'Shortlisted'
             && request.resource.data.status in ['Accepted', 'Rejected'])
@@ -697,7 +935,7 @@ service cloud.firestore {
       allow update: if canWrite()
         && resource.data.applicantId == request.auth.uid
         && changedOnly(['status', 'updatedAt'])
-        && resource.data.status in ['Pending', 'Shortlisted']
+        && resource.data.status in ['Pending', 'Viewed', 'Shortlisted']
         && request.resource.data.status == 'Withdrawn';
       // Payer submits a manual JazzCash/Easypaisa payment for
       // verification, only after Accepted. The payer can NEVER set
@@ -924,9 +1162,16 @@ service cloud.firestore {
           || request.auth.uid in blockedUsersOf(otherOf(participants));
       }
 
+      // Participants read their thread; admins may read the thread
+      // document (participants, timestamps, last-message preview)
+      // for data-center metadata counts. The full message history
+      // below stays participants-only, even for admins.
       allow read: if signedIn()
-        && request.auth.uid in resource.data.participantIds;
-      allow create: if canWrite()
+        && (request.auth.uid in resource.data.participantIds
+            || isAdmin());
+      // Starting a conversation is interaction: pending card
+      // accounts cannot open chats (messages were already locked).
+      allow create: if canInteract()
         && request.auth.uid in request.resource.data.participantIds
         && request.resource.data.participantIds.size() == 2
         && request.resource.data.participantIds[0]
@@ -1016,6 +1261,33 @@ service cloud.firestore {
         && request.resource.data.text.size() <= 500
         && completedApplicationParty(request.resource.data.applicationId)
         && request.resource.data.revieweeId != request.auth.uid;
+      // Marketplace order review: only the buyer of a COMPLETED
+      // order, reviewing that order's seller, once (doc id is
+      // {orderId}_{buyerId}). Subscores are required 1-5.
+      allow create: if canWrite()
+        && 'orderId' in request.resource.data
+        && reviewId == request.resource.data.orderId + '_' + request.auth.uid
+        && request.resource.data.reviewerId == request.auth.uid
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && request.resource.data.communication is int
+        && request.resource.data.communication >= 1
+        && request.resource.data.communication <= 5
+        && request.resource.data.serviceAsDescribed is int
+        && request.resource.data.serviceAsDescribed >= 1
+        && request.resource.data.serviceAsDescribed <= 5
+        && request.resource.data.recommend is int
+        && request.resource.data.recommend >= 1
+        && request.resource.data.recommend <= 5
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 500
+        && request.resource.data.revieweeId != request.auth.uid
+        && exists(/databases/$(database)/documents/orders/$(request.resource.data.orderId))
+        && get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.status == 'completed'
+        && get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.buyerId == request.auth.uid
+        && get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.sellerId == request.resource.data.revieweeId
+        && get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.gigId == request.resource.data.gigId;
       allow update: if false;
       // Content moderation (admin) and account deletion (the two
       // people the review is about may remove it with their data).
@@ -1067,7 +1339,7 @@ service cloud.firestore {
         || resource.data.endorserId == request.auth.uid
         || isAdmin()
       );
-      allow create: if canWrite()
+      allow create: if canInteract()
         && request.resource.data.studentId == request.auth.uid
         && request.resource.data.endorserId is string
         && request.resource.data.endorserId != request.auth.uid
@@ -1094,7 +1366,7 @@ service cloud.firestore {
     // notifications without unfollowing.
     match /follows/{followId} {
       allow read: if signedIn();
-      allow create: if canWrite()
+      allow create: if canInteract()
         && request.resource.data.followerId == request.auth.uid
         && request.resource.data.targetId is string
         && request.resource.data.targetId != request.auth.uid
@@ -1166,10 +1438,93 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.applicationId is string
         && tid.size() >= 6 && tid.size() <= 30;
+      // Marketplace order escrow claims the same registry, so one
+      // TID can never fund both an application and an order.
+      allow create: if canWrite()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.orderId is string
+        && tid.size() >= 6 && tid.size() <= 30;
       allow update: if false;
       // Owner may free their own TID after a failed submission so a
       // genuine retry works; the applications query still blocks
       // reusing a TID that already funded/submitted an application.
+      allow delete: if signedIn()
+        && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+
+    // Unique institute+roll claims (see rollClaimOk above). The
+    // pair is already visible on profile documents, so signed-in
+    // read is what lets the app show a clear duplicate message.
+    // Create-only for the owner; freeing a claim (identity change,
+    // account deletion) is owner/admin delete. No updates ever, so
+    // a claim can never be transferred or overwritten.
+    match /rollClaims/{claimId} {
+      allow read: if signedIn();
+      allow create: if canWrite()
+        && request.resource.data.keys().hasOnly(
+             ['uid', 'instituteNormalized', 'rollNormalized', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.instituteNormalized is string
+        && request.resource.data.instituteNormalized
+             .matches('[a-z0-9]+(-[a-z0-9]+)*')
+        && request.resource.data.rollNormalized is string
+        && request.resource.data.rollNormalized.matches('[a-z0-9]+')
+        && claimId == request.resource.data.instituteNormalized
+             + '__' + request.resource.data.rollNormalized
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if signedIn()
+        && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+
+    // Connection invitations: connections/{sortedUidPair} with
+    // participants [fromId, toId], status pending -> accepted.
+    // Only the two participants read it; the sender creates it,
+    // the recipient accepts it, either side may delete it
+    // (withdraw / decline / remove connection).
+    match /connections/{pairId} {
+      allow read: if signedIn()
+        && request.auth.uid in resource.data.participants;
+      allow create: if canInteract()
+        && request.resource.data.keys().hasOnly(
+             ['participants', 'fromId', 'toId', 'status',
+              'createdAt', 'updatedAt'])
+        && request.resource.data.fromId == request.auth.uid
+        && request.resource.data.toId != request.auth.uid
+        && request.resource.data.participants
+             .hasOnly([request.resource.data.fromId,
+                       request.resource.data.toId])
+        && request.resource.data.participants.size() == 2
+        && pairId == (request.resource.data.fromId
+                        < request.resource.data.toId
+                      ? request.resource.data.fromId + '_'
+                          + request.resource.data.toId
+                      : request.resource.data.toId + '_'
+                          + request.resource.data.fromId)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time;
+      allow update: if canInteract()
+        && request.auth.uid == resource.data.toId
+        && resource.data.status == 'pending'
+        && request.resource.data.status == 'accepted'
+        && changedOnly(['status', 'updatedAt']);
+      allow delete: if signedIn()
+        && request.auth.uid in resource.data.participants;
+    }
+
+    // Unique public usernames. usernames/{username} is claimed in
+    // the same batch as the profile write carrying the username,
+    // so two accounts cannot take the same public URL in a race.
+    // Changing username deletes the old claim and creates the new
+    // one; only the claim owner (or an admin) may delete it.
+    match /usernames/{username} {
+      allow read: if signedIn();
+      allow create: if canWrite()
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && username.matches('[a-z0-9][a-z0-9-]{2,29}')
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
       allow delete: if signedIn()
         && (resource.data.uid == request.auth.uid || isAdmin());
     }
@@ -1181,7 +1536,10 @@ service cloud.firestore {
       // Signed-in read: the app must check the admin allowlist before
       // it knows the user is an admin. Emails here are not secrets.
       allow read: if signedIn();
-      allow write: if isAdmin();
+      // Admin management is super-admin only, and a write may never
+      // empty superEmails (last super admin stays).
+      allow write: if isSuperAdmin()
+        && request.resource.data.get('superEmails', []).size() >= 1;
     }
 
     // Admin activity log: every admin action taken in the app writes
@@ -1189,6 +1547,17 @@ service cloud.firestore {
     // history, and a log can only be written in the admin's own name.
     match /admin_logs/{logId} {
       allow read: if isAdmin();
+      // Permanent account deletion leaves one PII-free audit line,
+      // written by the deleting member in their own name.
+      allow create: if signedIn()
+        && request.resource.data.adminId == request.auth.uid
+        && request.resource.data.action == 'account_deleted'
+        && request.resource.data.keys().hasOnly(
+             ['adminId', 'action', 'targetType', 'details', 'createdAt'])
+        && request.resource.data.targetType == 'user'
+        && request.resource.data.details is string
+        && request.resource.data.details.size() <= 500
+        && request.resource.data.createdAt == request.time;
       allow create: if isAdmin()
         && request.resource.data.adminId == request.auth.uid
         && request.resource.data.action is string
@@ -1230,6 +1599,345 @@ service cloud.firestore {
         && request.resource.data.platform.size() <= 20
         && request.resource.data.createdAt == request.time;
       allow update, delete: if false;
+    }
+
+    // Referral codes: referralCodes/{CODE} claimed once by its owner,
+    // like usernames. Signed-in read resolves an invite code.
+    match /referralCodes/{code} {
+      allow read: if signedIn();
+      allow create: if canWrite()
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && code.matches('[A-Z0-9]{6,16}')
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if signedIn()
+        && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+
+    // Referral attribution: referrals/{referredUid}, created once by
+    // the referred member (first attribution wins, no self-referral).
+    // Referrer, referred and admin read; only admin clears/rejects a
+    // flagged row. Nobody edits counts or flags after creation.
+    match /referrals/{referredUid} {
+      allow read: if signedIn()
+        && (request.auth.uid == referredUid
+            || request.auth.uid == resource.data.referrerId
+            || isAdmin());
+      allow create: if canWrite()
+        && request.auth.uid == referredUid
+        && request.resource.data.keys().hasOnly(
+             ['referrerId', 'referredId', 'code', 'flags',
+              'flagStatus', 'createdAt', 'updatedAt'])
+        && request.resource.data.referredId == referredUid
+        && request.resource.data.referrerId is string
+        && request.resource.data.referrerId != referredUid
+        && request.resource.data.code.matches('[A-Z0-9]{6,16}')
+        && request.resource.data.flags is list
+        && request.resource.data.flags.size() <= 5
+        && request.resource.data.flagStatus in ['clear', 'flagged']
+        && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin()
+        && changedOnly(['flagStatus', 'updatedAt'])
+        && request.resource.data.flagStatus
+             in ['cleared_by_admin', 'rejected_by_admin'];
+      // Account deletion: either party removes the attribution row.
+      allow delete: if isAdmin()
+        || (signedIn() && (request.auth.uid == referredUid
+            || request.auth.uid == resource.data.referrerId));
+    }
+
+    // Marketplace orders (Fiverr-style gig orders + accepted brief
+    // offers). Buyer/seller/admin read only. Status transitions
+    // mirror canTransitionOrder in
+    // lib/features/marketplace/domain/marketplace_logic.dart:
+    //   pending_payment -> pending_verification (buyer submits TID)
+    //   pending_payment -> cancelled (buyer/seller)
+    //   pending_verification -> in_progress (admin verifies, funded)
+    //   pending_verification -> pending_payment (admin rejects TID)
+    //   in_progress -> delivered (seller) | disputed | cancelled
+    //   delivered -> completed (buyer accepts, or auto-complete
+    //     3 days after delivery) | revision_requested | disputed
+    //   revision_requested -> delivered (seller) | disputed
+    //   disputed -> completed | refunded | in_progress (admin)
+    // Core fields (parties, total, gig) can never change: every
+    // update clause uses changedOnly with a transition field list.
+    match /orders/{orderId} {
+      function isOrderBuyer() {
+        return signedIn() && resource.data.buyerId == request.auth.uid;
+      }
+      function isOrderSeller() {
+        return signedIn() && resource.data.sellerId == request.auth.uid;
+      }
+      function timelineGrows() {
+        return request.resource.data.timeline is list
+          && request.resource.data.timeline.size()
+               == resource.data.get('timeline', []).size() + 1;
+      }
+      allow read: if isOrderBuyer() || isOrderSeller() || isAdmin();
+      allow create: if canInteract()
+        && request.resource.data.buyerId == request.auth.uid
+        && request.resource.data.sellerId is string
+        && request.resource.data.sellerId != request.auth.uid
+        && request.resource.data.status == 'pending_payment'
+        && request.resource.data.paymentStatus == 'pending'
+        && request.resource.data.total is int
+        && request.resource.data.total >= 100
+        && request.resource.data.total <= 10000000
+        && request.resource.data.gigId is string
+        && request.resource.data.gigId.size() <= 200
+        && request.resource.data.gigTitle is string
+        && request.resource.data.gigTitle.size() >= 1
+        && request.resource.data.gigTitle.size() <= 200
+        && request.resource.data.buyerName is string
+        && request.resource.data.sellerName is string
+        && request.resource.data.packageName is string
+        && request.resource.data.deliveryDays is int
+        && request.resource.data.deliveryDays >= 1
+        && request.resource.data.deliveryDays <= 90
+        && request.resource.data.revisionsAllowed is int
+        && request.resource.data.revisionsAllowed >= 0
+        && request.resource.data.revisionsAllowed <= 10
+        && request.resource.data.revisionsUsed == 0
+        && request.resource.data.timeline is list
+        && request.resource.data.timeline.size() == 1
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      // Buyer submits JazzCash/Easypaisa TID for escrow funding.
+      allow update: if canWrite() && isOrderBuyer()
+        && resource.data.status == 'pending_payment'
+        && request.resource.data.status == 'pending_verification'
+        && request.resource.data.paymentStatus == 'pending_verification'
+        && request.resource.data.paymentMethod in ['jazzcash', 'easypaisa']
+        && request.resource.data.tid is string
+        && request.resource.data.tid.size() >= 6
+        && request.resource.data.tid.size() <= 30
+        && changedOnly(['status', 'paymentStatus', 'paymentMethod',
+                        'payerNumber', 'tid', 'screenshotUrl',
+                        'timeline', 'updatedAt'])
+        && timelineGrows();
+      // Buyer accepts the delivery.
+      allow update: if canWrite() && isOrderBuyer()
+        && resource.data.status == 'delivered'
+        && request.resource.data.status == 'completed'
+        && changedOnly(['status', 'completedAt', 'timeline', 'updatedAt'])
+        && timelineGrows();
+      // Auto-complete: delivered 3+ days ago, escrow funded, buyer
+      // silent. Either party or an admin may trigger it.
+      allow update: if canWrite()
+        && (isOrderBuyer() || isOrderSeller() || isAdmin())
+        && resource.data.status == 'delivered'
+        && resource.data.paymentStatus == 'funded'
+        && resource.data.deliveredAt is timestamp
+        && resource.data.deliveredAt + duration.value(3, 'd') <= request.time
+        && request.resource.data.status == 'completed'
+        && changedOnly(['status', 'completedAt', 'timeline', 'updatedAt'])
+        && timelineGrows();
+      // Buyer requests a revision while revisions remain.
+      allow update: if canWrite() && isOrderBuyer()
+        && resource.data.status == 'delivered'
+        && request.resource.data.status == 'revision_requested'
+        && request.resource.data.revisionsUsed
+             == resource.data.revisionsUsed + 1
+        && request.resource.data.revisionsUsed
+             <= resource.data.revisionsAllowed
+        && changedOnly(['status', 'revisionNote', 'revisionsUsed',
+                        'timeline', 'updatedAt'])
+        && timelineGrows();
+      // Seller delivers (first delivery or after a revision request).
+      allow update: if canWrite() && isOrderSeller()
+        && resource.data.status in ['in_progress', 'revision_requested']
+        && request.resource.data.status == 'delivered'
+        && request.resource.data.deliveryMessage is string
+        && request.resource.data.deliveryMessage.size() >= 10
+        && request.resource.data.deliveryMessage.size() <= 3000
+        && changedOnly(['status', 'deliveryMessage',
+                        'deliveryAttachmentUrl', 'deliveredAt',
+                        'timeline', 'updatedAt'])
+        && timelineGrows();
+      // Either party opens a dispute; escrow freezes for admin.
+      allow update: if canWrite() && (isOrderBuyer() || isOrderSeller())
+        && resource.data.status
+             in ['in_progress', 'delivered', 'revision_requested']
+        && request.resource.data.status == 'disputed'
+        && request.resource.data.disputeReason is string
+        && request.resource.data.disputeReason.size() >= 10
+        && request.resource.data.disputeReason.size() <= 3000
+        && changedOnly(['status', 'disputeReason', 'timeline', 'updatedAt'])
+        && timelineGrows();
+      // Cancellation: buyer before funding; seller before funding or
+      // while in progress. Funded escrow may only move to refunded.
+      allow update: if canWrite()
+        && ((isOrderBuyer() && resource.data.status == 'pending_payment')
+            || (isOrderSeller()
+                && resource.data.status
+                     in ['pending_payment', 'in_progress']))
+        && request.resource.data.status == 'cancelled'
+        && (request.resource.data.paymentStatus
+              == resource.data.paymentStatus
+            || (resource.data.paymentStatus == 'funded'
+                && request.resource.data.paymentStatus == 'refunded'))
+        && changedOnly(['status', 'paymentStatus', 'timeline', 'updatedAt'])
+        && timelineGrows();
+      // Admin: verify TID (fund escrow, start delivery clock),
+      // reject TID, cancel while verifying, resolve disputes,
+      // release funded escrow on a completed order.
+      allow update: if isAdmin() && (
+        (resource.data.status == 'pending_verification'
+          && request.resource.data.status == 'in_progress'
+          && request.resource.data.paymentStatus == 'funded'
+          && changedOnly(['status', 'paymentStatus', 'startedAt', 'dueAt',
+                          'timeline', 'updatedAt']))
+        || (resource.data.status == 'pending_verification'
+          && request.resource.data.status == 'pending_payment'
+          && request.resource.data.paymentStatus == 'pending'
+          && changedOnly(['status', 'paymentStatus', 'tid', 'payerNumber',
+                          'paymentMethod', 'screenshotUrl',
+                          'timeline', 'updatedAt']))
+        || (resource.data.status
+              in ['pending_verification', 'in_progress']
+          && request.resource.data.status == 'cancelled'
+          && changedOnly(['status', 'paymentStatus',
+                          'timeline', 'updatedAt']))
+        || (resource.data.status == 'disputed'
+          && request.resource.data.status
+               in ['completed', 'refunded', 'in_progress']
+          && changedOnly(['status', 'paymentStatus', 'resolutionNote',
+                          'completedAt', 'timeline', 'updatedAt']))
+        || (resource.data.status == 'completed'
+          && resource.data.paymentStatus == 'funded'
+          && request.resource.data.status == 'completed'
+          && request.resource.data.paymentStatus == 'released'
+          && changedOnly(['paymentStatus', 'timeline', 'updatedAt']))
+      ) && timelineGrows();
+      // Account deletion anonymizes a final order in place: either
+      // party may scrub names, payer number, screenshot, requirement
+      // answers and delivery/dispute text once the order is completed,
+      // cancelled or refunded. Amount, TID and status (the ledger)
+      // cannot change here.
+      allow update: if signedIn()
+        && (isOrderBuyer() || isOrderSeller())
+        && resource.data.status in ['completed', 'cancelled', 'refunded']
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.buyerName == 'Deleted user'
+        && request.resource.data.sellerName == 'Deleted user'
+        && request.resource.data.payerNumber == 'deleted'
+        && changedOnly(['buyerName', 'sellerName', 'payerNumber',
+                        'screenshotUrl', 'requirementAnswers',
+                        'deliveryMessage', 'deliveryAttachmentUrl',
+                        'revisionNote', 'disputeReason',
+                        'resolutionNote', 'updatedAt']);
+      // Financial record: only an admin may delete an order.
+      allow delete: if isAdmin();
+    }
+
+    // Buyer briefs (post-a-request) + seller offers. Briefs are
+    // readable by signed-in users so sellers can browse them; only
+    // the buyer writes their brief. Offers are readable by signed-in
+    // users (so offer counts are real for everyone); only the seller
+    // writes their own offer (one per seller per brief: the offer id
+    // IS the seller uid) and only the brief's buyer accepts/declines.
+    match /briefs/{briefId} {
+      allow read: if signedIn();
+      allow create: if canInteract()
+        && request.resource.data.buyerId == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 10
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 30
+        && request.resource.data.description.size() <= 3000
+        && request.resource.data.category
+             in ['Development', 'Design', 'AI & Data', 'Writing', 'Marketing']
+        && request.resource.data.budgetMin is int
+        && request.resource.data.budgetMin >= 500
+        && request.resource.data.budgetMax is int
+        && request.resource.data.budgetMax >= request.resource.data.budgetMin
+        && request.resource.data.budgetMax <= 10000000
+        && request.resource.data.deliveryDays is int
+        && request.resource.data.deliveryDays >= 1
+        && request.resource.data.deliveryDays <= 60
+        && request.resource.data.buyerName is string
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      // Buyer closes or awards (accepting an offer) their open brief.
+      allow update: if canWrite()
+        && resource.data.buyerId == request.auth.uid
+        && resource.data.status == 'open'
+        && request.resource.data.status in ['closed', 'awarded']
+        && changedOnly(['status', 'updatedAt']);
+      allow update: if isAdmin()
+        && request.resource.data.status in ['closed', 'awarded']
+        && changedOnly(['status', 'updatedAt']);
+      allow delete: if isAdmin()
+        || (signedIn() && resource.data.buyerId == request.auth.uid);
+
+      match /offers/{offerId} {
+        function briefData() {
+          return get(/databases/$(database)/documents/briefs/$(briefId)).data;
+        }
+        function validOfferFields(d) {
+          return d.briefId == briefId
+            && d.sellerId == request.auth.uid
+            && d.sellerName is string
+            && d.message is string
+            && d.message.size() >= 20
+            && d.message.size() <= 1500
+            && d.price is int && d.price >= 500 && d.price <= 10000000
+            && d.deliveryDays is int
+            && d.deliveryDays >= 1 && d.deliveryDays <= 60
+            && d.revisions is int && d.revisions >= 0 && d.revisions <= 10;
+        }
+        allow read: if signedIn();
+        allow create: if canInteract()
+          && offerId == request.auth.uid
+          && validOfferFields(request.resource.data)
+          && request.resource.data.status == 'pending'
+          && briefData().status == 'open'
+          && briefData().buyerId != request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        // Seller re-offers after withdrawing / being declined.
+        allow update: if canInteract()
+          && offerId == request.auth.uid
+          && resource.data.sellerId == request.auth.uid
+          && resource.data.status in ['withdrawn', 'declined']
+          && validOfferFields(request.resource.data)
+          && request.resource.data.status == 'pending'
+          && briefData().status == 'open'
+          && briefData().buyerId != request.auth.uid;
+        // Buyer accepts / declines a pending offer on their brief.
+        allow update: if canWrite()
+          && briefData().buyerId == request.auth.uid
+          && resource.data.status == 'pending'
+          && request.resource.data.status in ['accepted', 'declined']
+          && changedOnly(['status', 'updatedAt']);
+        // Seller withdraws their own pending offer.
+        allow update: if canWrite()
+          && resource.data.sellerId == request.auth.uid
+          && resource.data.status == 'pending'
+          && request.resource.data.status == 'withdrawn'
+          && changedOnly(['status', 'updatedAt']);
+        allow delete: if isAdmin()
+          || (signedIn() && (resource.data.sellerId == request.auth.uid
+              || briefData().buyerId == request.auth.uid));
+      }
+    }
+
+    // Media deletion queue (account deletion): a member queues their
+    // own Cloudinary URLs for permanent destruction; only admins read
+    // or clear the queue. No personal details beyond the URL itself.
+    match /mediaDeletionQueue/{itemId} {
+      allow read: if isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['url', 'createdAt'])
+        && request.resource.data.url is string
+        && request.resource.data.url.size() <= 500
+        && request.resource.data.url.matches('https://res[.]cloudinary[.]com/.*')
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin();
     }
 
     // Everything else is denied.

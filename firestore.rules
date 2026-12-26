@@ -1940,6 +1940,58 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Audio/video calls: only accepted connections can start one, and
+    // only the two participants can read or change it.
+    match /calls/{callId} {
+      function blockedBy(userId) {
+        return get(/databases/$(database)/documents/users/$(userId))
+          .data.get('blockedUsers', []);
+      }
+      function connected(a, b) {
+        return get(/databases/$(database)/documents/connections/$(a < b ? a + '_' + b : b + '_' + a))
+          .data.status == 'accepted';
+      }
+      allow read, delete: if signedIn()
+        && request.auth.uid in resource.data.participants;
+      allow create: if canInteract()
+        && request.resource.data.keys().hasOnly(['participants', 'callerId',
+             'calleeId', 'callerName', 'calleeName', 'video', 'status',
+             'offer', 'createdAt'])
+        && request.resource.data.callerId == request.auth.uid
+        && request.resource.data.calleeId != request.auth.uid
+        && request.resource.data.participants
+             == [request.auth.uid, request.resource.data.calleeId]
+        && request.resource.data.status == 'ringing'
+        && request.resource.data.createdAt == request.time
+        && connected(request.auth.uid, request.resource.data.calleeId)
+        && !(request.resource.data.calleeId in blockedBy(request.auth.uid))
+        && !(request.auth.uid in blockedBy(request.resource.data.calleeId));
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.participants
+        && ((resource.data.status == 'ringing'
+              && request.auth.uid == resource.data.calleeId
+              && request.resource.data.status == 'accepted'
+              && changedOnly(['status', 'answer', 'answeredAt']))
+          || (resource.data.status == 'ringing'
+              && request.auth.uid == resource.data.calleeId
+              && request.resource.data.status == 'declined'
+              && changedOnly(['status', 'endedAt']))
+          || (resource.data.status == 'ringing'
+              && request.auth.uid == resource.data.callerId
+              && request.resource.data.status == 'missed'
+              && changedOnly(['status', 'endedAt']))
+          || (resource.data.status == 'accepted'
+              && request.resource.data.status == 'ended'
+              && changedOnly(['status', 'endedAt'])));
+
+      match /{side}/{candidateId} {
+        allow read, create, delete: if signedIn()
+          && side in ['callerCandidates', 'calleeCandidates']
+          && request.auth.uid in
+               get(/databases/$(database)/documents/calls/$(callId)).data.participants;
+      }
+    }
+
     // Everything else is denied.
     match /{document=**} {
       allow read, write: if false;

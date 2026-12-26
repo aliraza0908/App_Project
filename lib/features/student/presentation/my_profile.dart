@@ -1,3 +1,4 @@
+import '../../../shared/pick_photo.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -75,7 +76,7 @@ class MyProfilePage extends StatelessWidget {
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: () async {
-                    final file = await ImagePicker().pickImage(
+                    final file = await pickPhoto(
                       source: ImageSource.gallery,
                       maxWidth: 1600,
                       imageQuality: 85,

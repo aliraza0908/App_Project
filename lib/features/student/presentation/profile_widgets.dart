@@ -1,3 +1,4 @@
+import '../../../shared/pick_photo.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -63,7 +64,7 @@ class ProfileCover extends StatelessWidget {
       toast(context, 'Cover photo removed');
       return;
     }
-    final file = await ImagePicker().pickImage(
+    final file = await pickPhoto(
       source: ImageSource.gallery,
       maxWidth: 1600,
       imageQuality: 82,
@@ -938,7 +939,7 @@ void showAddFeaturedSheet(BuildContext context) {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () async {
-                    final file = await ImagePicker().pickImage(
+                    final file = await pickPhoto(
                       source: ImageSource.gallery,
                       maxWidth: 1400,
                       imageQuality: 82,

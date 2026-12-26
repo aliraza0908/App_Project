@@ -1,3 +1,4 @@
+import '../pick_photo.dart';
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -81,7 +82,7 @@ class _EntryEditorState extends State<EntryEditor> {
   final ImagePicker picker = ImagePicker();
   Future<void> pickMedia(String type) async {
     try {
-      final XFile? file = await picker.pickImage(
+      final XFile? file = await pickPhoto(
         source: ImageSource.gallery,
         maxWidth: 1200,
         imageQuality: 75,
@@ -2141,7 +2142,7 @@ class _AuthEditorState extends State<AuthEditor> {
                           onPressed: cardUploading
                               ? null
                               : () async {
-                                  final file = await ImagePicker().pickImage(
+                                  final file = await pickPhoto(
                                     source: ImageSource.gallery,
                                     maxWidth: 1600,
                                     imageQuality: 85,

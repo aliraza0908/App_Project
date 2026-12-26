@@ -1,7 +1,7 @@
 name: talaash_app
-description: Talaash - a 52-screen Flutter frontend practical assessment build.
+description: Talaash - student talent marketplace. MVVM + Clean Architecture, Firebase Auth and Firestore real data.
 publish_to: none
-version: 2.0.0+2
+version: 1.0.0+1
 environment:
   sdk: '>=3.11.0 <4.0.0'
 dependencies:
@@ -9,7 +9,26 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.9
   image_picker: ^1.2.4
+  file_picker: ^10.3.3
+  url_launcher: ^6.3.2
   shared_preferences: ^2.5.6
+  firebase_core: ^5.2.0
+  firebase_auth: ^7.1.0
+  cloud_firestore: ^7.2.0
+  firebase_messaging: ^17.2.0
+  firebase_storage: ^14.2.0
+  flutter_local_notifications: ^23.1.0
+  http: ^1.7.0
+  http_parser: ^4.1.2
+  google_sign_in: ^7.2.0
+  sign_in_with_apple: ^8.2.0
+  crypto: ^3.0.8
+# Pin xml to the last release supporting Dart 3.13 (Flutter 3.47.2),
+# so the project runs without a Flutter upgrade.
+dependency_overrides:
+  xml: 7.1.0
+  petitparser: 7.1.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -18,3 +37,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    - assets/team/

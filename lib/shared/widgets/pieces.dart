@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../features/student/domain/linkedin_profile.dart';
@@ -1720,13 +1721,13 @@ class _PostTileState extends State<_PostTile> {
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  Image.network(
+                  Image(
                     // Cloudinary serves a frame grab for a video URL
                     // when the extension is swapped to .jpg.
-                    p.mediaUrl!.replaceFirst(
+                    image: CachedNetworkImageProvider(p.mediaUrl!.replaceFirst(
                       RegExp(r'\.(mp4|mov|webm)(\?.*)?$'),
                       '.jpg',
-                    ),
+                    )),
                     fit: BoxFit.cover,
                     width: double.infinity,
                     height: 210,
@@ -1757,8 +1758,8 @@ class _PostTileState extends State<_PostTile> {
           const SizedBox(height: 12),
           ClipRRect(
             borderRadius: BorderRadius.circular(14),
-            child: Image.network(
-              p.mediaUrl!,
+            child: Image(
+              image: CachedNetworkImageProvider(p.mediaUrl!),
               fit: BoxFit.cover,
               width: double.infinity,
               height: 200,

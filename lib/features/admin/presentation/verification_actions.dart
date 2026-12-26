@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/parity.dart';
 import '../../../data/member_directory.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/guards.dart';
 import '../../../shared/widgets/pieces.dart';
 import 'admin_log.dart';
 
-/// Admin verification decision with confirmation. Rejecting asks for
-/// a reason, stored as verificationRejectionReason so the student
-/// sees why on their profile and can submit again.
+/// Admin verification decision with confirmation. Rejecting
+/// requires SELECTING a reason (Blurry photo / Old or expired card
+/// / Name does not match / Roll number does not match / Other +
+/// note); the composed reason is stored as
+/// verificationRejectionReason in the same profile write, so the
+/// student sees exactly why on their profile and can resubmit.
 Future<void> decideVerification(
   BuildContext context,
   TMember member,
@@ -27,9 +31,6 @@ Future<void> decideVerification(
     if (!ok || !context.mounted) return;
     try {
       await s.adminSetVerified(member, true);
-      await MemberDirectory.updateOwnProfile(member.uid, {
-        'verificationRejectionReason': '',
-      });
       await AdminLog.record(
         action: 'approve_verification',
         targetType: 'user',
@@ -44,65 +45,15 @@ Future<void> decideVerification(
     }
     return;
   }
-  final reasonController = TextEditingController();
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(
-        member.verified
-            ? 'Remove verification tick?'
-            : 'Reject verification request?',
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            member.verified
-                ? 'The blue tick will be removed from ${member.name}.'
-                : '${member.name} will see your reason and can submit again.',
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: reasonController,
-            maxLines: 3,
-            decoration: const InputDecoration(
-              labelText: 'Reason for the student',
-              hintText: 'e.g. Student ID does not match the profile name',
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: Colors.red.shade600),
-          onPressed: () => Navigator.pop(ctx, true),
-          child: Text(member.verified ? 'Remove tick' : 'Reject request'),
-        ),
-      ],
-    ),
-  );
-  if (confirmed != true || !context.mounted) return;
-  final reason = reasonController.text.trim();
-  if (!member.verified && reason.isEmpty) {
-    toast(context, 'Reject karne ki wajah likhein.');
-    return;
-  }
+  final reason = await _selectRejectionReason(context, member);
+  if (reason == null || !context.mounted) return;
   try {
-    await s.adminSetVerified(member, false);
-    if (reason.isNotEmpty) {
-      await MemberDirectory.updateOwnProfile(member.uid, {
-        'verificationRejectionReason': reason,
-      });
-    }
+    await s.adminSetVerified(member, false, rejectionReason: reason);
     await AdminLog.record(
       action: member.verified ? 'remove_verification' : 'reject_verification',
       targetType: 'user',
       targetId: member.uid ?? '',
-      details: reason.isEmpty ? member.name : '${member.name} — $reason',
+      details: '${member.name} — $reason',
     );
     if (context.mounted) {
       toast(
@@ -113,6 +64,102 @@ Future<void> decideVerification(
   } catch (_) {
     if (context.mounted) toast(context, 'Could not update. Please try again.');
   }
+}
+
+/// Reason-select dialog: one of [VerificationRejection.reasons]
+/// must be picked; "Other" also needs a note. Returns the composed
+/// student-facing reason, or null when cancelled/invalid.
+Future<String?> _selectRejectionReason(
+  BuildContext context,
+  TMember member,
+) async {
+  String? selected;
+  final noteController = TextEditingController();
+  String? error;
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) => AlertDialog(
+        title: Text(
+          member.verified
+              ? 'Remove verification tick?'
+              : 'Reject verification request?',
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                member.verified
+                    ? 'The blue tick will be removed from ${member.name}. '
+                          'Select the reason they will see.'
+                    : '${member.name} will see the selected reason and '
+                          'can submit again.',
+              ),
+              const SizedBox(height: 8),
+              RadioGroup<String>(
+                groupValue: selected,
+                onChanged: (v) => setState(() {
+                  selected = v;
+                  error = null;
+                }),
+                child: Column(
+                  children: [
+                    for (final reason in VerificationRejection.reasons)
+                      RadioListTile<String>(
+                        value: reason,
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(reason),
+                      ),
+                  ],
+                ),
+              ),
+              TextField(
+                controller: noteController,
+                maxLines: 2,
+                maxLength: 300,
+                decoration: InputDecoration(
+                  labelText: selected == VerificationRejection.other
+                      ? 'Note (required for Other)'
+                      : 'Note (optional)',
+                  hintText: 'Anything the student should fix',
+                ),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 6),
+                Text(error!, style: const TextStyle(color: Colors.red)),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade600),
+            onPressed: () {
+              final problem = VerificationRejection.error(
+                selected,
+                noteController.text,
+              );
+              if (problem != null) {
+                setState(() => error = problem);
+                return;
+              }
+              Navigator.pop(ctx, true);
+            },
+            child: Text(member.verified ? 'Remove tick' : 'Reject request'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (confirmed != true) return null;
+  return VerificationRejection.compose(selected, noteController.text);
 }
 
 /// Admin company-page decision: pending companies cannot publish

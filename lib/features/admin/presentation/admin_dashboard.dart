@@ -5,6 +5,8 @@ import '../../../data/store.dart';
 import '../../../shared/widgets/guards.dart';
 import '../../../shared/widgets/pieces.dart';
 import 'admin_activity_logs.dart';
+import 'admin_data_center.dart';
+import 'admin_management_page.dart';
 import 'transaction_monitoring.dart';
 
 class AdminDashboardPage extends StatelessWidget {
@@ -140,6 +142,20 @@ class AdminDashboardPage extends StatelessWidget {
           Icons.history_outlined,
           '',
           page: (_) => const AdminGuard(child: AdminActivityLogsPage()),
+        ),
+        tile(
+          'Data center',
+          'Users, applications, opportunities, exports and audit',
+          Icons.storage_outlined,
+          '',
+          page: (_) => const AdminGuard(child: AdminDataCenterPage()),
+        ),
+        tile(
+          'Admins',
+          'Add or remove admins and set permissions (super admin)',
+          Icons.admin_panel_settings_outlined,
+          '',
+          page: (_) => const AdminGuard(child: AdminManagementPage()),
         ),
         tile(
           'Platform settings',

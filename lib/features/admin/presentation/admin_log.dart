@@ -80,5 +80,8 @@ String adminActionLabel(String action) => switch (action) {
   'approve_opportunity' => 'Approved opportunity',
   'reject_opportunity' => 'Rejected opportunity',
   'remove_opportunity' => 'Removed opportunity',
+  'view_data_center' => 'Opened data center',
+  'view_user_data' => 'Viewed user data',
+  'export_data' => 'Exported data',
   _ => action,
 };

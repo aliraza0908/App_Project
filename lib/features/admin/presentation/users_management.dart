@@ -1,15 +1,72 @@
 import 'package:flutter/material.dart';
+import '../../../core/parity.dart';
 import '../../../core/router.dart';
 import '../../../data/member_directory.dart';
 import '../../../data/store.dart';
+import '../../../shared/widgets/guards.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../../shared/widgets/states.dart';
+import 'admin_log.dart';
 import 'ban_actions.dart';
 import 'student_card_image.dart';
 import 'verification_actions.dart';
 
-class UsersManagementPage extends StatelessWidget {
+class UsersManagementPage extends StatefulWidget {
   const UsersManagementPage({super.key});
+  @override
+  State<UsersManagementPage> createState() => _UsersManagementPageState();
+}
+
+class _UsersManagementPageState extends State<UsersManagementPage> {
+  /// Uids ticked in the student-card queue for bulk approval.
+  final _selected = <String>{};
+  bool _bulkBusy = false;
+
+  Future<void> _approveSelected(List<TMember> pending) async {
+    final s = TalaashScope.of(context);
+    final targets = pending
+        .where((m) => m.uid != null && _selected.contains(m.uid))
+        .toList();
+    if (targets.isEmpty || _bulkBusy) return;
+    final ok = await confirmAction(
+      context,
+      title:
+          'Approve ${targets.length} student card'
+          '${targets.length == 1 ? '' : 's'}?',
+      message:
+          'Each selected student gets the blue verification tick and '
+          'their account becomes active.',
+      confirmLabel: 'Approve selected',
+      destructive: false,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _bulkBusy = true);
+    try {
+      final approved = await s.adminApproveVerifications(targets);
+      for (final m in targets) {
+        await AdminLog.record(
+          action: 'approve_verification',
+          targetType: 'user',
+          targetId: m.uid ?? '',
+          details: '${m.name} (bulk approve)',
+        );
+      }
+      if (!mounted) return;
+      setState(() => _selected.clear());
+      toast(
+        context,
+        '$approved student card'
+        '${approved == 1 ? '' : 's'} approved',
+      );
+    } catch (_) {
+      if (mounted) {
+        toast(context, 'Bulk approve failed. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _bulkBusy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = TalaashScope.of(context);
@@ -20,19 +77,68 @@ class UsersManagementPage extends StatelessWidget {
       children: [
         Builder(
           builder: (context) {
-            final pending = s.members
-                .where(
-                  (m) =>
-                      m.verificationMethod == 'student_card' &&
-                      m.verificationStatus == 'pending' &&
-                      !m.verified,
-                )
-                .toList();
+            // Oldest request first: nobody waits behind newer
+            // sign-ups (legacy requests fall back to account age).
+            final pending =
+                s.members
+                    .where(
+                      (m) =>
+                          m.verificationMethod == 'student_card' &&
+                          m.verificationStatus == 'pending' &&
+                          !m.verified,
+                    )
+                    .toList()
+                  ..sort(
+                    (a, b) => verificationQueueOrder(
+                      a.verificationRequestedAt,
+                      a.accountCreatedAt,
+                      a.uid ?? '',
+                      b.verificationRequestedAt,
+                      b.accountCreatedAt,
+                      b.uid ?? '',
+                    ),
+                  );
+            _selected.removeWhere((uid) => !pending.any((m) => m.uid == uid));
             if (pending.isEmpty) return const SizedBox.shrink();
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                sectionHeader('Student cards · ${pending.length} pending'),
+                sectionHeader(
+                  'Student cards · ${pending.length} pending · oldest first',
+                ),
+                Row(
+                  children: [
+                    Checkbox(
+                      value:
+                          pending.isNotEmpty &&
+                          pending.every(
+                            (m) => m.uid != null && _selected.contains(m.uid),
+                          ),
+                      onChanged: (v) => setState(() {
+                        if (v == true) {
+                          _selected.addAll(
+                            pending.map((m) => m.uid).whereType<String>(),
+                          );
+                        } else {
+                          _selected.clear();
+                        }
+                      }),
+                    ),
+                    const Expanded(child: Text('Select all pending')),
+                    FilledButton.icon(
+                      onPressed: _selected.isEmpty || _bulkBusy
+                          ? null
+                          : () => _approveSelected(pending),
+                      icon: const Icon(Icons.verified_rounded),
+                      label: Text(
+                        _bulkBusy
+                            ? 'Approving…'
+                            : 'Approve selected (${_selected.length})',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
                 for (final m in pending)
                   TCard(
                     child: Column(
@@ -40,6 +146,18 @@ class UsersManagementPage extends StatelessWidget {
                       children: [
                         Row(
                           children: [
+                            Checkbox(
+                              value: m.uid != null && _selected.contains(m.uid),
+                              onChanged: m.uid == null
+                                  ? null
+                                  : (v) => setState(() {
+                                      if (v == true) {
+                                        _selected.add(m.uid!);
+                                      } else {
+                                        _selected.remove(m.uid);
+                                      }
+                                    }),
+                            ),
                             avatar(m.name, photoUrl: m.photoUrl),
                             const SizedBox(width: 11),
                             Expanded(
@@ -71,8 +189,14 @@ class UsersManagementPage extends StatelessWidget {
                             s.members.any(
                               (x) =>
                                   x.uid != m.uid &&
-                                  x.rollNumber == m.rollNumber &&
-                                  x.university == m.university,
+                                  RollClaim.claimId(
+                                        x.university,
+                                        x.rollNumber,
+                                      ) ==
+                                      RollClaim.claimId(
+                                        m.university,
+                                        m.rollNumber,
+                                      ),
                             )) ...[
                           const SizedBox(height: 10),
                           const Text(

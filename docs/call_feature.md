@@ -11,7 +11,7 @@
 3. Accept on the second phone.
 
 ## Status
-Not yet tested on two phones.
-Call history is not added yet.
+Audio and video calls tested on two phones.
+Call history is added.
 
 - Tested on two physical devices.

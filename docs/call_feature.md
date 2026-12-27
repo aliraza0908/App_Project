@@ -13,3 +13,5 @@
 ## Status
 Not yet tested on two phones.
 Call history is not added yet.
+
+- Tested on two physical devices.

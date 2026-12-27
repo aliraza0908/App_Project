@@ -747,7 +747,7 @@ class _EntryEditorState extends State<EntryEditor> {
                     icon: Icons.alternate_email_rounded,
                     hint: 'ali-raza',
                     helper:
-                        'Your public link: talaash.microx.tech/in/username. '
+                        'Your public link: talaash.microx.tech/u/username. '
                         'Lowercase letters, numbers and hyphens.',
                     validator: (v) => usernameError(v ?? ''),
                   ),

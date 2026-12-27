@@ -115,7 +115,7 @@ class _QrScanPageState extends State<QrScanPage> {
           keyboardType: TextInputType.url,
           decoration: const InputDecoration(
             labelText: 'Or paste a Talaash profile link',
-            hintText: 'https://talaash.microx.tech/in/username',
+            hintText: 'https://talaash.microx.tech/u/username',
             prefixIcon: Icon(Icons.link_outlined),
             border: OutlineInputBorder(),
           ),

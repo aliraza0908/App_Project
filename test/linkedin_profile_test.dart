@@ -37,9 +37,9 @@ void main() {
       expect(suggestUsername('Al'), '');
       expect(
         publicProfileUrl(username: 'Ali-Raza', uid: 'u1'),
-        'https://talaash.microx.tech/in/ali-raza',
+        'https://talaash.microx.tech/u/ali-raza',
       );
-      expect(publicProfileUrl(uid: 'u1'), 'https://talaash.microx.tech/in/u1');
+      expect(publicProfileUrl(uid: 'u1'), 'https://talaash.microx.tech/u/u1');
       expect(publicProfileUrl(), '');
     });
   });
@@ -226,7 +226,7 @@ void main() {
         name: 'Ali Raza',
         headline: 'Flutter developer',
         location: 'Sahiwal',
-        publicUrl: 'https://talaash.microx.tech/in/ali-raza',
+        publicUrl: 'https://talaash.microx.tech/u/ali-raza',
         skills: 'Flutter, AI',
         services: const [
           ProfileEntry(title: 'Flutter app UI', detail: 'From PKR 15,000'),
@@ -239,7 +239,7 @@ void main() {
       expect(cv, contains('Ali Raza'));
       expect(cv, contains('Services'));
       expect(cv, contains('Flutter app UI'));
-      expect(cv, contains('talaash.microx.tech/in/ali-raza'));
+      expect(cv, contains('talaash.microx.tech/u/ali-raza'));
 
       final pdf = profileCvPdf(cv);
       final text = ascii.decode(pdf);
@@ -289,7 +289,7 @@ void main() {
       expect(await store.claimUsername('admin'), contains('reserved'));
       expect(await store.claimUsername('ali-raza'), isNull);
       expect(store.username, 'ali-raza');
-      expect(store.publicProfileLink, contains('/in/ali-raza'));
+      expect(store.publicProfileLink, contains('/u/ali-raza'));
       store.dispose();
     });
 

@@ -1384,7 +1384,7 @@ void showEditIntroSheet(BuildContext context) {
                 controller: username,
                 decoration: const InputDecoration(
                   labelText: 'Username (public URL)',
-                  helperText: 'talaash.microx.tech/in/username',
+                  helperText: 'talaash.microx.tech/u/username',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),

@@ -83,14 +83,14 @@ String suggestUsername(String name) {
       : slug;
 }
 
-/// Public URL for a profile: talaash.microx.tech/in/username.
+/// Public URL for a profile: talaash.microx.tech/u/username.
 /// Without a username the uid form is used so the link always
 /// resolves to the same person; '' when neither is known.
 String publicProfileUrl({String username = '', String? uid}) {
   final user = normalizeUsername(username);
-  if (isValidUsername(user)) return 'https://$talaashPublicHost/in/$user';
+  if (isValidUsername(user)) return 'https://$talaashPublicHost/u/$user';
   if (uid != null && uid.isNotEmpty) {
-    return 'https://$talaashPublicHost/in/$uid';
+    return 'https://$talaashPublicHost/u/$uid';
   }
   return '';
 }

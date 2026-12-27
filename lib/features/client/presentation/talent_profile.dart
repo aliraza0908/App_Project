@@ -193,6 +193,12 @@ class TalentProfilePage extends StatelessWidget {
 
     final publicUrl = publicProfileUrl(username: m.username, uid: m.uid);
     final privacy = ContactPrivacy.fromValue(m.contactPrivacy);
+    if (m.email.isEmpty && m.phone.isEmpty) {
+      // Private contact docs; rules enforce the owner's privacy.
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => s.loadMemberContact(m),
+      );
+    }
     final contactVisible = canSeeContact(
       privacy,
       viewerIsOwner: false,

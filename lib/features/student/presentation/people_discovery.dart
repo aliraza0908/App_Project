@@ -322,7 +322,13 @@ class _PeopleDiscoveryPageState extends State<PeopleDiscoveryPage> {
           member: m,
           trailing: OutlinedButton.icon(
             onPressed: () async {
-              await s.startChatWith(m);
+              final opened = await s.startChatWith(m);
+              if (!opened) {
+                if (context.mounted) {
+                  toast(context, s.lastWriteError ?? 'Could not open this conversation.');
+                }
+                return;
+              }
               final error = await s.sendMessage(message);
               if (context.mounted) {
                 toast(context, error ?? 'Message sent to ${m.name}');

@@ -119,7 +119,36 @@ class _AdminDataCenterPageState extends State<AdminDataCenterPage> {
       for (final c in listCollections) loadList(c),
       for (final c in countCollections) loadCount(c),
     ]);
+    await _loadPrivateContacts(db);
     if (mounted) setState(() => _loading = false);
+  }
+
+  /// Email/phone live in users/{uid}/private/{contact,phone}, not
+  /// on the public profile doc. Admin reads them from there (rules
+  /// allow admin) so the Users section and exports stay complete
+  /// after the private-contact migration. Legacy public fields,
+  /// if still present, are only a fallback.
+  Future<void> _loadPrivateContacts(FirebaseFirestore db) async {
+    final users = _docs['users'] ?? const [];
+    await Future.wait([
+      for (final u in users)
+        () async {
+          final uid = '${u['_id'] ?? ''}';
+          if (uid.isEmpty) return;
+          try {
+            final base =
+                db.collection('users').doc(uid).collection('private');
+            final contact = await base.doc('contact').get();
+            final phone = await base.doc('phone').get();
+            final email = '${contact.data()?['email'] ?? ''}'.trim();
+            final number = '${phone.data()?['phone'] ?? ''}'.trim();
+            if (email.isNotEmpty) u['email'] = email;
+            if (number.isNotEmpty) u['phone'] = number;
+          } catch (_) {
+            // Keep whatever the profile doc carried; export still works.
+          }
+        }(),
+    ]);
   }
 
   List<Map<String, dynamic>> get _users => _docs['users'] ?? const [];

@@ -46,6 +46,15 @@ void main() {
     });
   });
 
+  group('Messaging start guard', () {
+    test('startChatWith returns false when signed out', () async {
+      final store = TalaashStore();
+      final member = TMember(1, 'Test', 'student', 1, 0, uid: 'other-uid');
+      expect(await store.startChatWith(member), isFalse);
+      expect(store.activeChatId, isNull);
+    });
+  });
+
   group('Messaging domain', () {
     test('chat id is deterministic for the same pair', () {
       expect(chatIdFor('b-uid', 'a-uid'), 'a-uid_b-uid');

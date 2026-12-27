@@ -323,7 +323,7 @@ class _EntryEditorState extends State<EntryEditor> {
             if (interests.text.isEmpty) {
               interests.text = interestsFrom(doc['interests']).join(', ');
             }
-            if (phone.text.isEmpty) phone.text = doc['phone'] as String? ?? '';
+            // Phone is a private doc now; s.phone already holds it.
             contactPrivacy = ContactPrivacy.fromValue(
               doc['contactPrivacy'],
             ).value;

@@ -6,6 +6,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../domain/call.dart';
 import '../domain/call_repository.dart';
 import 'call_permissions.dart';
+import 'ice_config.dart';
 
 /// One live call on this phone: media, connection and signalling.
 class CallSession extends ChangeNotifier {
@@ -97,9 +98,7 @@ class CallSession extends ChangeNotifier {
     }
     localView.srcObject = _media;
     final peer = await createPeerConnection({
-      'iceServers': [
-        {'urls': 'stun:stun.l.google.com:19302'}
-      ]
+      'iceServers': iceServers(),
     });
     _peer = peer;
     peer.onTrack = (event) {

@@ -20,4 +20,43 @@ class UserRepository extends FirestoreRepository {
         {...fields, 'updatedAt': FieldValue.serverTimestamp()},
         SetOptions(merge: true),
       );
+
+  /// Private contact docs: email in private/contact, phone in
+  /// private/phone. Never on the signed-in-readable profile doc;
+  /// firestore.rules gates reads by the owner's contactPrivacy
+  /// (and showPhone for the phone doc).
+  Future<Map<String, dynamic>?> fetchPrivateDoc(
+    String uid,
+    String docId,
+  ) async {
+    final doc = await db
+        .collection('users')
+        .doc(uid)
+        .collection('private')
+        .doc(docId)
+        .get();
+    return doc.exists ? doc.data() : null;
+  }
+
+  Future<void> savePrivateContact(
+    String uid, {
+    String? email,
+    String? phone,
+  }) async {
+    final batch = db.batch();
+    final base = db.collection('users').doc(uid).collection('private');
+    if (email != null) {
+      batch.set(base.doc('contact'), {
+        'email': email,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    }
+    if (phone != null) {
+      batch.set(base.doc('phone'), {
+        'phone': phone,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    }
+    await batch.commit();
+  }
 }

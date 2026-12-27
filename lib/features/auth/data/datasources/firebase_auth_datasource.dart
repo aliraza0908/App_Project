@@ -67,10 +67,10 @@ class FirebaseAuthDatasource {
       // their profile details in Edit Profile.
       await _db.collection('users').doc(cred.user!.uid).set({
         'name': cred.user!.displayName ?? email.split('@').first,
-        'email': email,
         'role': AccessConfig.isUniversityEmail(email) ? 'student' : 'client',
         'createdAt': FieldValue.serverTimestamp(),
       });
+      await _savePrivateEmail(cred.user!.uid, email);
       doc = await _db.collection('users').doc(cred.user!.uid).get();
     }
     final data = doc.data();
@@ -80,9 +80,9 @@ class FirebaseAuthDatasource {
         method: data?['verificationMethod'] as String?);
     return {
       'uid': cred.user!.uid,
+      ...?data,
       'email': email,
       'emailVerified': cred.user!.emailVerified,
-      ...?data,
       'role': role,
     };
   }
@@ -218,7 +218,6 @@ class FirebaseAuthDatasource {
     }
     final profileDoc = <String, dynamic>{
       'name': name,
-      'email': email,
       'role': role == 'client'
           ? 'client'
           : 'student', // admin is assigned only via Firebase Console
@@ -237,6 +236,7 @@ class FirebaseAuthDatasource {
           'email',
           'companyStatus',
           'showPhone',
+          'phone',
           'studentCardUrl',
           'studentCardPath',
           'rollClaimId',
@@ -250,6 +250,7 @@ class FirebaseAuthDatasource {
       'showPhone': false,
       'createdAt': FieldValue.serverTimestamp(),
     };
+    await _savePrivateEmail(user.uid, email);
     if (claimId == null || claimHeld == null) {
       await _db.collection('users').doc(user.uid).set(profileDoc);
     } else {
@@ -698,6 +699,7 @@ class FirebaseAuthDatasource {
       try {
         await _db.collection('mediaDeletionQueue').add({
           'url': url,
+          'ownerId': uid,
           'createdAt': FieldValue.serverTimestamp(),
         });
       } catch (_) {}
@@ -937,13 +939,13 @@ class FirebaseAuthDatasource {
     if (!existing.exists) {
       await ref.set({
         'name': user.displayName ?? (user.email ?? '').split('@').first,
-        'email': user.email ?? '',
         'role': safeRole, // admin is assigned only via Firebase Console
         'companyStatus': safeRole == 'client' ? 'pending' : 'not_required',
         'showPhone': false,
         if (user.photoURL != null) 'photoUrl': user.photoURL,
         'createdAt': FieldValue.serverTimestamp(),
       });
+      await _savePrivateEmail(user.uid, user.email ?? '');
     }
     final doc = await ref.get();
     final effective = await _effectiveRole(
@@ -952,11 +954,28 @@ class FirebaseAuthDatasource {
     );
     return {
       'uid': user.uid,
+      ...?doc.data(),
       'email': user.email ?? '',
       'emailVerified': user.emailVerified,
-      ...?doc.data(),
       'role': effective,
     };
+  }
+
+  /// Email lives in users/{uid}/private/contact, never on the
+  /// signed-in-readable profile document.
+  Future<void> _savePrivateEmail(String uid, String email) async {
+    if (email.isEmpty) return;
+    try {
+      await _db
+          .collection('users')
+          .doc(uid)
+          .collection('private')
+          .doc('contact')
+          .set({
+            'email': email,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+    } catch (_) {}
   }
 
   String _randomNonce([int length = 32]) {

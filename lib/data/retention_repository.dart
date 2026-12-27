@@ -244,7 +244,11 @@ class RetentionRepository extends FirestoreRepository {
     required String endorserName,
     required String skill,
   }) async {
-    await db.collection('endorsements').add({
+    final slug = skill.trim().toLowerCase().replaceAll(
+      RegExp(r'[^a-z0-9]+'),
+      '-',
+    );
+    await db.collection('endorsements').doc('${uid}_${endorserId}_$slug').set({
       'studentId': uid,
       'studentName': myName,
       'skill': skill.trim(),

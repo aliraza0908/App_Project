@@ -1571,8 +1571,13 @@ class PeopleAlsoViewedCard extends StatelessWidget {
                   IconButton(
                     tooltip: 'Message',
                     onPressed: () async {
-                      await s.startChatWith(m);
-                      if (context.mounted) Nav.go(context, 'chat_conversation');
+                      final opened = await s.startChatWith(m);
+                      if (!context.mounted) return;
+                      if (opened) {
+                        Nav.go(context, 'chat_conversation');
+                      } else {
+                        toast(context, s.lastWriteError ?? 'Could not open this conversation.');
+                      }
                     },
                     icon: const Icon(Icons.chat_bubble_outline_rounded),
                   ),

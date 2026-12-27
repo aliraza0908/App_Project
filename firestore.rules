@@ -222,6 +222,21 @@ service cloud.firestore {
     function counterStep(field, step) {
       return request.resource.data.get(field, 0) == resource.data.get(field, 0) + step;
     }
+    // Accepted connection between the viewer and userId.
+    function connectedTo(userId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/connections/$(request.auth.uid < userId ? request.auth.uid + '_' + userId : userId + '_' + request.auth.uid))
+        && get(/databases/$(database)/documents/connections/$(request.auth.uid < userId ? request.auth.uid + '_' + userId : userId + '_' + request.auth.uid)).data.status == 'accepted';
+    }
+    // Owner's contactPrivacy gate for private contact docs.
+    function contactAllowed(userId) {
+      return isOwner(userId) || isAdmin()
+        || (signedIn()
+            && get(/databases/$(database)/documents/users/$(userId)).data.get('contactPrivacy', 'connections') == 'everyone')
+        || (signedIn()
+            && get(/databases/$(database)/documents/users/$(userId)).data.get('contactPrivacy', 'connections') == 'connections'
+            && connectedTo(userId));
+    }
 
     // Student + Company structure fields on users/{uid}. CGPA is
     // optional but bounded 0-4; CV sections are bounded lists;
@@ -448,9 +463,9 @@ service cloud.firestore {
             || request.resource.data.get('companyStatus', 'not_required')
                  in ['not_required', 'none'])
         && request.resource.data.get('showPhone', false) == false
-        && (!('phone' in request.resource.data)
-            || (request.resource.data.phone is string
-                && request.resource.data.phone.size() <= 20))
+        // Phone/email live in private docs, never on this
+        // signed-in-readable profile document.
+        && request.resource.data.get('phone', '') == ''
         && request.resource.data.get('premiumUntil', null) == null
         && request.resource.data.get('banned', false) == false
         && request.resource.data.get('accountStatus', 'active') != 'banned'
@@ -461,8 +476,7 @@ service cloud.firestore {
         && request.resource.data.get('searchAppearances', 0) == 0
         && (request.resource.data.get('username', '') == ''
             || usernameClaimOwned(request.resource.data.username, userId))
-        && (!('email' in request.resource.data)
-            || request.resource.data.email == request.auth.token.email)
+        && request.resource.data.get('email', '') == ''
         // No student-card URL or path at account creation: the
         // account is created first, the card is uploaded to private
         // Storage second, and only then is the path set. A public
@@ -480,7 +494,8 @@ service cloud.firestore {
         && request.resource.data.role == resource.data.role
         // Email, ban state and the admin's rejection reason are not
         // the owner's to change.
-        && request.resource.data.get('email', '') == resource.data.get('email', '')
+        && (request.resource.data.get('email', '') == resource.data.get('email', '')
+            || request.resource.data.get('email', '') == '')
         && request.resource.data.get('banned', false) == resource.data.get('banned', false)
         && request.resource.data.get('banReason', '') == resource.data.get('banReason', '')
         && request.resource.data.get('bannedBy', '') == resource.data.get('bannedBy', '')
@@ -502,10 +517,9 @@ service cloud.firestore {
         && (request.resource.data.get('studentCardUrl', '')
               == resource.data.get('studentCardUrl', '')
             || request.resource.data.get('studentCardUrl', '') == '')
-        && (!('phone' in request.resource.data)
-            || request.resource.data.phone == null
-            || (request.resource.data.phone is string
-                && request.resource.data.phone.size() <= 20))
+        && (request.resource.data.get('phone', '') == resource.data.get('phone', '')
+            || request.resource.data.get('phone', '') == ''
+            || request.resource.data.get('phone', '') == null)
         && (!('showPhone' in request.resource.data)
             || request.resource.data.showPhone is bool)
         // Users can request verification but never grant their own tick,
@@ -565,9 +579,7 @@ service cloud.firestore {
         && (request.resource.data.get('username', '') == resource.data.get('username', '')
             || request.resource.data.get('username', '') == ''
             || usernameClaimOwned(request.resource.data.username, userId))
-        && (request.resource.data.get('following', 0) == resource.data.get('following', 0)
-            || (changedOnly(['following', 'updatedAt'])
-                && (counterStep('following', 1) || counterStep('following', -1))))
+        && request.resource.data.get('following', 0) == resource.data.get('following', 0)
         && validStructureFields(request.resource.data, userId);
       // Other users move exactly one social counter by one step:
       // follow/unfollow, one profile view, one approved endorsement.
@@ -575,11 +587,23 @@ service cloud.firestore {
         // Following/endorsing is interaction (locked while a card
         // is pending); a profile view is browsing and stays open.
         (canInteract() && changedOnly(['followers', 'updatedAt'])
-          && (counterStep('followers', 1) || counterStep('followers', -1)))
+          && ((counterStep('followers', 1)
+               && !exists(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + userId))
+               && existsAfter(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + userId)))
+              || (counterStep('followers', -1)
+               && exists(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + userId))
+               && !existsAfter(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + userId)))))
         || (changedOnly(['profileViews', 'updatedAt']) && counterStep('profileViews', 1))
         || (changedOnly(['searchAppearances', 'updatedAt']) && counterStep('searchAppearances', 1))
-        || (canInteract() && changedOnly(['endorsements', 'updatedAt'])
-            && counterStep('endorsements', 1))
+        || (canInteract()
+            && changedOnly(['endorsements', 'lastEndorsementId', 'updatedAt'])
+            && counterStep('endorsements', 1)
+            && request.resource.data.lastEndorsementId is string
+            && get(/databases/$(database)/documents/endorsements/$(request.resource.data.lastEndorsementId)).data.status == 'pending'
+            && getAfter(/databases/$(database)/documents/endorsements/$(request.resource.data.lastEndorsementId)).data.status == 'approved'
+            && getAfter(/databases/$(database)/documents/endorsements/$(request.resource.data.lastEndorsementId)).data.studentId == userId
+            && (getAfter(/databases/$(database)/documents/endorsements/$(request.resource.data.lastEndorsementId)).data.endorserId == request.auth.uid
+                || isAdmin()))
       );
       // Admin grants/revokes the verification tick, and sets
       // premiumUntil when activating a verified Premium payment.
@@ -661,10 +685,16 @@ service cloud.firestore {
                   && request.resource.data.route.matches('/[a-z_]+')));
       }
 
-      // Private payout destination (JazzCash/Easypaisa number):
-      // owner + admin only, never on the public profile document.
+      // Private docs (payout destination, contact email, phone):
+      // never on the public profile document. Payout stays
+      // owner+admin; contact follows the owner's contactPrivacy;
+      // phone additionally requires showPhone == true.
       match /private/{docId} {
-        allow read, delete: if isOwner(userId) || isAdmin();
+        allow read: if isOwner(userId) || isAdmin()
+          || (docId == 'contact' && contactAllowed(userId))
+          || (docId == 'phone' && contactAllowed(userId)
+              && get(/databases/$(database)/documents/users/$(userId)).data.get('showPhone', false) == true);
+        allow delete: if isOwner(userId) || isAdmin();
         allow create, update: if (isOwner(userId) && !isBannedUser())
           || isAdmin();
       }
@@ -961,6 +991,9 @@ service cloud.firestore {
         && request.resource.data.tid.size() <= 30
         && request.resource.data.submittedBy == request.auth.uid
         && request.resource.data.submittedAt == request.time
+        && exists(/databases/$(database)/documents/paymentTids/$(request.resource.data.tid))
+        && get(/databases/$(database)/documents/paymentTids/$(request.resource.data.tid)).data.uid == request.auth.uid
+        && get(/databases/$(database)/documents/paymentTids/$(request.resource.data.tid)).data.get('applicationId', '') == applicationId
         && (!('screenshotUrl' in request.resource.data)
             || (request.resource.data.screenshotUrl is string
                 && request.resource.data.screenshotUrl.size() <= 1000));
@@ -1340,6 +1373,7 @@ service cloud.firestore {
         || isAdmin()
       );
       allow create: if canInteract()
+        && endorsementId.matches(request.auth.uid + '_[A-Za-z0-9]+_.+')
         && request.resource.data.studentId == request.auth.uid
         && request.resource.data.endorserId is string
         && request.resource.data.endorserId != request.auth.uid
@@ -1411,6 +1445,9 @@ service cloud.firestore {
         && request.resource.data.tid.size() >= 6
         && request.resource.data.tid.size() <= 30
         && request.resource.data.submittedBy == request.auth.uid
+        && exists(/databases/$(database)/documents/paymentTids/$(request.resource.data.tid))
+        && get(/databases/$(database)/documents/paymentTids/$(request.resource.data.tid)).data.uid == request.auth.uid
+        && get(/databases/$(database)/documents/paymentTids/$(request.resource.data.tid)).data.get('subscriptionId', '') == subscriptionId
         && request.resource.data.submittedAt == request.time;
       // Admin verifies -> active, or rejects -> pending_payment.
       allow update: if isAdmin()
@@ -1444,12 +1481,16 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.orderId is string
         && tid.size() >= 6 && tid.size() <= 30;
+      allow create: if canWrite()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.subscriptionId is string
+        && tid.size() >= 6 && tid.size() <= 30;
       allow update: if false;
-      // Owner may free their own TID after a failed submission so a
-      // genuine retry works; the applications query still blocks
-      // reusing a TID that already funded/submitted an application.
-      allow delete: if signedIn()
-        && (resource.data.uid == request.auth.uid || isAdmin());
+      // A claimed TID can never be freed by its owner: deleting the
+      // claim would let the same receipt fund a second payment.
+      // Only an admin may delete a claim (e.g. after verifying a
+      // genuinely failed submission by hand).
+      allow delete: if isAdmin();
     }
 
     // Unique institute+roll claims (see rollClaimOk above). The
@@ -1669,6 +1710,24 @@ service cloud.firestore {
       function isOrderSeller() {
         return signedIn() && resource.data.sellerId == request.auth.uid;
       }
+      // Order package fields must equal one real package on the gig:
+      // name, price, delivery days and revisions all bound together,
+      // so a Basic price can never buy Premium terms. Extras may
+      // only add delivery days on top of packageDeliveryDays.
+      function packageMatchesGig(pkgs) {
+        return (request.resource.data.packageName == pkgs[0].name
+                 && request.resource.data.packagePrice == pkgs[0].price
+                 && request.resource.data.packageDeliveryDays == pkgs[0].deliveryDays
+                 && request.resource.data.revisionsAllowed == pkgs[0].get('revisions', 1))
+            || (request.resource.data.packageName == pkgs[1].name
+                 && request.resource.data.packagePrice == pkgs[1].price
+                 && request.resource.data.packageDeliveryDays == pkgs[1].deliveryDays
+                 && request.resource.data.revisionsAllowed == pkgs[1].get('revisions', 1))
+            || (request.resource.data.packageName == pkgs[2].name
+                 && request.resource.data.packagePrice == pkgs[2].price
+                 && request.resource.data.packageDeliveryDays == pkgs[2].deliveryDays
+                 && request.resource.data.revisionsAllowed == pkgs[2].get('revisions', 1));
+      }
       function timelineGrows() {
         return request.resource.data.timeline is list
           && request.resource.data.timeline.size()
@@ -1701,6 +1760,31 @@ service cloud.firestore {
         && request.resource.data.revisionsUsed == 0
         && request.resource.data.timeline is list
         && request.resource.data.timeline.size() == 1
+        // Price is bound to the real gig/offer, never buyer-chosen:
+        // packagePrice must equal a package price on the gig doc
+        // (seller must own it) and total can only add extras on top;
+        // custom-offer orders must equal the accepted offer price.
+        && request.resource.data.packagePrice is int
+        && request.resource.data.packageDeliveryDays is int
+        && request.resource.data.total >= request.resource.data.packagePrice
+        && request.resource.data.deliveryDays >= request.resource.data.packageDeliveryDays
+        && ((request.resource.data.get('briefId', '') == ''
+             && exists(/databases/$(database)/documents/gigs/$(request.resource.data.gigId))
+             && get(/databases/$(database)/documents/gigs/$(request.resource.data.gigId)).data.ownerId == request.resource.data.sellerId
+             && get(/databases/$(database)/documents/gigs/$(request.resource.data.gigId)).data.isActive == true
+             && get(/databases/$(database)/documents/gigs/$(request.resource.data.gigId)).data.get('packages', []).size() == 3
+             && packageMatchesGig(get(/databases/$(database)/documents/gigs/$(request.resource.data.gigId)).data.packages))
+            || (request.resource.data.get('briefId', '') != ''
+             && request.resource.data.get('offerId', '') != ''
+             && request.resource.data.packageName == 'Custom offer'
+             && exists(/databases/$(database)/documents/briefs/$(request.resource.data.briefId)/offers/$(request.resource.data.offerId))
+             && get(/databases/$(database)/documents/briefs/$(request.resource.data.briefId)/offers/$(request.resource.data.offerId)).data.sellerId == request.resource.data.sellerId
+             && request.resource.data.total == get(/databases/$(database)/documents/briefs/$(request.resource.data.briefId)/offers/$(request.resource.data.offerId)).data.price
+             && request.resource.data.packagePrice == request.resource.data.total
+             && request.resource.data.packageDeliveryDays == get(/databases/$(database)/documents/briefs/$(request.resource.data.briefId)/offers/$(request.resource.data.offerId)).data.deliveryDays
+             && request.resource.data.deliveryDays == request.resource.data.packageDeliveryDays
+             && request.resource.data.revisionsAllowed == get(/databases/$(database)/documents/briefs/$(request.resource.data.briefId)/offers/$(request.resource.data.offerId)).data.revisions
+             && getAfter(/databases/$(database)/documents/briefs/$(request.resource.data.briefId)/offers/$(request.resource.data.offerId)).data.status == 'accepted'))
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
       // Buyer submits JazzCash/Easypaisa TID for escrow funding.
@@ -1712,6 +1796,9 @@ service cloud.firestore {
         && request.resource.data.tid is string
         && request.resource.data.tid.size() >= 6
         && request.resource.data.tid.size() <= 30
+        && exists(/databases/$(database)/documents/paymentTids/$(request.resource.data.tid))
+        && get(/databases/$(database)/documents/paymentTids/$(request.resource.data.tid)).data.uid == request.auth.uid
+        && get(/databases/$(database)/documents/paymentTids/$(request.resource.data.tid)).data.get('orderId', '') == orderId
         && changedOnly(['status', 'paymentStatus', 'paymentMethod',
                         'payerNumber', 'tid', 'screenshotUrl',
                         'timeline', 'updatedAt'])
@@ -1931,10 +2018,15 @@ service cloud.firestore {
     match /mediaDeletionQueue/{itemId} {
       allow read: if isAdmin();
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['url', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['url', 'ownerId', 'createdAt'])
+        && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.url is string
         && request.resource.data.url.size() <= 500
-        && request.resource.data.url.matches('https://res[.]cloudinary[.]com/.*')
+        // Only files inside the caller's own talaash/{uid}/ folder
+        // can be queued — never another member's media.
+        && request.resource.data.url.matches(
+             'https://res[.]cloudinary[.]com/[^/]+/(image|video|raw)/upload/(v[0-9]+/)?talaash/'
+             + request.auth.uid + '/.*')
         && request.resource.data.createdAt == request.time;
       allow update: if false;
       allow delete: if isAdmin();

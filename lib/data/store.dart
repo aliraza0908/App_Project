@@ -50,6 +50,8 @@ import '../shared/models/app_entities.dart';
 export 'app_scope.dart';
 export '../shared/models/app_entities.dart';
 
+part 'store_premium.dart';
+
 /// App-level state holder (shared ViewModel for secondary features).
 ///
 /// Data flow: View -> TalaashStore -> Repository -> Firestore, and back
@@ -1318,7 +1320,9 @@ class TalaashStore extends ChangeNotifier {
                 d['verificationRequestedAt'],
               ),
               accountCreatedAt: _timestampToDate(d['createdAt']),
-              email: d['email'] as String? ?? '',
+              // Email/phone are private docs, loaded on demand
+              // by loadMemberContact under the owner's privacy.
+              email: old?.email ?? '',
               education: profileEntriesFrom(d['education']),
               certificates: profileEntriesFrom(d['certificates']),
               achievements: profileEntriesFrom(d['achievements']),
@@ -1340,7 +1344,7 @@ class TalaashStore extends ChangeNotifier {
               contactPrivacy: ContactPrivacy.fromValue(
                 d['contactPrivacy'],
               ).value,
-              phone: d['phone'] as String? ?? '',
+              phone: old?.phone ?? '',
               showPhone: d['showPhone'] == true,
               searchAppearances: (d['searchAppearances'] as num?)?.toInt() ?? 0,
               featured: profileEntriesFrom(d['featured']),
@@ -1450,6 +1454,7 @@ class TalaashStore extends ChangeNotifier {
     });
     _listen(_product.watchFollowingStates(uid), (states) {
       followingIds = states.keys.toSet();
+      myFollowing = followingIds.length;
       mutedAuthorIds = {
         for (final e in states.entries)
           if (e.value) e.key,
@@ -1666,7 +1671,8 @@ class TalaashStore extends ChangeNotifier {
       final profile = await _users.fetchProfile(uid);
       if (profile == null || _uid != uid) return;
       name = profile['name'] as String? ?? name;
-      email = profile['email'] as String? ?? email;
+      final legacyEmail = profile['email'] as String? ?? '';
+      if (legacyEmail.isNotEmpty) email = legacyEmail;
       role = profile['role'] as String? ?? role;
       about = profile['about'] as String? ?? about;
       skills = profile['skills'] as String? ?? skills;
@@ -1724,8 +1730,12 @@ class TalaashStore extends ChangeNotifier {
       contactPrivacy = ContactPrivacy.fromValue(
         profile['contactPrivacy'],
       ).value;
-      phone = profile['phone'] as String? ?? '';
+      final legacyPhone = profile['phone'] as String? ?? '';
+      phone = legacyPhone;
       showPhone = profile['showPhone'] == true;
+      // Migration: move legacy public email/phone into private
+      // docs and clear the public fields, then read private values.
+      unawaited(_migrateAndLoadContact(uid, legacyEmail, legacyPhone));
       mySearchAppearances =
           (profile['searchAppearances'] as num?)?.toInt() ?? 0;
       featured = profileEntriesFrom(profile['featured']);
@@ -1776,6 +1786,50 @@ class TalaashStore extends ChangeNotifier {
   /// after the profile confirms role == 'admin' (assigned manually in
   /// Firebase Console: users/{uid}.role = 'admin'); firestore.rules
   /// rejects this query for everyone else.
+  Future<void> _migrateAndLoadContact(
+    String uid,
+    String legacyEmail,
+    String legacyPhone,
+  ) async {
+    try {
+      if (legacyEmail.isNotEmpty || legacyPhone.isNotEmpty) {
+        await _users.savePrivateContact(
+          uid,
+          email: legacyEmail.isEmpty ? null : legacyEmail,
+          phone: legacyPhone.isEmpty ? null : legacyPhone,
+        );
+        await _users.updateProfile(uid, {'email': '', 'phone': ''});
+      }
+      final contact = await _users.fetchPrivateDoc(uid, 'contact');
+      final phoneDoc = await _users.fetchPrivateDoc(uid, 'phone');
+      if (_uid != uid) return;
+      final privateEmail = contact?['email'] as String? ?? '';
+      if (privateEmail.isNotEmpty) email = privateEmail;
+      phone = phoneDoc?['phone'] as String? ?? phone;
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  final Set<String> _contactLoadedFor = {};
+
+  /// Loads a member's email/phone from their private docs. Rules
+  /// deny the read when the owner's contactPrivacy (and showPhone
+  /// for phone) does not allow this viewer; denial just leaves the
+  /// fields empty.
+  Future<void> loadMemberContact(TMember m) async {
+    final uid = m.uid;
+    if (uid == null || uid.isEmpty || !_contactLoadedFor.add(uid)) return;
+    try {
+      final contact = await _users.fetchPrivateDoc(uid, 'contact');
+      m.email = contact?['email'] as String? ?? m.email;
+    } catch (_) {}
+    try {
+      final phoneDoc = await _users.fetchPrivateDoc(uid, 'phone');
+      m.phone = phoneDoc?['phone'] as String? ?? m.phone;
+    } catch (_) {}
+    notifyListeners();
+  }
+
   Future<void> _loadPayout(String uid) async {
     try {
       final doc = await FirebaseFirestore.instance
@@ -1928,6 +1982,9 @@ class TalaashStore extends ChangeNotifier {
     if (nextShowPhone != null) showPhone = nextShowPhone;
     final uid = _uid;
     if (uid != null) {
+      if (nextPhone != null) {
+        _write(_users.savePrivateContact(uid, phone: nextPhone));
+      }
       _write(
         _users.updateProfile(uid, {
           'name': nextName,
@@ -1965,7 +2022,6 @@ class TalaashStore extends ChangeNotifier {
             'experience': [for (final e in nextExperience) e.toMap()],
           if (nextInterests != null) 'interests': nextInterests,
           if (nextContactPrivacy != null) 'contactPrivacy': contactPrivacy,
-          if (nextPhone != null) 'phone': nextPhone,
           if (nextShowPhone != null) 'showPhone': nextShowPhone,
         }),
       );
@@ -2509,8 +2565,8 @@ class TalaashStore extends ChangeNotifier {
 
   /// Send a post to a person as a real chat message.
   Future<String?> sendPostToMember(TMember member, TPost p) async {
-    await startChatWith(member);
-    if (activeChatOtherUid != member.uid) {
+    final opened = await startChatWith(member);
+    if (!opened || activeChatOtherUid != member.uid) {
       return 'Could not open the conversation.';
     }
     final link = p.docId == null
@@ -3475,6 +3531,9 @@ class TalaashStore extends ChangeNotifier {
     // the receipt write fires once per new batch, not per rebuild.
     var markedSignature = '';
     _chatSub = WatchMessages(messageRepository)(thread.docId).listen((list) {
+      // A cancelled subscription can still deliver once; never let
+      // a previous thread overwrite the active conversation.
+      if (activeChatId != thread.docId) return;
       chats
         ..clear()
         ..addAll(
@@ -3517,13 +3576,25 @@ class TalaashStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> startChatWith(TMember member) async {
+  /// True only when the chat with [member] actually opened.
+  /// Callers must not navigate or send on false — the previously
+  /// active thread may belong to someone else.
+  Future<bool> startChatWith(TMember member) async {
     final uid = _uid;
-    if (uid == null || member.uid == null) return;
+    if (uid == null || member.uid == null) {
+      lastWriteError = 'Please sign in again.';
+      notifyListeners();
+      return false;
+    }
+    if (!canInteract) {
+      lastWriteError = verificationBanner;
+      notifyListeners();
+      return false;
+    }
     if (member.blocked || blockedUsers.contains(member.uid)) {
       lastWriteError = 'Messaging is blocked between you and this person.';
       notifyListeners();
-      return;
+      return false;
     }
     try {
       final chatId = await StartChat(messageRepository)(
@@ -3533,9 +3604,11 @@ class TalaashStore extends ChangeNotifier {
         otherName: member.name,
       );
       openChat(TChatThread(chatId, member.name, '', otherUid: member.uid));
+      return true;
     } catch (e) {
       lastWriteError = SmartHelper.friendlyError(e);
       notifyListeners();
+      return false;
     }
   }
 
@@ -4181,142 +4254,6 @@ class TalaashStore extends ChangeNotifier {
     }
     await _product.setMilestoneStatus(a.docId!, m.docId!, status);
     m.status = status;
-    refresh();
-  }
-
-  // ---- Premium (manual payment + admin activation) ----
-  Future<TPremiumSubscription> startPremium(PremiumPlan plan) async {
-    final uid = _uid;
-    if (uid == null) throw const PaymentException('Please sign in again.');
-    final existing = premiumSubscriptions.where(
-      (s) =>
-          s.planId == plan.id &&
-          (s.status == 'pending_payment' ||
-              s.status == 'pending_verification' ||
-              s.isActive),
-    );
-    if (existing.isNotEmpty) return existing.first;
-    final id = await _product.createPremiumSubscription(
-      userId: uid,
-      userName: name,
-      planId: plan.id,
-      amount: plan.pricePkr,
-    );
-    final sub = TPremiumSubscription(
-      docId: id,
-      userId: uid,
-      planId: plan.id,
-      amount: plan.pricePkr,
-    );
-    premiumSubscriptions.insert(0, sub);
-    refresh();
-    return sub;
-  }
-
-  Future<void> submitPremiumPayment(
-    TPremiumSubscription sub, {
-    required String paymentMethod,
-    required String tid,
-    Uint8List? screenshotBytes,
-    String? screenshotName,
-  }) async {
-    final uid = _uid;
-    if (uid == null || sub.docId == null) {
-      throw const PaymentException('Please sign in again.');
-    }
-    if (!manualPaymentMethods.containsKey(paymentMethod)) {
-      throw const PaymentException('Please choose JazzCash or Easypaisa.');
-    }
-    if (!isValidTid(tid)) {
-      throw const PaymentException(
-        'Please enter a valid Transaction ID (TID) from your JazzCash/Easypaisa receipt.',
-      );
-    }
-    if (!canTransitionPremium(sub.status, 'pending_verification')) {
-      throw PaymentException(
-        'Premium payment cannot be submitted while it is ${sub.status}.',
-      );
-    }
-    var screenshotUrl = '';
-    if (screenshotBytes != null) {
-      screenshotUrl = await mediaRepository.uploadPaymentScreenshot(
-        applicationId: 'premium_${sub.docId}',
-        uid: uid,
-        bytes: screenshotBytes,
-        filename: screenshotName ?? 'premium_payment.jpg',
-      );
-    }
-    await _product.submitPremiumPayment(
-      sub.docId!,
-      paymentMethod: paymentMethod,
-      paymentNumber: manualPaymentNumber,
-      tid: tid.trim(),
-      screenshotUrl: screenshotUrl,
-      submittedBy: uid,
-    );
-    sub.status = 'pending_verification';
-    sub.paymentMethod = paymentMethod;
-    sub.tid = tid.trim();
-    sub.screenshotUrl = screenshotUrl;
-    refresh();
-  }
-
-  /// Admin activates premium after verifying the TID (escrow pattern).
-  Future<void> adminActivatePremium(TPremiumSubscription sub) async {
-    final uid = _uid;
-    final plan = premiumPlanById(sub.planId);
-    if (uid == null || sub.docId == null || plan == null) return;
-    if (!canTransitionPremium(sub.status, 'active')) {
-      throw const PaymentException(
-        'Only a premium payment pending verification can be activated.',
-      );
-    }
-    final expires = premiumExpiry(DateTime.now(), plan);
-    await _product.activatePremium(
-      sub.docId!,
-      userId: sub.userId,
-      verifiedBy: uid,
-      expiresAt: expires,
-    );
-    sub.status = 'active';
-    sub.expiresAt = expires;
-    pendingPremium.removeWhere((x) => x.docId == sub.docId);
-    if (sub.userId != uid) {
-      _notify(
-        sub.userId,
-        'Your Talaash Premium is now active',
-        route: '/premium_plans',
-      );
-    }
-    refresh();
-  }
-
-  Future<void> adminRejectPremium(TPremiumSubscription sub, String note) async {
-    final uid = _uid;
-    if (uid == null || sub.docId == null) return;
-    if (!canTransitionPremium(sub.status, 'pending_payment')) {
-      throw const PaymentException(
-        'Only a premium payment pending verification can be rejected.',
-      );
-    }
-    final clean = note.trim().isEmpty
-        ? 'We could not verify this payment. Please check the amount and TID, then submit again.'
-        : note.trim();
-    await _product.rejectPremium(
-      sub.docId!,
-      verifiedBy: uid,
-      rejectionNote: clean,
-    );
-    sub.status = 'pending_payment';
-    sub.rejectionNote = clean;
-    pendingPremium.removeWhere((x) => x.docId == sub.docId);
-    if (sub.userId != uid) {
-      _notify(
-        sub.userId,
-        'Premium payment could not be verified. Please review and resubmit.',
-        route: '/premium_plans',
-      );
-    }
     refresh();
   }
 

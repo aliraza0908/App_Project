@@ -28,6 +28,8 @@ dependencies:
   flutter_webrtc: ^1.8.0
   permission_handler: ^13.1.1
   mobile_scanner: ^7.5.1
+  pdf: ^3.14.0
+  printing: ^6.0.0
 # Pin xml to the last release supporting Dart 3.13 (Flutter 3.47.2),
 # so the project runs without a Flutter upgrade.
 dependency_overrides:

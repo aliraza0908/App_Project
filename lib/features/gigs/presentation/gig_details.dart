@@ -50,7 +50,7 @@ class _GigDetailsPageState extends State<GigDetailsPage> {
           onTap: () => setState(() => _selectedPackage = pkg.name),
           borderRadius: BorderRadius.circular(26),
           child: TCard(
-            color: _selectedPackage == pkg.name ? Pal.lilac : Pal.card,
+            color: _selectedPackage == pkg.name ? context.lilacColor : context.surfaceColor,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Icon(

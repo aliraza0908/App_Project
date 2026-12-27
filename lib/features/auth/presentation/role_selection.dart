@@ -93,7 +93,7 @@ class _RoleSelectionPageState extends State<RoleSelectionPage> {
           curve: Curves.easeOutCubic,
           transform: Matrix4.translationValues(0, selected ? -3 : 0, 0),
           decoration: BoxDecoration(
-            color: selected ? Pal.lilac : context.surfaceColor,
+            color: selected ? context.lilacColor : context.surfaceColor,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
               color: selected ? Pal.olive : context.lineColor,

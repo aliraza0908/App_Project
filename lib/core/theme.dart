@@ -6,33 +6,33 @@ import 'package:flutter/material.dart';
 /// are the new brand. Screens use [Pal] for accents; surfaces/text
 /// come from the active [ThemeData] so dark mode works everywhere.
 class Pal {
-  static const bg = Color(0xFFEAF0F7), // ice
-      ink = Color(0xFF0A1628), // navy ink text
-      muted = Color(0xFF5B6B82),
-      purple = Color(0xFF0B1F3A), // deep navy (primary)
-      plumDeep = Color(0xFF050D1A), // darkest ink navy
-      plumSoft = Color(0xFF14406E), // navy blue
+  static const bg = Color(0xFFF2F4F3), // ice
+      ink = Color(0xFF14201F), // navy ink text
+      muted = Color(0xFF5F6E6C),
+      purple = Color(0xFF17312E), // deep navy (primary)
+      plumDeep = Color(0xFF0B1214), // darkest ink navy
+      plumSoft = Color(0xFF14524C), // navy blue
       accentGold = Color(0xFFFFC24B), // gold
       lilac = Color(0xFFD9F6F0), // teal tint surface
       olive = Color(0xFF00BFA6), // electric teal
       gold = Color(0xFF9A6B00), // readable gold for text
-      line = Color(0xFFD5DFEC),
+      line = Color(0xFFD8E0DD),
       card = Color(0xFFFFFFFF);
   static const tealBright = Color(0xFF00E5C7);
   static const tealDeep = Color(0xFF00897B);
   // Dark surfaces: the same navy identity, full-bleed.
-  static const darkBg = Color(0xFF050D1A),
-      darkCard = Color(0xFF0C1E36),
-      darkLine = Color(0xFF1D3557),
-      darkInk = Color(0xFFEDF4FF),
-      darkMuted = Color(0xFF93A7C4),
+  static const darkBg = Color(0xFF0B1114),
+      darkCard = Color(0xFF151E22),
+      darkLine = Color(0xFF2A383D),
+      darkInk = Color(0xFFF2F5F4),
+      darkMuted = Color(0xFF9DB0AC),
       darkLilac = Color(0xFF0E2E3A);
 
   static const brandGradient = LinearGradient(
     colors: [plumDeep, purple, plumSoft],
     begin: Alignment.topLeft, end: Alignment.bottomRight);
   static const heroGradient = LinearGradient(
-    colors: [plumDeep, Color(0xFF0A2A52), Color(0xFF065A5E)],
+    colors: [plumDeep, Color(0xFF12312E), Color(0xFF065A5E)],
     begin: Alignment.topLeft, end: Alignment.bottomRight);
   static const oliveGradient = LinearGradient(
     colors: [tealDeep, olive, tealBright],

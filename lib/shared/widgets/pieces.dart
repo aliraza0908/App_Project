@@ -470,80 +470,87 @@ class _TPageState extends State<TPage> {
                   toolbarHeight: 66,
                   titleSpacing: 8,
                   title: Row(
-          children: [
-            const TalaashLogo(size: 36),
-            const SizedBox(width: 9),
-            const Flexible(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      'talaash',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 23,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -.8,
-                        color: Colors.white,
+                    children: [
+                      const TalaashLogo(size: 36),
+                      const SizedBox(width: 9),
+                      const Flexible(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                'talaash',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 23,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: -.8,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '.',
+                              style: TextStyle(
+                                fontSize: 23,
+                                fontWeight: FontWeight.w900,
+                                color: Pal.accentGold,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                  Text(
-                    '.',
-                    style: TextStyle(
-                      fontSize: 23,
-                      fontWeight: FontWeight.w900,
-                      color: Pal.accentGold,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
                   actions: [
                     if (showChrome) ...[
-            ...widget.actions,
-            IconButton(
-              tooltip: 'Search across Talaash',
-              onPressed: () =>
-                  showSearch(context: context, delegate: TalaashSearch(store)),
-              icon: const Icon(Icons.search_rounded),
-            ),
-            IconButton(
-              tooltip: 'Messaging',
-              onPressed: () => Nav.go(
-                context,
-                store.role == 'client' ? 'client_messages' : 'messages',
-              ),
-              icon: Badge(
-                isLabelVisible: store.totalUnreadMessages > 0,
-                label: Text('${store.totalUnreadMessages}'),
-                child: const Icon(Icons.chat_bubble_outline_rounded),
-              ),
-            ),
-            IconButton(
-              tooltip: 'Notifications',
-              onPressed: () => Nav.go(context, 'notifications'),
-              icon: Badge(
-                isLabelVisible: store.alerts.isNotEmpty,
-                label: Text('${store.alerts.length}'),
-                child: const Icon(Icons.notifications_none_rounded),
-              ),
-            ),
-            Builder(
-              builder: (menuContext) => IconButton(
-                tooltip: 'Account menu',
-                onPressed: () => Scaffold.of(menuContext).openDrawer(),
-                icon: avatar(
-                  store.name.isEmpty ? 'Talaash' : store.name,
-                  radius: 17,
-                  photoUrl: store.photoUrl.isEmpty ? null : store.photoUrl,
-                ),
-              ),
-            ),
-                  const SizedBox(width: 6),
+                      ...widget.actions,
+                      IconButton(
+                        tooltip: 'Search across Talaash',
+                        onPressed: () => showSearch(
+                          context: context,
+                          delegate: TalaashSearch(store),
+                        ),
+                        icon: const Icon(Icons.search_rounded),
+                      ),
+                      IconButton(
+                        tooltip: 'Messaging',
+                        onPressed: () => Nav.go(
+                          context,
+                          store.role == 'client'
+                              ? 'client_messages'
+                              : 'messages',
+                        ),
+                        icon: Badge(
+                          isLabelVisible: store.totalUnreadMessages > 0,
+                          label: Text('${store.totalUnreadMessages}'),
+                          child: const Icon(Icons.chat_bubble_outline_rounded),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Notifications',
+                        onPressed: () => Nav.go(context, 'notifications'),
+                        icon: Badge(
+                          isLabelVisible: store.alerts.isNotEmpty,
+                          label: Text('${store.alerts.length}'),
+                          child: const Icon(Icons.notifications_none_rounded),
+                        ),
+                      ),
+                      Builder(
+                        builder: (menuContext) => IconButton(
+                          tooltip: 'Account menu',
+                          onPressed: () =>
+                              Scaffold.of(menuContext).openDrawer(),
+                          icon: avatar(
+                            store.name.isEmpty ? 'Talaash' : store.name,
+                            radius: 17,
+                            photoUrl: store.photoUrl.isEmpty
+                                ? null
+                                : store.photoUrl,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
                     ],
                   ],
                 )
@@ -744,8 +751,8 @@ class _TPageState extends State<TPage> {
           ),
         ),
       ),
-      bottomNavigationBar: (widget.nav && store.signedIn) ||
-              widget.stickyBar != null
+      bottomNavigationBar:
+          (widget.nav && store.signedIn) || widget.stickyBar != null
           ? Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -756,126 +763,159 @@ class _TPageState extends State<TPage> {
                     curve: Curves.easeOut,
                     child: barsShown
                         ? SafeArea(
-              top: false,
-              child: Container(
-                margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                decoration: BoxDecoration(
-                  gradient: Pal.brandGradient,
-                  borderRadius: BorderRadius.circular(26),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Pal.purple.withValues(alpha: .40),
-                      blurRadius: 24,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
-                ),
-                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    for (final item in _tabs(store.role))
-                      Expanded(
-                        child: Builder(
-                          builder: (ctx) {
-                            final selected =
-                                ModalRoute.of(ctx)?.settings.name ==
-                                '/${item.$2}';
-                            if (item.$2 == 'create_post') {
-                              return InkWell(
-                                onTap: () => Nav.go(context, 'create_post'),
-                                borderRadius: BorderRadius.circular(16),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(7),
-                                      decoration: const BoxDecoration(
-                                        gradient: Pal.oliveGradient,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: const Icon(
-                                        Icons.add_rounded,
-                                        color: Pal.plumDeep,
-                                        size: 22,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    const Text(
-                                      'Post',
-                                      style: TextStyle(
-                                        fontSize: 9.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: Color(0xFF93A7C4),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }
-                            return InkWell(
-                              onTap: () => Nav.replace(context, item.$2),
-                              borderRadius: BorderRadius.circular(16),
-                              child: Container(
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 4,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 7,
-                                ),
-                                decoration: BoxDecoration(
-                                  gradient: selected ? Pal.oliveGradient : null,
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Badge(
-                                      isLabelVisible:
-                                          (item.$2 == 'messages' &&
-                                              store.totalUnreadMessages > 0) ||
-                                          (item.$2 == 'notifications' &&
-                                              store.alerts.isNotEmpty),
-                                      label: Text(
-                                        item.$2 == 'messages'
-                                            ? '${store.totalUnreadMessages}'
-                                            : '${store.alerts.length}',
-                                      ),
-                                      child: Icon(
-                                        item.$3,
-                                        color: selected
-                                            ? Pal.plumDeep
-                                            : const Color(0xFF93A7C4),
-                                        size: 22,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      item.$1,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 9.5,
-                                        fontWeight: selected
-                                            ? FontWeight.w900
-                                            : FontWeight.w600,
-                                        color: selected
-                                            ? Pal.plumDeep
-                                            : const Color(0xFF93A7C4),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                            top: false,
+                            child: Container(
+                              margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                              decoration: BoxDecoration(
+                                gradient: Pal.brandGradient,
+                                borderRadius: BorderRadius.circular(26),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Pal.purple.withValues(alpha: .40),
+                                    blurRadius: 24,
+                                    offset: const Offset(0, 10),
+                                  ),
+                                ],
                               ),
-                            );
-                          },
-                        ),
-                      ),
-                  ],
-                        ),
-                      ),
-                    )
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 6,
+                                horizontal: 6,
+                              ),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceAround,
+                                children: [
+                                  for (final item in _tabs(store.role))
+                                    Expanded(
+                                      child: Builder(
+                                        builder: (ctx) {
+                                          final selected =
+                                              ModalRoute.of(
+                                                ctx,
+                                              )?.settings.name ==
+                                              '/${item.$2}';
+                                          if (item.$2 == 'create_post') {
+                                            return InkWell(
+                                              onTap: () => Nav.go(
+                                                context,
+                                                'create_post',
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(16),
+                                              child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Container(
+                                                    padding:
+                                                        const EdgeInsets.all(7),
+                                                    decoration:
+                                                        const BoxDecoration(
+                                                          gradient:
+                                                              Pal.oliveGradient,
+                                                          shape:
+                                                              BoxShape.circle,
+                                                        ),
+                                                    child: const Icon(
+                                                      Icons.add_rounded,
+                                                      color: Pal.plumDeep,
+                                                      size: 22,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  const Text(
+                                                    'Post',
+                                                    style: TextStyle(
+                                                      fontSize: 9.5,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      color: Color(0xFF93A7C4),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+                                          }
+                                          return InkWell(
+                                            onTap: () =>
+                                                Nav.replace(context, item.$2),
+                                            borderRadius: BorderRadius.circular(
+                                              16,
+                                            ),
+                                            child: Container(
+                                              margin:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 4,
+                                                    vertical: 4,
+                                                  ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    vertical: 7,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                gradient: selected
+                                                    ? Pal.oliveGradient
+                                                    : null,
+                                                borderRadius:
+                                                    BorderRadius.circular(20),
+                                              ),
+                                              child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Badge(
+                                                    isLabelVisible:
+                                                        (item.$2 ==
+                                                                'messages' &&
+                                                            store.totalUnreadMessages >
+                                                                0) ||
+                                                        (item.$2 ==
+                                                                'notifications' &&
+                                                            store
+                                                                .alerts
+                                                                .isNotEmpty),
+                                                    label: Text(
+                                                      item.$2 == 'messages'
+                                                          ? '${store.totalUnreadMessages}'
+                                                          : '${store.alerts.length}',
+                                                    ),
+                                                    child: Icon(
+                                                      item.$3,
+                                                      color: selected
+                                                          ? Pal.plumDeep
+                                                          : const Color(
+                                                              0xFF93A7C4,
+                                                            ),
+                                                      size: 22,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    item.$1,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontSize: 9.5,
+                                                      fontWeight: selected
+                                                          ? FontWeight.w900
+                                                          : FontWeight.w600,
+                                                      color: selected
+                                                          ? Pal.plumDeep
+                                                          : const Color(
+                                                              0xFF93A7C4,
+                                                            ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          )
                         : const SizedBox.shrink(),
                   ),
               ],
@@ -1465,427 +1505,434 @@ class _PostTileState extends State<_PostTile> {
   Widget build(BuildContext ctx) {
     final p = widget.post;
     final s = TalaashScope.of(ctx);
-  final mine = s.isOwnPost(p);
-  final roleLabel = switch (s.postAuthorRole(p)) {
-    'student' => 'Student',
-    'client' => 'Client',
-    _ => '',
-  };
-  return TCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            clickableAvatar(
-              ctx,
-              p.author,
-              uid: p.ownerId,
-              photoUrl: s.members
-                  .where((m) => m.uid == p.ownerId)
-                  .firstOrNull
-                  ?.photoUrl,
-            ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    p.author,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  secondary(
-                    [
-                      p.kind,
-                      if (roleLabel.isNotEmpty) roleLabel,
-                      if (p.editedAt != null) 'Edited',
-                    ].join(' · '),
-                  ),
-                ],
+    final mine = s.isOwnPost(p);
+    final roleLabel = switch (s.postAuthorRole(p)) {
+      'student' => 'Student',
+      'client' => 'Client',
+      _ => '',
+    };
+    return TCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              clickableAvatar(
+                ctx,
+                p.author,
+                uid: p.ownerId,
+                photoUrl: s.members
+                    .where((m) => m.uid == p.ownerId)
+                    .firstOrNull
+                    ?.photoUrl,
               ),
-            ),
-            if (!mine && p.ownerId != null)
-              Builder(
-                builder: (_) {
-                  final author = s.members
-                      .where((m) => m.uid == p.ownerId)
-                      .firstOrNull;
-                  if (author == null) return const SizedBox.shrink();
-                  final following = s.followingIds.contains(p.ownerId);
-                  return TextButton.icon(
-                    onPressed: () => s.toggleFollow(author),
-                    icon: Icon(
-                      following ? Icons.check_rounded : Icons.add_rounded,
-                      size: 17,
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      p.author,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    label: Text(following ? 'Following' : 'Follow'),
-                  );
-                },
+                    secondary(
+                      [
+                        p.kind,
+                        if (roleLabel.isNotEmpty) roleLabel,
+                        if (p.editedAt != null) 'Edited',
+                      ].join(' · '),
+                    ),
+                  ],
+                ),
               ),
-            PopupMenuButton<String>(
-              onSelected: (v) async {
-                if (v == 'copy') {
-                  await Clipboard.setData(
-                    ClipboardData(
-                      text: p.docId == null
-                          ? p.text
-                          : 'https://$talaashPublicHost/feed/${p.docId}',
-                    ),
-                  );
-                  if (ctx.mounted) toast(ctx, 'Post link copied');
-                } else if (v == 'hide') {
-                  s.hidePost(p);
-                  toast(ctx, 'Post hidden. You will see less like this.');
-                } else if (v == 'save') {
-                  s.togglePostSave(p);
-                } else if (v == 'edit') {
-                  await editPostDialog(ctx, p);
-                } else if (v == 'report') {
-                  await reportPostDialog(ctx, p);
-                } else if (v == 'remove') {
-                  final ok = await showDialog<bool>(
-                    context: ctx,
-                    builder: (d) => AlertDialog(
-                      title: const Text('Delete post?'),
-                      content: const Text(
-                        'This post will be removed from the feed. This cannot be undone.',
+              if (!mine && p.ownerId != null)
+                Builder(
+                  builder: (_) {
+                    final author = s.members
+                        .where((m) => m.uid == p.ownerId)
+                        .firstOrNull;
+                    if (author == null) return const SizedBox.shrink();
+                    final following = s.followingIds.contains(p.ownerId);
+                    return TextButton.icon(
+                      onPressed: () => s.toggleFollow(author),
+                      icon: Icon(
+                        following ? Icons.check_rounded : Icons.add_rounded,
+                        size: 17,
                       ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(d, false),
-                          child: const Text('Keep post'),
+                      label: Text(following ? 'Following' : 'Follow'),
+                    );
+                  },
+                ),
+              PopupMenuButton<String>(
+                onSelected: (v) async {
+                  if (v == 'copy') {
+                    await Clipboard.setData(
+                      ClipboardData(
+                        text: p.docId == null
+                            ? p.text
+                            : 'https://$talaashPublicHost/feed/${p.docId}',
+                      ),
+                    );
+                    if (ctx.mounted) toast(ctx, 'Post link copied');
+                  } else if (v == 'hide') {
+                    s.hidePost(p);
+                    toast(ctx, 'Post hidden. You will see less like this.');
+                  } else if (v == 'save') {
+                    s.togglePostSave(p);
+                  } else if (v == 'edit') {
+                    await editPostDialog(ctx, p);
+                  } else if (v == 'report') {
+                    await reportPostDialog(ctx, p);
+                  } else if (v == 'remove') {
+                    final ok = await showDialog<bool>(
+                      context: ctx,
+                      builder: (d) => AlertDialog(
+                        title: const Text('Delete post?'),
+                        content: const Text(
+                          'This post will be removed from the feed. This cannot be undone.',
                         ),
-                        FilledButton(
-                          onPressed: () => Navigator.pop(d, true),
-                          child: const Text('Delete'),
-                        ),
-                      ],
-                    ),
-                  );
-                  if (ok == true && ctx.mounted) {
-                    s.deletePost(p);
-                    toast(ctx, 'Post deleted');
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(d, false),
+                            child: const Text('Keep post'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(d, true),
+                            child: const Text('Delete'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (ok == true && ctx.mounted) {
+                      s.deletePost(p);
+                      toast(ctx, 'Post deleted');
+                    }
                   }
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 'save',
-                  child: Text(p.saved ? 'Unsave' : 'Save'),
-                ),
-                const PopupMenuItem(
-                  value: 'copy',
-                  child: Text('Copy link to post'),
-                ),
-                if (!mine)
-                  const PopupMenuItem(
-                    value: 'hide',
-                    child: Text('Not interested'),
-                  ),
-                if (mine)
-                  const PopupMenuItem(value: 'edit', child: Text('Edit post')),
-                if (mine)
-                  const PopupMenuItem(value: 'remove', child: Text('Delete')),
-                if (!mine)
+                },
+                itemBuilder: (_) => [
                   PopupMenuItem(
-                    value: 'report',
-                    enabled: !s.hasReportedPost(p),
+                    value: 'save',
+                    child: Text(p.saved ? 'Unsave' : 'Save'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'copy',
+                    child: Text('Copy link to post'),
+                  ),
+                  if (!mine)
+                    const PopupMenuItem(
+                      value: 'hide',
+                      child: Text('Not interested'),
+                    ),
+                  if (mine)
+                    const PopupMenuItem(
+                      value: 'edit',
+                      child: Text('Edit post'),
+                    ),
+                  if (mine)
+                    const PopupMenuItem(value: 'remove', child: Text('Delete')),
+                  if (!mine)
+                    PopupMenuItem(
+                      value: 'report',
+                      enabled: !s.hasReportedPost(p),
+                      child: Text(
+                        s.hasReportedPost(p) ? 'Reported' : 'Report post',
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          if (p.originalAuthor != null && p.originalAuthor!.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Icon(Icons.repeat_rounded, size: 15, color: Pal.muted),
+                const SizedBox(width: 6),
+                secondary('Reposted from ${p.originalAuthor}'),
+              ],
+            ),
+          ],
+          const SizedBox(height: 15),
+          if (p.kind == 'Article') ...[
+            tag('ARTICLE'),
+            const SizedBox(height: 8),
+          ],
+          if (p.audience == 'connections' || p.scheduledAt != null) ...[
+            secondary(
+              [
+                if (p.audience == 'connections') 'Connections only',
+                if (p.scheduledAt != null &&
+                    p.scheduledAt!.isAfter(DateTime.now()))
+                  'Scheduled',
+              ].join(' · '),
+            ),
+            const SizedBox(height: 6),
+          ],
+          Text(
+            p.text,
+            maxLines: _expanded ? null : 4,
+            overflow: _expanded ? null : TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: p.kind == 'Article' ? 16.5 : 16,
+              height: 1.5,
+            ),
+          ),
+          if (p.text.length > 280)
+            TextButton(
+              onPressed: () => setState(() => _expanded = !_expanded),
+              child: Text(_expanded ? 'See less' : 'See more'),
+            ),
+          if (p.kind == 'Event' && p.eventAt != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: ctx.lilacColor,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.event_rounded, color: Pal.purple),
+                  const SizedBox(width: 10),
+                  Expanded(
                     child: Text(
-                      s.hasReportedPost(p) ? 'Reported' : 'Report post',
+                      '${p.eventAt!.day}/${p.eventAt!.month}/${p.eventAt!.year}'
+                      '${p.eventLocation.isEmpty ? '' : ' · ${p.eventLocation}'}',
                     ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-        if (p.originalAuthor != null && p.originalAuthor!.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              const Icon(Icons.repeat_rounded, size: 15, color: Pal.muted),
-              const SizedBox(width: 6),
-              secondary('Reposted from ${p.originalAuthor}'),
-            ],
-          ),
-        ],
-        const SizedBox(height: 15),
-        if (p.kind == 'Article') ...[tag('ARTICLE'), const SizedBox(height: 8)],
-        if (p.audience == 'connections' || p.scheduledAt != null) ...[
-          secondary(
-            [
-              if (p.audience == 'connections') 'Connections only',
-              if (p.scheduledAt != null &&
-                  p.scheduledAt!.isAfter(DateTime.now()))
-                'Scheduled',
-            ].join(' · '),
-          ),
-          const SizedBox(height: 6),
-        ],
-        Text(
-          p.text,
-          maxLines: _expanded ? null : 4,
-          overflow: _expanded ? null : TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: p.kind == 'Article' ? 16.5 : 16,
-            height: 1.5,
-          ),
-        ),
-        if (p.text.length > 280)
-          TextButton(
-            onPressed: () => setState(() => _expanded = !_expanded),
-            child: Text(_expanded ? 'See less' : 'See more'),
-          ),
-        if (p.kind == 'Event' && p.eventAt != null) ...[
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: ctx.lilacColor,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.event_rounded, color: Pal.purple),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '${p.eventAt!.day}/${p.eventAt!.month}/${p.eventAt!.year}'
-                    '${p.eventLocation.isEmpty ? '' : ' · ${p.eventLocation}'}',
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-        if (p.kind == 'Poll' && p.pollOptions.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Builder(
-            builder: (_) {
-              final results = pollResults(p.pollOptions, p.pollVotes);
-              final myVote = s.uid == null ? null : p.pollVotes[s.uid];
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < p.pollOptions.length; i++)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: OutlinedButton(
-                        onPressed: () => s.votePoll(p, i),
-                        style: OutlinedButton.styleFrom(
-                          alignment: Alignment.centerLeft,
-                          backgroundColor: myVote == i
-                              ? Pal.tealDeep.withValues(alpha: .14)
-                              : null,
-                        ),
-                        child: Text(
-                          myVote == null
-                              ? p.pollOptions[i]
-                              : '${p.pollOptions[i]} · ${results.total == 0 ? 0 : (results.counts[i] * 100 / results.total).round()}% (${results.counts[i]})',
-                        ),
-                      ),
-                    ),
-                  secondary(
-                    '${p.pollVotes.length} votes${myVote == null ? ' · tap to vote' : ''}',
                   ),
                 ],
-              );
-            },
-          ),
-        ],
-        if (p.kind == 'Document' &&
-            p.mediaUrl != null &&
-            p.mediaUrl!.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: () {
-              s.activePostId = p.id;
-              Nav.go(ctx, 'post_details');
-            },
-            icon: const Icon(Icons.description_outlined),
-            label: Text(p.mediaName ?? 'Open document'),
-          ),
-        ],
-        if (p.kind == 'Video' &&
-            p.mediaUrl != null &&
-            p.mediaUrl!.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          InkWell(
-            onTap: () {
-              s.activePostId = p.id;
-              Nav.go(ctx, 'post_details');
-            },
-            borderRadius: BorderRadius.circular(14),
-            child: ClipRRect(
+              ),
+            ),
+          ],
+          if (p.kind == 'Poll' && p.pollOptions.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Builder(
+              builder: (_) {
+                final results = pollResults(p.pollOptions, p.pollVotes);
+                final myVote = s.uid == null ? null : p.pollVotes[s.uid];
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < p.pollOptions.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: OutlinedButton(
+                          onPressed: () => s.votePoll(p, i),
+                          style: OutlinedButton.styleFrom(
+                            alignment: Alignment.centerLeft,
+                            backgroundColor: myVote == i
+                                ? Pal.tealDeep.withValues(alpha: .14)
+                                : null,
+                          ),
+                          child: Text(
+                            myVote == null
+                                ? p.pollOptions[i]
+                                : '${p.pollOptions[i]} · ${results.total == 0 ? 0 : (results.counts[i] * 100 / results.total).round()}% (${results.counts[i]})',
+                          ),
+                        ),
+                      ),
+                    secondary(
+                      '${p.pollVotes.length} votes${myVote == null ? ' · tap to vote' : ''}',
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+          if (p.kind == 'Document' &&
+              p.mediaUrl != null &&
+              p.mediaUrl!.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () {
+                s.activePostId = p.id;
+                Nav.go(ctx, 'post_details');
+              },
+              icon: const Icon(Icons.description_outlined),
+              label: Text(p.mediaName ?? 'Open document'),
+            ),
+          ],
+          if (p.kind == 'Video' &&
+              p.mediaUrl != null &&
+              p.mediaUrl!.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            InkWell(
+              onTap: () {
+                s.activePostId = p.id;
+                Nav.go(ctx, 'post_details');
+              },
               borderRadius: BorderRadius.circular(14),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Image(
-                    // Cloudinary serves a frame grab for a video URL
-                    // when the extension is swapped to .jpg.
-                    image: CachedNetworkImageProvider(p.mediaUrl!.replaceFirst(
-                      RegExp(r'\.(mp4|mov|webm)(\?.*)?$'),
-                      '.jpg',
-                    )),
-                    fit: BoxFit.cover,
-                    width: double.infinity,
-                    height: 210,
-                    errorBuilder: (_, _, _) => Container(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Image(
+                      // Cloudinary serves a frame grab for a video URL
+                      // when the extension is swapped to .jpg.
+                      image: CachedNetworkImageProvider(
+                        p.mediaUrl!.replaceFirst(
+                          RegExp(r'\.(mp4|mov|webm)(\?.*)?$'),
+                          '.jpg',
+                        ),
+                      ),
+                      fit: BoxFit.cover,
+                      width: double.infinity,
                       height: 210,
-                      decoration: const BoxDecoration(
-                        gradient: Pal.heroGradient,
+                      errorBuilder: (_, _, _) => Container(
+                        height: 210,
+                        decoration: const BoxDecoration(
+                          gradient: Pal.heroGradient,
+                        ),
                       ),
                     ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Pal.plumDeep.withValues(alpha: .55),
-                      shape: BoxShape.circle,
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Pal.plumDeep.withValues(alpha: .55),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 34,
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.play_arrow_rounded,
-                      color: Colors.white,
-                      size: 34,
-                    ),
-                  ),
+                  ],
+                ),
+              ),
+            ),
+          ] else if (p.mediaUrl != null && p.mediaUrl!.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Image(
+                image: CachedNetworkImageProvider(p.mediaUrl!),
+                fit: BoxFit.cover,
+                width: double.infinity,
+                height: 200,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          ] else if (p.mediaBytes != null) ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Image.memory(
+                p.mediaBytes!,
+                fit: BoxFit.cover,
+                width: double.infinity,
+                height: 200,
+              ),
+            ),
+          ] else if (p.kind == 'Photo' || p.kind == 'Project') ...[
+            const SizedBox(height: 12),
+            const NetworkCover(category: 'Design', height: 165),
+          ],
+          if (p.kind == 'Video' && p.mediaName != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: ctx.lilacColor,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.movie_creation_outlined, color: Pal.purple),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(p.mediaName!)),
                 ],
               ),
             ),
-          ),
-        ] else if (p.mediaUrl != null && p.mediaUrl!.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: Image(
-              image: CachedNetworkImageProvider(p.mediaUrl!),
-              fit: BoxFit.cover,
-              width: double.infinity,
-              height: 200,
-              errorBuilder: (_, _, _) => const SizedBox.shrink(),
-            ),
-          ),
-        ] else if (p.mediaBytes != null) ...[
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: Image.memory(
-              p.mediaBytes!,
-              fit: BoxFit.cover,
-              width: double.infinity,
-              height: 200,
-            ),
-          ),
-        ] else if (p.kind == 'Photo' || p.kind == 'Project') ...[
-          const SizedBox(height: 12),
-          const NetworkCover(category: 'Design', height: 165),
-        ],
-        if (p.kind == 'Video' && p.mediaName != null) ...[
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: ctx.lilacColor,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.movie_creation_outlined, color: Pal.purple),
-                const SizedBox(width: 10),
-                Expanded(child: Text(p.mediaName!)),
-              ],
-            ),
-          ),
-        ],
-        const SizedBox(height: 13),
-        if (p.reactions.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          secondary(
-            reactionCounts(p.reactions)
-                .entries
-                .map((e) => '${reactionLabel(e.key)} ${e.value}')
-                .join(' · '),
-          ),
-        ],
-        Wrap(
-          spacing: 6,
-          children: [
-            GestureDetector(
-              onLongPress: () => _showReactions(ctx, s, p),
-              child: TextButton.icon(
-                onPressed: () => s.toggleLike(p),
-                icon: Icon(
-                  p.liked ? Icons.favorite : Icons.favorite_border,
-                  size: 19,
-                  color: p.liked ? Colors.redAccent : Pal.muted,
-                ),
-                label: Text(
-                  s.uid != null && p.reactions[s.uid] != null
-                      ? '${reactionLabel(p.reactions[s.uid]!)} · ${p.likes}'
-                      : '${p.likes} Like',
-                ),
-              ),
-            ),
-            TextButton.icon(
-              onPressed: () => _showComments(ctx, s, p),
-              icon: const Icon(Icons.mode_comment_outlined, size: 19),
-              label: Text('${p.comments.length} Comment'),
-            ),
-            TextButton.icon(
-              onPressed: () => _showRepost(ctx, s, p),
-              icon: const Icon(
-                Icons.repeat_rounded,
-                size: 19,
-                color: Pal.muted,
-              ),
-              label: Text('${p.reposts} Repost'),
-            ),
-            TextButton.icon(
-              onPressed: () => _showSend(ctx, s, p),
-              icon: const Icon(Icons.send_rounded, size: 18),
-              label: const Text('Send'),
-            ),
-            IconButton(
-              tooltip: 'Bookmark',
-              onPressed: () => s.togglePostSave(p),
-              icon: Icon(p.saved ? Icons.bookmark : Icons.bookmark_border),
+          ],
+          const SizedBox(height: 13),
+          if (p.reactions.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            secondary(
+              reactionCounts(p.reactions).entries
+                  .map((e) => '${reactionLabel(e.key)} ${e.value}')
+                  .join(' · '),
             ),
           ],
-        ),
-        if (p.likedBy.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Row(
+          Wrap(
+            spacing: 6,
             children: [
-              for (final likerId in p.likedBy.take(8))
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: clickableAvatar(
-                    ctx,
-                    likerId == s.uid
-                        ? s.name
-                        : (s.members
-                                  .where((m) => m.uid == likerId)
-                                  .firstOrNull
-                                  ?.name ??
-                              'Talaash user'),
-                    radius: 13,
-                    uid: likerId,
-                    photoUrl: likerId == s.uid
-                        ? (s.photoUrl.isEmpty ? null : s.photoUrl)
-                        : s.members
-                              .where((m) => m.uid == likerId)
-                              .firstOrNull
-                              ?.photoUrl,
+              GestureDetector(
+                onLongPress: () => _showReactions(ctx, s, p),
+                child: TextButton.icon(
+                  onPressed: () => s.toggleLike(p),
+                  icon: Icon(
+                    p.liked ? Icons.favorite : Icons.favorite_border,
+                    size: 19,
+                    color: p.liked ? Colors.redAccent : Pal.muted,
+                  ),
+                  label: Text(
+                    s.uid != null && p.reactions[s.uid] != null
+                        ? '${reactionLabel(p.reactions[s.uid]!)} · ${p.likes}'
+                        : '${p.likes} Like',
                   ),
                 ),
-              secondary('liked this'),
+              ),
+              TextButton.icon(
+                onPressed: () => _showComments(ctx, s, p),
+                icon: const Icon(Icons.mode_comment_outlined, size: 19),
+                label: Text('${p.comments.length} Comment'),
+              ),
+              TextButton.icon(
+                onPressed: () => _showRepost(ctx, s, p),
+                icon: const Icon(
+                  Icons.repeat_rounded,
+                  size: 19,
+                  color: Pal.muted,
+                ),
+                label: Text('${p.reposts} Repost'),
+              ),
+              TextButton.icon(
+                onPressed: () => _showSend(ctx, s, p),
+                icon: const Icon(Icons.send_rounded, size: 18),
+                label: const Text('Send'),
+              ),
+              IconButton(
+                tooltip: 'Bookmark',
+                onPressed: () => s.togglePostSave(p),
+                icon: Icon(p.saved ? Icons.bookmark : Icons.bookmark_border),
+              ),
             ],
           ),
+          if (p.likedBy.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                for (final likerId in p.likedBy.take(8))
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: clickableAvatar(
+                      ctx,
+                      likerId == s.uid
+                          ? s.name
+                          : (s.members
+                                    .where((m) => m.uid == likerId)
+                                    .firstOrNull
+                                    ?.name ??
+                                'Talaash user'),
+                      radius: 13,
+                      uid: likerId,
+                      photoUrl: likerId == s.uid
+                          ? (s.photoUrl.isEmpty ? null : s.photoUrl)
+                          : s.members
+                                .where((m) => m.uid == likerId)
+                                .firstOrNull
+                                ?.photoUrl,
+                    ),
+                  ),
+                secondary('liked this'),
+              ],
+            ),
+          ],
         ],
-      ],
-    ),
-  );
+      ),
+    );
   }
 }
 
@@ -2066,19 +2113,20 @@ void _showSend(BuildContext ctx, TalaashStore s, TPost p) {
       builder: (sheet, setSheetState) {
         final q = query.trim().toLowerCase();
         final threadUids = {for (final t in s.chatThreads) t.otherUid};
-        final people = s.members
-            .where(
-              (m) =>
-                  m.uid != null &&
-                  !m.blocked &&
-                  (q.isEmpty || m.name.toLowerCase().contains(q)),
-            )
-            .toList()
-          ..sort((a, b) {
-            final at = threadUids.contains(a.uid) ? 0 : 1;
-            final bt = threadUids.contains(b.uid) ? 0 : 1;
-            return at != bt ? at - bt : a.name.compareTo(b.name);
-          });
+        final people =
+            s.members
+                .where(
+                  (m) =>
+                      m.uid != null &&
+                      !m.blocked &&
+                      (q.isEmpty || m.name.toLowerCase().contains(q)),
+                )
+                .toList()
+              ..sort((a, b) {
+                final at = threadUids.contains(a.uid) ? 0 : 1;
+                final bt = threadUids.contains(b.uid) ? 0 : 1;
+                return at != bt ? at - bt : a.name.compareTo(b.name);
+              });
         return Padding(
           padding: EdgeInsets.only(
             left: 16,
@@ -2135,10 +2183,7 @@ void _showSend(BuildContext ctx, TalaashStore s, TPost p) {
                                 Navigator.pop(sheet);
                                 final error = await s.sendPostToMember(m, p);
                                 if (ctx.mounted) {
-                                  toast(
-                                    ctx,
-                                    error ?? 'Post sent to ${m.name}',
-                                  );
+                                  toast(ctx, error ?? 'Post sent to ${m.name}');
                                 }
                               },
                             ),

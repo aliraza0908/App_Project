@@ -236,9 +236,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
             ),
             ListTile(
               leading: const Icon(Icons.block_outlined),
-              title: Text(
-                s.activeChatBlockedByMe ? 'Unblock' : 'Block',
-              ),
+              title: Text(s.activeChatBlockedByMe ? 'Unblock' : 'Block'),
               onTap: () {
                 Navigator.pop(sheet);
                 _confirmBlock(s.activeChatBlockedByMe);

@@ -10,20 +10,33 @@ import '../domain/payment_gateway.dart';
 class TestModePaymentGateway implements PaymentGateway {
   @override
   bool get isTestMode => true;
-  Future<void> _simulate() => Future<void>.delayed(const Duration(milliseconds: 600));
+  Future<void> _simulate() =>
+      Future<void>.delayed(const Duration(milliseconds: 600));
   @override
-  Future<void> fundEscrow({required String applicationId, required int amountPkr}) => _simulate();
+  Future<void> fundEscrow({
+    required String applicationId,
+    required int amountPkr,
+  }) => _simulate();
   @override
-  Future<void> releaseEscrow({required String applicationId, required int amountPkr}) => _simulate();
+  Future<void> releaseEscrow({
+    required String applicationId,
+    required int amountPkr,
+  }) => _simulate();
   @override
-  Future<void> refundEscrow({required String applicationId, required int amountPkr}) => _simulate();
+  Future<void> refundEscrow({
+    required String applicationId,
+    required int amountPkr,
+  }) => _simulate();
 }
 
 /// Stripe-ready gateway. Calls YOUR backend, which holds the Stripe
 /// secret key and creates/confirms PaymentIntents (test mode first:
 /// sk_test_/pk_test_). The app only ever sees the publishable key.
 class StripePaymentGateway implements PaymentGateway {
-  StripePaymentGateway({required this.backendUrl, required this.publishableKey});
+  StripePaymentGateway({
+    required this.backendUrl,
+    required this.publishableKey,
+  });
   final String backendUrl;
   final String publishableKey;
 
@@ -41,19 +54,27 @@ class StripePaymentGateway implements PaymentGateway {
       }),
     );
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw PaymentException('Payment $action failed (${response.statusCode}). Please try again.');
+      throw PaymentException(
+        'Payment $action failed (${response.statusCode}). Please try again.',
+      );
     }
   }
 
   @override
-  Future<void> fundEscrow({required String applicationId, required int amountPkr}) =>
-      _call('fund', applicationId, amountPkr);
+  Future<void> fundEscrow({
+    required String applicationId,
+    required int amountPkr,
+  }) => _call('fund', applicationId, amountPkr);
   @override
-  Future<void> releaseEscrow({required String applicationId, required int amountPkr}) =>
-      _call('release', applicationId, amountPkr);
+  Future<void> releaseEscrow({
+    required String applicationId,
+    required int amountPkr,
+  }) => _call('release', applicationId, amountPkr);
   @override
-  Future<void> refundEscrow({required String applicationId, required int amountPkr}) =>
-      _call('refund', applicationId, amountPkr);
+  Future<void> refundEscrow({
+    required String applicationId,
+    required int amountPkr,
+  }) => _call('refund', applicationId, amountPkr);
 }
 
 /// Automated JazzCash / Easypaisa merchant gateway (structure ready).
@@ -74,7 +95,8 @@ class MerchantWalletGateway implements PaymentGateway {
   final String method; // jazzcash | easypaisa
 
   @override
-  bool get isTestMode => backendUrl.contains('sandbox') || backendUrl.contains('test');
+  bool get isTestMode =>
+      backendUrl.contains('sandbox') || backendUrl.contains('test');
 
   Future<void> _call(String action, String applicationId, int amountPkr) async {
     final response = await http.post(
@@ -88,19 +110,26 @@ class MerchantWalletGateway implements PaymentGateway {
     );
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw PaymentException(
-          'Payment $action failed (${response.statusCode}). Please try again.');
+        'Payment $action failed (${response.statusCode}). Please try again.',
+      );
     }
   }
 
   @override
-  Future<void> fundEscrow({required String applicationId, required int amountPkr}) =>
-      _call('fund', applicationId, amountPkr);
+  Future<void> fundEscrow({
+    required String applicationId,
+    required int amountPkr,
+  }) => _call('fund', applicationId, amountPkr);
   @override
-  Future<void> releaseEscrow({required String applicationId, required int amountPkr}) =>
-      _call('release', applicationId, amountPkr);
+  Future<void> releaseEscrow({
+    required String applicationId,
+    required int amountPkr,
+  }) => _call('release', applicationId, amountPkr);
   @override
-  Future<void> refundEscrow({required String applicationId, required int amountPkr}) =>
-      _call('refund', applicationId, amountPkr);
+  Future<void> refundEscrow({
+    required String applicationId,
+    required int amountPkr,
+  }) => _call('refund', applicationId, amountPkr);
 }
 
 /// Picks Stripe when configured via --dart-define, else test mode.
@@ -108,7 +137,10 @@ PaymentGateway defaultPaymentGateway() {
   const backendUrl = String.fromEnvironment('STRIPE_BACKEND_URL');
   const publishableKey = String.fromEnvironment('STRIPE_PUBLISHABLE_KEY');
   if (backendUrl.isNotEmpty && publishableKey.isNotEmpty) {
-    return StripePaymentGateway(backendUrl: backendUrl, publishableKey: publishableKey);
+    return StripePaymentGateway(
+      backendUrl: backendUrl,
+      publishableKey: publishableKey,
+    );
   }
   return TestModePaymentGateway();
 }

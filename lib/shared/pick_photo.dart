@@ -2,10 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 
-typedef PhotoPicker = Future<XFile?> Function(
-    ImageSource source, double maxSide);
-typedef PhotoCropper = Future<XFile?> Function(
-    String path, int maxSide, int quality);
+typedef PhotoPicker =
+    Future<XFile?> Function(ImageSource source, double maxSide);
+typedef PhotoCropper =
+    Future<XFile?> Function(String path, int maxSide, int quality);
 
 /// Picks a photo, lets the user crop it, and returns a compressed JPG.
 /// Resizing and compression run in native code, so the UI does not hang.

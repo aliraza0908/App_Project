@@ -76,9 +76,7 @@ class SettingsPage extends StatelessWidget {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.tune_rounded),
                 title: const Text('Opportunity preferences & alerts'),
-                subtitle: Text(
-                  s.oppAlerts ? 'Alerts on' : 'Alerts off',
-                ),
+                subtitle: Text(s.oppAlerts ? 'Alerts on' : 'Alerts off'),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => Nav.go(context, 'opportunities'),
               ),
@@ -208,41 +206,45 @@ class SettingsPage extends StatelessWidget {
         title: const Text('Delete account?'),
         content: SingleChildScrollView(
           child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'This permanently deletes your Talaash account. This cannot be undone.',
-            ),
-            const SizedBox(height: 10),
-            const Text('Deleted immediately:',
-                style: TextStyle(fontWeight: FontWeight.bold)),
-            for (final item in accountDeletionRemoves) Text('• $item'),
-            const SizedBox(height: 10),
-            const Text('Kept for payment records:',
-                style: TextStyle(fontWeight: FontWeight.bold)),
-            for (final item in accountDeletionRetains) Text('• $item'),
-            const SizedBox(height: 14),
-            if (hasPassword)
-              TextField(
-                controller: passwordController,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Enter your password to confirm',
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'This permanently deletes your Talaash account. This cannot be undone.',
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Deleted immediately:',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              for (final item in accountDeletionRemoves) Text('• $item'),
+              const SizedBox(height: 10),
+              const Text(
+                'Kept for payment records:',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              for (final item in accountDeletionRetains) Text('• $item'),
+              const SizedBox(height: 14),
+              if (hasPassword)
+                TextField(
+                  controller: passwordController,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Enter your password to confirm',
+                  ),
+                )
+              else
+                Text(
+                  'You signed in with $providerName, so there is no password to enter. Tap Delete and confirm with $providerName to prove this is your account.',
                 ),
-              )
-            else
-              Text(
-                'You signed in with $providerName, so there is no password to enter. Tap Delete and confirm with $providerName to prove this is your account.',
+              const SizedBox(height: 14),
+              TextField(
+                controller: confirmController,
+                decoration: const InputDecoration(
+                  labelText: 'Type DELETE to confirm',
+                ),
               ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: confirmController,
-              decoration: const InputDecoration(
-                labelText: 'Type DELETE to confirm',
-              ),
-            ),
-          ],
+            ],
           ),
         ),
         actions: [

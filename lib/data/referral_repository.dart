@@ -116,8 +116,10 @@ class ReferralRepository extends FirestoreRepository {
     if (status == 'pending' || status == 'rejected') return false;
     final company = user['companyStatus'] as String?;
     if (company == 'pending' || company == 'rejected') return false;
-    return user['emailVerified'] == true || status == 'approved' ||
-        status == 'verified' || user['verified'] == true;
+    return user['emailVerified'] == true ||
+        status == 'approved' ||
+        status == 'verified' ||
+        user['verified'] == true;
   }
 
   /// Sync badge + Premium days from the real verified, unflagged count.
@@ -125,7 +127,8 @@ class ReferralRepository extends FirestoreRepository {
   Future<int> syncRewards(String uid) async {
     final rows = await myReferrals(uid);
     final countable = rows.where(
-      (r) => r['flagStatus'] == 'clear' || r['flagStatus'] == 'cleared_by_admin',
+      (r) =>
+          r['flagStatus'] == 'clear' || r['flagStatus'] == 'cleared_by_admin',
     );
     var verified = 0;
     for (final row in countable) {
@@ -223,8 +226,8 @@ class ReferralRepository extends FirestoreRepository {
         }
         final referredId = data['referredId'] as String?;
         if (referredId == null) continue;
-        final user =
-            (await db.collection('users').doc(referredId).get()).data();
+        final user = (await db.collection('users').doc(referredId).get())
+            .data();
         if (isVerifiedProfile(user)) verified++;
       }
       final u = doc.data();

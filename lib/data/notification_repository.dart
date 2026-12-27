@@ -7,35 +7,46 @@ class NotificationRepository extends FirestoreRepository {
   CollectionReference<Map<String, dynamic>> _col(String uid) =>
       db.collection('users').doc(uid).collection('notifications');
 
-  Stream<List<Map<String, dynamic>>> watchNotifications(String uid) =>
-      _col(uid).limit(100).snapshots().map((snap) => sortedByCreatedDesc(
-          snap.docs.map(withId).where((d) => d['read'] != true).toList()));
+  Stream<List<Map<String, dynamic>>> watchNotifications(String uid) => _col(uid)
+      .limit(100)
+      .snapshots()
+      .map(
+        (snap) => sortedByCreatedDesc(
+          snap.docs.map(withId).where((d) => d['read'] != true).toList(),
+        ),
+      );
 
   /// All recent notifications including read ones (the list shows
   /// unread highlighted, read dimmed — LinkedIn-style).
   Stream<List<Map<String, dynamic>>> watchAllNotifications(String uid) =>
-      _col(uid).limit(100).snapshots().map(
-          (snap) => sortedByCreatedDesc(snap.docs.map(withId).toList()));
+      _col(uid)
+          .limit(100)
+          .snapshots()
+          .map((snap) => sortedByCreatedDesc(snap.docs.map(withId).toList()));
 
   Future<void> markRead(String uid, String id) =>
       _col(uid).doc(id).update({'read': true});
 
-  Future<void> deleteOne(String uid, String id) =>
-      _col(uid).doc(id).delete();
+  Future<void> deleteOne(String uid, String id) => _col(uid).doc(id).delete();
 
-  Future<void> add(String uid, String title,
-          {String route = '/notifications', String? actorId,
-           String? actorName, String? actorPhoto, String? type}) =>
-      _col(uid).add({
-        'title': title,
-        'route': route,
-        'actorId': actorId,
-        'actorName': actorName,
-        'actorPhoto': actorPhoto,
-        'type': ?type,
-        'read': false,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+  Future<void> add(
+    String uid,
+    String title, {
+    String route = '/notifications',
+    String? actorId,
+    String? actorName,
+    String? actorPhoto,
+    String? type,
+  }) => _col(uid).add({
+    'title': title,
+    'route': route,
+    'actorId': actorId,
+    'actorName': actorName,
+    'actorPhoto': actorPhoto,
+    'type': ?type,
+    'read': false,
+    'createdAt': FieldValue.serverTimestamp(),
+  });
 
   /// Claims today's follower-notification slots for [authorId]:
   /// returns the followers who may be notified now (not muted,

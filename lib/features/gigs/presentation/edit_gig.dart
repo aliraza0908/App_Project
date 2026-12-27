@@ -11,12 +11,25 @@ class EditGigPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final gig = ModalRoute.of(context)?.settings.arguments;
     if (gig is Gig) return GigFormScreen(initial: gig);
-    return TPage(title: 'Edit gig', tag: 'STUDENT / MY GIGS', children: [
-      TCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        secondary('Choose a gig from My Gigs to edit it.'),
-        space,
-        TButton('Go to My Gigs', icon: Icons.list_alt, onTap: () => Nav.go(context, 'my_gigs')),
-      ])),
-    ]);
+    return TPage(
+      title: 'Edit gig',
+      tag: 'STUDENT / MY GIGS',
+      children: [
+        TCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              secondary('Choose a gig from My Gigs to edit it.'),
+              space,
+              TButton(
+                'Go to My Gigs',
+                icon: Icons.list_alt,
+                onTap: () => Nav.go(context, 'my_gigs'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 }

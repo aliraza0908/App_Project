@@ -33,10 +33,21 @@ void main() {
 
   test('Editing a gig changes an item instead of creating a duplicate', () {
     final store = TalaashStore();
-    store.createGig('Flutter UI', 'Development', 12000, 'A gig description with length');
+    store.createGig(
+      'Flutter UI',
+      'Development',
+      12000,
+      'A gig description with length',
+    );
     final count = store.gigs.length;
     final gig = store.gigs.first;
-    store.editGig(gig, 'Improved Flutter UI', 'Development', 22000, 'An edited description with valid length');
+    store.editGig(
+      gig,
+      'Improved Flutter UI',
+      'Development',
+      22000,
+      'An edited description with valid length',
+    );
     expect(store.gigs.length, count);
     expect(gig.price, 22000);
     store.dispose();
@@ -44,8 +55,14 @@ void main() {
 
   test('Portfolio and chat actions change local state', () {
     final store = TalaashStore();
-    store.addPortfolio('Design System', description: 'Design tokens and UI patterns');
-    expect(store.portfolioDetails['Design System'], 'Design tokens and UI patterns');
+    store.addPortfolio(
+      'Design System',
+      description: 'Design tokens and UI patterns',
+    );
+    expect(
+      store.portfolioDetails['Design System'],
+      'Design tokens and UI patterns',
+    );
     store.sendMessage('Hello, I am interested in this gig.');
     expect(store.chats.last.mine, true);
     store.dispose();

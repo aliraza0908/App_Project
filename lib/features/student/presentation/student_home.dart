@@ -49,6 +49,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
     _scrollController.dispose();
     super.dispose();
   }
+
   // Cached so rebuilds do not resubscribe the Firestore streams.
   late final _profilesStream = MemberDirectory.watchProfiles();
   late final _graphStream = NetworkRepository.instance.watchGraph();

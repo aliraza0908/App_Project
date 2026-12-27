@@ -13,10 +13,7 @@ void main() {
     });
     test('fixed reasons compose as-is, note appended when given', () {
       expect(
-        VerificationRejection.compose(
-          VerificationRejection.blurryPhoto,
-          '',
-        ),
+        VerificationRejection.compose(VerificationRejection.blurryPhoto, ''),
         'Blurry photo',
       );
       expect(
@@ -131,8 +128,14 @@ void main() {
       expect(rules, contains('allow update: if false;'));
     });
     test('withdrawn card stays browse-only in rules', () {
-      expect(rules, contains("data.get('verificationMethod', '') == 'student_card'"));
-      expect(rules, contains("data.get('verificationStatus', '') != 'verified'"));
+      expect(
+        rules,
+        contains("data.get('verificationMethod', '') == 'student_card'"),
+      );
+      expect(
+        rules,
+        contains("data.get('verificationStatus', '') != 'verified'"),
+      );
     });
     test('admin reject requires a selected reason', () {
       expect(rules, contains('Blurry photo|Old or expired card'));
@@ -141,8 +144,10 @@ void main() {
     test('post, message and application creates need canInteract', () {
       // posts create, applications create, chat + message create,
       // follows and endorsements create.
-      expect('allow create: if canInteract()'.allMatches(rules).length,
-          greaterThanOrEqualTo(6));
+      expect(
+        'allow create: if canInteract()'.allMatches(rules).length,
+        greaterThanOrEqualTo(6),
+      );
     });
     test('ownership: only author/owner edits or deletes content', () {
       expect(rules, contains('resource.data.authorId == request.auth.uid'));

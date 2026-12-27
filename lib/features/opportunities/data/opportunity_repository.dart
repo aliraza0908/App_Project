@@ -34,8 +34,11 @@ class OpportunityRepository extends FirestoreRepository {
 
   /// Public list source: approved only. Expired items are removed
   /// by [publicOpportunities] before display (auto-hide).
-  Stream<List<Opportunity>> watchApproved() =>
-      _col.where('status', isEqualTo: 'approved').limit(100).snapshots().map(_sorted);
+  Stream<List<Opportunity>> watchApproved() => _col
+      .where('status', isEqualTo: 'approved')
+      .limit(100)
+      .snapshots()
+      .map(_sorted);
 
   /// One opportunity, live (detail screen). Rules allow reading it
   /// when approved, or by its owner / an admin in any state.
@@ -432,14 +435,18 @@ class OpportunityRepository extends FirestoreRepository {
     });
     if (applicantId.isEmpty) return;
     try {
-      await db.collection('users').doc(applicantId).collection('notifications').add({
-        'title': status == 'Viewed'
-            ? 'Your application for "$opportunityTitle" was viewed by the company'
-            : 'Your application for "$opportunityTitle" is now $status',
-        'read': false,
-        'route': '/opportunities',
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+      await db
+          .collection('users')
+          .doc(applicantId)
+          .collection('notifications')
+          .add({
+            'title': status == 'Viewed'
+                ? 'Your application for "$opportunityTitle" was viewed by the company'
+                : 'Your application for "$opportunityTitle" is now $status',
+            'read': false,
+            'route': '/opportunities',
+            'createdAt': FieldValue.serverTimestamp(),
+          });
     } catch (_) {}
   }
 }

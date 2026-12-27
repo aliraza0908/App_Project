@@ -15,9 +15,18 @@
 /// test mode — no real money moves, and the UI labels it clearly.
 abstract class PaymentGateway {
   bool get isTestMode;
-  Future<void> fundEscrow({required String applicationId, required int amountPkr});
-  Future<void> releaseEscrow({required String applicationId, required int amountPkr});
-  Future<void> refundEscrow({required String applicationId, required int amountPkr});
+  Future<void> fundEscrow({
+    required String applicationId,
+    required int amountPkr,
+  });
+  Future<void> releaseEscrow({
+    required String applicationId,
+    required int amountPkr,
+  });
+  Future<void> refundEscrow({
+    required String applicationId,
+    required int amountPkr,
+  });
 }
 
 class PaymentException implements Exception {
@@ -29,11 +38,11 @@ class PaymentException implements Exception {
 
 /// Valid escrow transitions; anything else is rejected.
 bool canTransitionPayment(String from, String to) => switch ((from, to)) {
-      ('pending', 'pending_verification') => true,
-      ('pending_verification', 'funded') => true,
-      ('pending_verification', 'pending') => true,
-      ('pending', 'funded') => true,
-      ('funded', 'released') => true,
-      ('funded', 'refunded') => true,
-      _ => false,
-    };
+  ('pending', 'pending_verification') => true,
+  ('pending_verification', 'funded') => true,
+  ('pending_verification', 'pending') => true,
+  ('pending', 'funded') => true,
+  ('funded', 'released') => true,
+  ('funded', 'refunded') => true,
+  _ => false,
+};

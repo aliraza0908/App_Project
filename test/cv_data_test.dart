@@ -5,9 +5,10 @@ import 'package:talaash_app/shared/models/app_entities.dart';
 void main() {
   test('empty contact details and sections are left out', () {
     const cv = CvData(
-        name: 'Sara',
-        email: 's@x.com',
-        education: [ProfileEntry(title: 'BSCS')]);
+      name: 'Sara',
+      email: 's@x.com',
+      education: [ProfileEntry(title: 'BSCS')],
+    );
     expect(cv.contactLine, 's@x.com');
     expect(cv.sections.keys, ['Education']);
   });

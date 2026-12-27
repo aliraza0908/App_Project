@@ -113,10 +113,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
                   final pref =
                       prefSnap.data?.digest ?? DigestPreference.instant;
                   final alerts = snap.data!
-                      .where((a) => notificationVisibleInList(
-                            type: a['type'] as String?,
-                            pref: pref,
-                          ))
+                      .where(
+                        (a) => notificationVisibleInList(
+                          type: a['type'] as String?,
+                          pref: pref,
+                        ),
+                      )
                       .where(
                         (a) => notificationMatchesFilter(
                           _filter,
@@ -135,10 +137,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                         children: [
                           for (final entry in const [
                             (NotificationFilter.all, 'All'),
-                            (
-                              NotificationFilter.opportunities,
-                              'Opportunities',
-                            ),
+                            (NotificationFilter.opportunities, 'Opportunities'),
                             (NotificationFilter.myPosts, 'My posts'),
                             (NotificationFilter.mentions, 'Mentions'),
                           ])
@@ -161,136 +160,145 @@ class _NotificationsPageState extends State<NotificationsPage> {
                           ),
                         ),
                       for (final alert in alerts) ...[
-                        Builder(builder: (_) {
-                          final bucket = digestBucket(
-                            at: (alert['createdAt'] as Timestamp?)?.toDate() ??
-                                DateTime.now(),
-                            now: DateTime.now(),
-                            pref: pref,
-                          );
-                          if (bucket == lastBucket || bucket.isEmpty) {
-                            return const SizedBox.shrink();
-                          }
-                          lastBucket = bucket;
-                          return sectionHeader(bucket);
-                        }),
-                    Builder(builder: (_) {
-                      final unread = alert['read'] != true;
-                      final id = alert['_id'] as String?;
-                      return TCard(
-                        color: unread
-                            ? Pal.tealDeep.withValues(alpha: .08)
-                            : context.surfaceColor,
-                        child: ListTile(
-                          leading: Stack(
-                            children: [
-                              alert['actorId'] != null
-                                  ? clickableAvatar(
-                                      context,
-                                      alert['actorName'] as String? ??
-                                          'Talaash',
-                                      radius: 20,
-                                      photoUrl:
-                                          alert['actorPhoto'] as String?,
-                                      uid: alert['actorId'] as String?,
-                                    )
-                                  : Icon(
-                                      _typeIcon(alert['type'] as String?),
-                                      color: Pal.olive,
+                        Builder(
+                          builder: (_) {
+                            final bucket = digestBucket(
+                              at:
+                                  (alert['createdAt'] as Timestamp?)
+                                      ?.toDate() ??
+                                  DateTime.now(),
+                              now: DateTime.now(),
+                              pref: pref,
+                            );
+                            if (bucket == lastBucket || bucket.isEmpty) {
+                              return const SizedBox.shrink();
+                            }
+                            lastBucket = bucket;
+                            return sectionHeader(bucket);
+                          },
+                        ),
+                        Builder(
+                          builder: (_) {
+                            final unread = alert['read'] != true;
+                            final id = alert['_id'] as String?;
+                            return TCard(
+                              color: unread
+                                  ? Pal.tealDeep.withValues(alpha: .08)
+                                  : context.surfaceColor,
+                              child: ListTile(
+                                leading: Stack(
+                                  children: [
+                                    alert['actorId'] != null
+                                        ? clickableAvatar(
+                                            context,
+                                            alert['actorName'] as String? ??
+                                                'Talaash',
+                                            radius: 20,
+                                            photoUrl:
+                                                alert['actorPhoto'] as String?,
+                                            uid: alert['actorId'] as String?,
+                                          )
+                                        : Icon(
+                                            _typeIcon(alert['type'] as String?),
+                                            color: Pal.olive,
+                                          ),
+                                    Positioned(
+                                      right: -2,
+                                      bottom: -2,
+                                      child: Icon(
+                                        _typeIcon(alert['type'] as String?),
+                                        size: 14,
+                                        color: Pal.tealDeep,
+                                      ),
                                     ),
-                              Positioned(
-                                right: -2,
-                                bottom: -2,
-                                child: Icon(
-                                  _typeIcon(alert['type'] as String?),
-                                  size: 14,
-                                  color: Pal.tealDeep,
+                                  ],
                                 ),
-                              ),
-                            ],
-                          ),
-                          title: Text(
-                            alert['title'] as String? ?? '',
-                            style: TextStyle(
-                              fontWeight: unread
-                                  ? FontWeight.w900
-                                  : FontWeight.w600,
-                            ),
-                          ),
-                          subtitle: Text(
-                            [
-                              if (unread) 'New',
-                              relativeTime(
-                                (alert['createdAt'] as Timestamp?)
-                                    ?.toDate(),
-                              ),
-                            ].where((x) => x.isNotEmpty).join(' · '),
-                          ),
-                          trailing: Wrap(
-                            spacing: 2,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              if (unread)
-                                Container(
-                                  width: 10,
-                                  height: 10,
-                                  decoration: const BoxDecoration(
-                                    color: Pal.tealDeep,
-                                    shape: BoxShape.circle,
+                                title: Text(
+                                  alert['title'] as String? ?? '',
+                                  style: TextStyle(
+                                    fontWeight: unread
+                                        ? FontWeight.w900
+                                        : FontWeight.w600,
                                   ),
                                 ),
-                              PopupMenuButton<String>(
-                                tooltip: 'Notification actions',
-                                onSelected: (v) {
-                                  if (id == null) return;
-                                  if (v == 'delete') {
-                                    s.deleteNotification(id);
-                                    toast(context, 'Notification deleted');
-                                  } else if (v == 'read') {
+                                subtitle: Text(
+                                  [
+                                    if (unread) 'New',
+                                    relativeTime(
+                                      (alert['createdAt'] as Timestamp?)
+                                          ?.toDate(),
+                                    ),
+                                  ].where((x) => x.isNotEmpty).join(' · '),
+                                ),
+                                trailing: Wrap(
+                                  spacing: 2,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    if (unread)
+                                      Container(
+                                        width: 10,
+                                        height: 10,
+                                        decoration: const BoxDecoration(
+                                          color: Pal.tealDeep,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                    PopupMenuButton<String>(
+                                      tooltip: 'Notification actions',
+                                      onSelected: (v) {
+                                        if (id == null) return;
+                                        if (v == 'delete') {
+                                          s.deleteNotification(id);
+                                          toast(
+                                            context,
+                                            'Notification deleted',
+                                          );
+                                        } else if (v == 'read') {
+                                          s.markNotificationRead(id);
+                                        }
+                                      },
+                                      itemBuilder: (_) => [
+                                        if (unread)
+                                          const PopupMenuItem(
+                                            value: 'read',
+                                            child: Text('Mark as read'),
+                                          ),
+                                        const PopupMenuItem(
+                                          value: 'delete',
+                                          child: Text('Delete notification'),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                                onTap: () {
+                                  if (id != null && unread) {
                                     s.markNotificationRead(id);
                                   }
+                                  _open(
+                                    context,
+                                    alert['route'] as String?,
+                                    actorId: alert['actorId'] as String?,
+                                  );
                                 },
-                                itemBuilder: (_) => [
-                                  if (unread)
-                                    const PopupMenuItem(
-                                      value: 'read',
-                                      child: Text('Mark as read'),
-                                    ),
-                                  const PopupMenuItem(
-                                    value: 'delete',
-                                    child: Text('Delete notification'),
-                                  ),
-                                ],
                               ),
-                            ],
-                          ),
-                          onTap: () {
-                            if (id != null && unread) {
-                              s.markNotificationRead(id);
-                            }
-                            _open(
-                              context,
-                              alert['route'] as String?,
-                              actorId: alert['actorId'] as String?,
                             );
                           },
                         ),
-                      );
-                    }),
                       ],
-                  if (alerts.isEmpty)
-                    const EmptyState(
-                      icon: Icons.notifications_none_rounded,
-                      title: 'You are all caught up',
-                      message:
-                          'New applications, messages and activity will appear here.',
-                    ),
-                  if (alerts.isNotEmpty)
-                    TButton(
-                      'Mark all as read',
-                      onTap: s.markAlertsRead,
-                      icon: Icons.done_all,
-                    ),
+                      if (alerts.isEmpty)
+                        const EmptyState(
+                          icon: Icons.notifications_none_rounded,
+                          title: 'You are all caught up',
+                          message:
+                              'New applications, messages and activity will appear here.',
+                        ),
+                      if (alerts.isNotEmpty)
+                        TButton(
+                          'Mark all as read',
+                          onTap: s.markAlertsRead,
+                          icon: Icons.done_all,
+                        ),
                     ],
                   );
                 },

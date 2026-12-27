@@ -101,7 +101,11 @@ class MessagesPage extends StatelessWidget {
                                   if (opened) {
                                     Nav.go(context, 'chat_conversation');
                                   } else {
-                                    toast(context, s.lastWriteError ?? 'Could not open this conversation.');
+                                    toast(
+                                      context,
+                                      s.lastWriteError ??
+                                          'Could not open this conversation.',
+                                    );
                                   }
                                 },
                               ),

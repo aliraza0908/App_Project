@@ -29,13 +29,13 @@ class FakeAuthRepository implements AuthRepository {
   Future<AppUser> signIn(String email, String password) =>
       throw UnimplementedError();
   @override
-  Future<void> signUp(
-          {required String name,
-          required String email,
-          required String password,
-          required String role,
-          Map<String, dynamic> profile = const {}}) =>
-      throw UnimplementedError();
+  Future<void> signUp({
+    required String name,
+    required String email,
+    required String password,
+    required String role,
+    Map<String, dynamic> profile = const {},
+  }) => throw UnimplementedError();
   @override
   Future<SocialSignInResult> signInWithGoogle() async {
     if (googleError != null) throw googleError!;
@@ -50,11 +50,12 @@ class FakeAuthRepository implements AuthRepository {
         email: 'apple@example.com',
         provider: 'apple',
         user: AppUser(
-            uid: 'u2',
-            name: 'Apple User',
-            email: 'apple@example.com',
-            role: 'client',
-            emailVerified: true),
+          uid: 'u2',
+          name: 'Apple User',
+          email: 'apple@example.com',
+          role: 'client',
+          emailVerified: true,
+        ),
       );
   @override
   Future<SocialSignInResult> signInWithGitHub() async =>
@@ -68,11 +69,12 @@ class FakeAuthRepository implements AuthRepository {
   Future<AppUser> completeSocialSignUp(String role) async {
     completedRole = role;
     return AppUser(
-        uid: 'u1',
-        name: 'Test User',
-        email: 'test@example.com',
-        role: role == 'client' ? 'client' : 'student',
-        emailVerified: true);
+      uid: 'u1',
+      name: 'Test User',
+      email: 'test@example.com',
+      role: role == 'client' ? 'client' : 'student',
+      emailVerified: true,
+    );
   }
 
   @override
@@ -88,18 +90,18 @@ class FakeAuthRepository implements AuthRepository {
 }
 
 AuthViewModel vmFor(FakeAuthRepository repo) => AuthViewModel(
-      signIn: SignIn(repo),
-      signUp: SignUp(repo),
-      sendReset: SendPasswordReset(repo),
-      checkVerified: CheckEmailVerified(repo),
-      signOut: SignOut(repo),
-      resendVerification: ResendVerification(repo),
-      deleteAccount: DeleteAccount(repo),
-      signInWithGoogle: SignInWithGoogle(repo),
-      signInWithApple: SignInWithApple(repo),
-      signInWithGitHub: SignInWithGitHub(repo),
-      completeSocialSignUp: CompleteSocialSignUp(repo),
-    );
+  signIn: SignIn(repo),
+  signUp: SignUp(repo),
+  sendReset: SendPasswordReset(repo),
+  checkVerified: CheckEmailVerified(repo),
+  signOut: SignOut(repo),
+  resendVerification: ResendVerification(repo),
+  deleteAccount: DeleteAccount(repo),
+  signInWithGoogle: SignInWithGoogle(repo),
+  signInWithApple: SignInWithApple(repo),
+  signInWithGitHub: SignInWithGitHub(repo),
+  completeSocialSignUp: CompleteSocialSignUp(repo),
+);
 
 void main() {
   test('forgot password sends reset to the entered email', () async {
@@ -154,7 +156,8 @@ void main() {
     test('cancelled popup maps to a calm message', () {
       expect(
         AuthRepositoryImpl.message(
-            FirebaseAuthException(code: 'popup-closed-by-user')),
+          FirebaseAuthException(code: 'popup-closed-by-user'),
+        ),
         'Sign-in was cancelled.',
       );
     });

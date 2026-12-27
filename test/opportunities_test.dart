@@ -294,8 +294,10 @@ void main() {
       expect(deadlineReminderWindow(DateTime(2027, 1, 22, 12), now), 2);
       expect(deadlineReminderWindow(DateTime(2027, 1, 21, 12), now), 1);
       expect(deadlineReminderWindow(DateTime(2027, 2, 1), now), 0);
-      expect(whatsappReminderLink('Internship', DateTime(2027, 2, 1)),
-          startsWith('https://wa.me/?text='));
+      expect(
+        whatsappReminderLink('Internship', DateTime(2027, 2, 1)),
+        startsWith('https://wa.me/?text='),
+      );
     });
   });
 }

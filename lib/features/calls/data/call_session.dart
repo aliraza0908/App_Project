@@ -31,44 +31,45 @@ class CallSession extends ChangeNotifier {
   Timer? _ringTimer;
 
   Future<void> startOutgoing(Call draft) => _guard(() async {
-        _isCaller = true;
-        if (!await _openMedia()) return;
-        final offer = await _peer!.createOffer();
-        await _peer!.setLocalDescription(offer);
-        final id = await repository.start(Call(
-          id: '',
-          callerId: draft.callerId,
-          calleeId: draft.calleeId,
-          callerName: draft.callerName,
-          calleeName: draft.calleeName,
-          video: video,
-          offer: offer.toMap(),
-        ));
-        // The user hung up while the call was still being saved.
-        if (_closed) return repository.finish(id, CallStatus.missed);
-        _callId = id;
-        for (final candidate in _pending) {
-          await repository.addCandidate(id,
-              fromCaller: true, candidate: candidate);
-        }
-        _pending.clear();
-        _setStatus('Ringing…');
-        _ringTimer = Timer(const Duration(seconds: 45), () => end('No answer'));
-        _watch(id);
-      });
+    _isCaller = true;
+    if (!await _openMedia()) return;
+    final offer = await _peer!.createOffer();
+    await _peer!.setLocalDescription(offer);
+    final id = await repository.start(
+      Call(
+        id: '',
+        callerId: draft.callerId,
+        calleeId: draft.calleeId,
+        callerName: draft.callerName,
+        calleeName: draft.calleeName,
+        video: video,
+        offer: offer.toMap(),
+      ),
+    );
+    // The user hung up while the call was still being saved.
+    if (_closed) return repository.finish(id, CallStatus.missed);
+    _callId = id;
+    for (final candidate in _pending) {
+      await repository.addCandidate(id, fromCaller: true, candidate: candidate);
+    }
+    _pending.clear();
+    _setStatus('Ringing…');
+    _ringTimer = Timer(const Duration(seconds: 45), () => end('No answer'));
+    _watch(id);
+  });
 
   Future<void> answer(Call call) => _guard(() async {
-        _callId = call.id;
-        _watch(call.id);
-        if (!await _openMedia()) return;
-        await _peer!.setRemoteDescription(_description(call.offer!));
-        _listenCandidates(call.id);
-        final answer = await _peer!.createAnswer();
-        await _peer!.setLocalDescription(answer);
-        if (_closed) return;
-        await repository.accept(call.id, answer.toMap());
-        _answered = true;
-      });
+    _callId = call.id;
+    _watch(call.id);
+    if (!await _openMedia()) return;
+    await _peer!.setRemoteDescription(_description(call.offer!));
+    _listenCandidates(call.id);
+    final answer = await _peer!.createAnswer();
+    await _peer!.setLocalDescription(answer);
+    if (_closed) return;
+    await repository.accept(call.id, answer.toMap());
+    _answered = true;
+  });
 
   Future<void> _guard(Future<void> Function() action) async {
     try {
@@ -97,9 +98,7 @@ class CallSession extends ChangeNotifier {
       return false;
     }
     localView.srcObject = _media;
-    final peer = await createPeerConnection({
-      'iceServers': iceServers(),
-    });
+    final peer = await createPeerConnection({'iceServers': iceServers()});
     _peer = peer;
     peer.onTrack = (event) {
       if (event.streams.isEmpty) return;
@@ -124,8 +123,7 @@ class CallSession extends ChangeNotifier {
     peer.onConnectionState = (state) {
       if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
         _setStatus('Connected');
-      } else if (state ==
-          RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+      } else if (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
         end('Connection lost');
       }
     };
@@ -137,31 +135,40 @@ class CallSession extends ChangeNotifier {
     return true;
   }
 
-  void _watch(String id) => _subs.add(repository.watch(id).listen((call) async {
-        if (call == null || _closed) return;
-        if (call.status == CallStatus.accepted &&
-            _isCaller &&
-            !_answerApplied &&
-            call.answer != null) {
-          _answerApplied = true;
-          _answered = true;
-          _ringTimer?.cancel();
-          await _peer!.setRemoteDescription(_description(call.answer!));
-          _listenCandidates(id);
-        } else if (call.status == CallStatus.declined) {
-          await end('Call declined');
-        } else if (call.status == CallStatus.ended ||
-            call.status == CallStatus.missed) {
-          await end('Call ended');
-        }
-      }));
+  void _watch(String id) => _subs.add(
+    repository.watch(id).listen((call) async {
+      if (call == null || _closed) return;
+      if (call.status == CallStatus.accepted &&
+          _isCaller &&
+          !_answerApplied &&
+          call.answer != null) {
+        _answerApplied = true;
+        _answered = true;
+        _ringTimer?.cancel();
+        await _peer!.setRemoteDescription(_description(call.answer!));
+        _listenCandidates(id);
+      } else if (call.status == CallStatus.declined) {
+        await end('Call declined');
+      } else if (call.status == CallStatus.ended ||
+          call.status == CallStatus.missed) {
+        await end('Call ended');
+      }
+    }),
+  );
 
-  void _listenCandidates(String id) => _subs.add(repository
-      .watchCandidates(id, fromCaller: !_isCaller)
-      .listen((c) => _peer?.addCandidate(RTCIceCandidate(
-          c['candidate'] as String?,
-          c['sdpMid'] as String?,
-          c['sdpMLineIndex'] as int?))));
+  void _listenCandidates(String id) => _subs.add(
+    repository
+        .watchCandidates(id, fromCaller: !_isCaller)
+        .listen(
+          (c) => _peer?.addCandidate(
+            RTCIceCandidate(
+              c['candidate'] as String?,
+              c['sdpMid'] as String?,
+              c['sdpMLineIndex'] as int?,
+            ),
+          ),
+        ),
+  );
 
   RTCSessionDescription _description(Map<String, dynamic> map) =>
       RTCSessionDescription(map['sdp'] as String?, map['type'] as String?);

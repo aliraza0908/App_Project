@@ -56,11 +56,7 @@ class ClientProfilePage extends StatelessWidget {
           TCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                tTitle('About'),
-                space,
-                secondary(s.about),
-              ],
+              children: [tTitle('About'), space, secondary(s.about)],
             ),
           ),
         TButton(

@@ -749,8 +749,7 @@ class TalaashStore extends ChangeNotifier {
   /// Saved opportunity ids from users/{uid}/saved.
   Set<String> get savedOpportunityIds => {
     for (final key in _savedDocKeys)
-      if (key.startsWith('opportunity_'))
-        key.substring('opportunity_'.length),
+      if (key.startsWith('opportunity_')) key.substring('opportunity_'.length),
   };
 
   /// connections/{pairId} documents involving me, by other uid:
@@ -1204,13 +1203,11 @@ class TalaashStore extends ChangeNotifier {
                   .map((e) => '$e')
                   .toList(),
               pollVotes: {
-                for (final e
-                    in (d['pollVotes'] as Map? ?? const {}).entries)
+                for (final e in (d['pollVotes'] as Map? ?? const {}).entries)
                   '${e.key}': (e.value as num?)?.toInt() ?? -1,
               },
               reactions: {
-                for (final e
-                    in (d['reactions'] as Map? ?? const {}).entries)
+                for (final e in (d['reactions'] as Map? ?? const {}).entries)
                   '${e.key}': '${e.value}',
               },
               eventAt: _timestampToDate(d['eventAt']),
@@ -1351,9 +1348,7 @@ class TalaashStore extends ChangeNotifier {
               birthdayMonth: (d['birthdayMonth'] as num?)?.toInt(),
               birthdayDay: (d['birthdayDay'] as num?)?.toInt(),
               showBirthday: d['showBirthday'] == true,
-              affiliationChangedAt: _timestampToDate(
-                d['affiliationChangedAt'],
-              ),
+              affiliationChangedAt: _timestampToDate(d['affiliationChangedAt']),
               lastActiveAt: _timestampToDate(d['lastActiveAt']),
               connectionState: old?.connectionState ?? 'none',
             );
@@ -1763,9 +1758,7 @@ class TalaashStore extends ChangeNotifier {
       // Real presence stamp for Messaging (silent best-effort).
       unawaited(
         _users
-            .updateProfile(uid, {
-              'lastActiveAt': FieldValue.serverTimestamp(),
-            })
+            .updateProfile(uid, {'lastActiveAt': FieldValue.serverTimestamp()})
             .then((_) {}, onError: (_) {}),
       );
       premiumUntil = _timestampToDate(profile['premiumUntil']);
@@ -2105,10 +2098,7 @@ class TalaashStore extends ChangeNotifier {
         // deleting a missing document fails the rules check and
         // would sink the whole batch.
         try {
-          final oldClaim = await db
-              .collection('usernames')
-              .doc(username)
-              .get();
+          final oldClaim = await db.collection('usernames').doc(username).get();
           if (oldClaim.exists && oldClaim.data()?['uid'] == uid) {
             batch.delete(db.collection('usernames').doc(username));
           }

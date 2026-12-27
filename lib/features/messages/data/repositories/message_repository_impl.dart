@@ -34,9 +34,14 @@ class MessageRepositoryImpl implements MessageRepository {
     String? attachmentType,
     int? attachmentSize,
   }) => _datasource.sendMessage(
-        chatId: chatId, senderId: senderId, text: text,
-        attachmentUrl: attachmentUrl, attachmentName: attachmentName,
-        attachmentType: attachmentType, attachmentSize: attachmentSize);
+    chatId: chatId,
+    senderId: senderId,
+    text: text,
+    attachmentUrl: attachmentUrl,
+    attachmentName: attachmentName,
+    attachmentType: attachmentType,
+    attachmentSize: attachmentSize,
+  );
   @override
   Future<void> markThreadRead({required String chatId, required String uid}) =>
       _datasource.markThreadRead(chatId: chatId, uid: uid);

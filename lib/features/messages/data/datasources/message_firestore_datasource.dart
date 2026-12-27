@@ -116,8 +116,7 @@ class MessageFirestoreDatasource {
     String? attachmentType,
     int? attachmentSize,
   }) async {
-    final hasAttachment =
-        attachmentUrl != null && attachmentUrl.isNotEmpty;
+    final hasAttachment = attachmentUrl != null && attachmentUrl.isNotEmpty;
     if (hasAttachment) {
       if (!attachmentUrl.startsWith('https://res.cloudinary.com/')) {
         throw ArgumentError('Invalid attachment.');
@@ -126,7 +125,8 @@ class MessageFirestoreDatasource {
         throw ArgumentError('Only PDF or photo attachments are allowed.');
       }
       final maxSize = attachmentType == 'pdf'
-          ? 10 * 1024 * 1024 : 5 * 1024 * 1024;
+          ? 10 * 1024 * 1024
+          : 5 * 1024 * 1024;
       if ((attachmentSize ?? 0) > maxSize) {
         throw ArgumentError('Attachment is too large.');
       }
@@ -134,10 +134,10 @@ class MessageFirestoreDatasource {
     // Input validation first: nothing invalid reaches Firestore.
     // A caption is optional when an attachment carries the message.
     final check = SmartHelper.validateMessage(
-        text.trim().isEmpty && hasAttachment ? 'Attachment' : text);
+      text.trim().isEmpty && hasAttachment ? 'Attachment' : text,
+    );
     if (!check.isValid) throw ArgumentError(check.error);
-    final clean = text.trim().isEmpty && hasAttachment
-        ? '' : check.cleaned;
+    final clean = text.trim().isEmpty && hasAttachment ? '' : check.cleaned;
     final preview = clean.isNotEmpty
         ? clean
         : 'Attachment: ${attachmentName ?? 'file'}';
@@ -209,9 +209,7 @@ class MessageFirestoreDatasource {
     required String uid,
     required bool typing,
   }) => _chats.doc(chatId).update({
-    'typing.$uid': typing
-        ? FieldValue.serverTimestamp()
-        : FieldValue.delete(),
+    'typing.$uid': typing ? FieldValue.serverTimestamp() : FieldValue.delete(),
   });
 
   Future<void> markThreadRead({

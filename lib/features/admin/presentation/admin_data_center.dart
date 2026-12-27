@@ -136,8 +136,7 @@ class _AdminDataCenterPageState extends State<AdminDataCenterPage> {
           final uid = '${u['_id'] ?? ''}';
           if (uid.isEmpty) return;
           try {
-            final base =
-                db.collection('users').doc(uid).collection('private');
+            final base = db.collection('users').doc(uid).collection('private');
             final contact = await base.doc('contact').get();
             final phone = await base.doc('phone').get();
             final email = '${contact.data()?['email'] ?? ''}'.trim();
@@ -234,11 +233,7 @@ class _AdminDataCenterPageState extends State<AdminDataCenterPage> {
       StatTile(countLabel('users'), 'Users', icon: Icons.people_outline),
       StatTile(countLabel('posts'), 'Posts', icon: Icons.article_outlined),
       StatTile(countLabel('gigs'), 'Gigs', icon: Icons.storefront_outlined),
-      StatTile(
-        countLabel('projects'),
-        'Projects',
-        icon: Icons.work_outline,
-      ),
+      StatTile(countLabel('projects'), 'Projects', icon: Icons.work_outline),
       StatTile(
         countLabel('opportunities'),
         'Opportunities',
@@ -285,10 +280,7 @@ class _AdminDataCenterPageState extends State<AdminDataCenterPage> {
       ),
       _breakdown('Applications by status', countBy(_applications, 'status')),
       _breakdown('Escrow / payment states', escrow),
-      _breakdown(
-        'Opportunities by status',
-        countBy(_opportunities, 'status'),
-      ),
+      _breakdown('Opportunities by status', countBy(_opportunities, 'status')),
     ];
   }
 
@@ -388,10 +380,7 @@ class _AdminDataCenterPageState extends State<AdminDataCenterPage> {
         TCard(
           child: ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(
-              Icons.assignment_outlined,
-              color: Pal.tealDeep,
-            ),
+            leading: const Icon(Icons.assignment_outlined, color: Pal.tealDeep),
             title: Text(
               '${_str(a, 'applicantName').isEmpty ? _nameOf(_str(a, 'applicantId')) : _str(a, 'applicantName')}'
               ' → ${_str(a, 'targetTitle')}',
@@ -605,11 +594,7 @@ class _AdminDataCenterPageState extends State<AdminDataCenterPage> {
       tag: 'ADMIN / DATA CENTER',
       children: [
         _permissionNote(),
-        _chips(
-          _sections,
-          _section,
-          (v) => setState(() => _section = v),
-        ),
+        _chips(_sections, _section, (v) => setState(() => _section = v)),
         const SizedBox(height: 12),
         if (_loading)
           const SkeletonList(count: 3)
@@ -669,10 +654,7 @@ class _AdminUserDetailPageState extends State<_AdminUserDetailPage> {
               '_id': d.id,
               for (final e in d.data().entries)
                 e.key: e.value is Timestamp
-                    ? (e.value as Timestamp)
-                          .toDate()
-                          .toUtc()
-                          .toIso8601String()
+                    ? (e.value as Timestamp).toDate().toUtc().toIso8601String()
                     : e.value,
             },
         ];
@@ -739,10 +721,7 @@ class _AdminUserDetailPageState extends State<_AdminUserDetailPage> {
               _row('Skills', _str('skills')),
               _row('Banned', '${widget.user['banned'] ?? false}'),
               _row('Account status', _str('accountStatus')),
-              _row(
-                'Account created',
-                _str('createdAt').split('T').first,
-              ),
+              _row('Account created', _str('createdAt').split('T').first),
             ],
           ),
         ),

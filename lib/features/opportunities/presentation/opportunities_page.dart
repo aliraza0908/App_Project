@@ -35,9 +35,7 @@ class _OpportunitiesPageState extends State<OpportunitiesPage> {
   }
 
   void _open(Opportunity o) => Navigator.of(context).push(
-    MaterialPageRoute(
-      builder: (_) => OpportunityDetailPage(opportunity: o),
-    ),
+    MaterialPageRoute(builder: (_) => OpportunityDetailPage(opportunity: o)),
   );
 
   Widget _card(TalaashStore s, Opportunity o, {bool dismissible = false}) {
@@ -278,8 +276,7 @@ class _OpportunitiesPageState extends State<OpportunitiesPage> {
                 )
                 .where(
                   (o) =>
-                      !_eligibleOnly ||
-                      eligibilityBlockers(o, profile).isEmpty,
+                      !_eligibleOnly || eligibilityBlockers(o, profile).isEmpty,
                 )
                 .toList();
             final List<Widget> body = switch (_tab) {
@@ -306,9 +303,7 @@ class _OpportunitiesPageState extends State<OpportunitiesPage> {
               'all' => [
                 if (visible.isEmpty)
                   TCard(
-                    child: secondary(
-                      'No opportunities match these filters.',
-                    ),
+                    child: secondary('No opportunities match these filters.'),
                   )
                 else
                   for (final o in visible) _card(s, o, dismissible: true),
@@ -321,8 +316,7 @@ class _OpportunitiesPageState extends State<OpportunitiesPage> {
                     ),
                   )
                 else
-                  for (final o in recommended)
-                    _card(s, o, dismissible: true),
+                  for (final o in recommended) _card(s, o, dismissible: true),
               ],
             };
             return opportunityStreamBody<List<Opportunity>>(
@@ -543,9 +537,7 @@ class _OpportunityDetailPageState extends State<OpportunityDetailPage> {
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             decoration: BoxDecoration(
               color: context.surfaceColor,
-              border: Border(
-                top: BorderSide(color: context.lineColor),
-              ),
+              border: Border(top: BorderSide(color: context.lineColor)),
             ),
             child: SafeArea(
               top: false,

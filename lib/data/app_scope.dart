@@ -31,8 +31,10 @@ class TalaashScope extends InheritedNotifier<TalaashStore> {
   }
 
   static TalaashStore of(BuildContext context) => _scope(context).notifier!;
-  static AuthViewModel auth(BuildContext context) => _scope(context).authViewModel;
-  static GigsViewModel gigs(BuildContext context) => _scope(context).gigsViewModel;
+  static AuthViewModel auth(BuildContext context) =>
+      _scope(context).authViewModel;
+  static GigsViewModel gigs(BuildContext context) =>
+      _scope(context).gigsViewModel;
   static ApplicationsViewModel applications(BuildContext context) =>
       _scope(context).applicationsViewModel;
   static MessagesViewModel messages(BuildContext context) =>

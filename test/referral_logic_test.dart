@@ -24,7 +24,10 @@ void main() {
       expect(isReferralCode('ab'), isFalse);
     });
     test('link and whatsapp share', () {
-      expect(referralLink('ali12345'), 'https://talaash.microx.tech/r/ALI12345');
+      expect(
+        referralLink('ali12345'),
+        'https://talaash.microx.tech/r/ALI12345',
+      );
       expect(whatsappShareUrl('ALI12345'), contains('wa.me'));
     });
   });
@@ -34,10 +37,14 @@ void main() {
       expect(referralFlags(sharedDeviceCount: 1), isEmpty);
     });
     test('same device and roll flag', () {
-      expect(referralFlags(sameDeviceAsReferrer: true),
-          ['same_device_as_referrer']);
+      expect(referralFlags(sameDeviceAsReferrer: true), [
+        'same_device_as_referrer',
+      ]);
       expect(
-        referralFlags(sameRollAsReferrer: true, emailLocalMatchesReferrer: true),
+        referralFlags(
+          sameRollAsReferrer: true,
+          emailLocalMatchesReferrer: true,
+        ),
         ['same_roll_number', 'similar_email'],
       );
     });

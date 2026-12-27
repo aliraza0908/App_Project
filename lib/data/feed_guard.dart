@@ -65,14 +65,14 @@ enum FeedFilter { all, students, clients, updates, photos, projects, saved }
 
 extension FeedFilterLabel on FeedFilter {
   String get label => switch (this) {
-        FeedFilter.all => 'All',
-        FeedFilter.students => 'Students',
-        FeedFilter.clients => 'Clients',
-        FeedFilter.updates => 'Updates',
-        FeedFilter.photos => 'Photos',
-        FeedFilter.projects => 'Projects',
-        FeedFilter.saved => 'Saved',
-      };
+    FeedFilter.all => 'All',
+    FeedFilter.students => 'Students',
+    FeedFilter.clients => 'Clients',
+    FeedFilter.updates => 'Updates',
+    FeedFilter.photos => 'Photos',
+    FeedFilter.projects => 'Projects',
+    FeedFilter.saved => 'Saved',
+  };
 }
 
 /// True when a post passes [filter] and the free-text [query]

@@ -6,23 +6,39 @@ void main() {
   group('application payer/seller roles', () {
     test('gig: applicant (buyer) pays, owner is seller', () {
       expect(
-          applicationPayerId(
-              targetType: 'gig', applicantId: 'buyer', ownerId: 'seller'),
-          'buyer');
+        applicationPayerId(
+          targetType: 'gig',
+          applicantId: 'buyer',
+          ownerId: 'seller',
+        ),
+        'buyer',
+      );
       expect(
-          applicationSellerId(
-              targetType: 'gig', applicantId: 'buyer', ownerId: 'seller'),
-          'seller');
+        applicationSellerId(
+          targetType: 'gig',
+          applicantId: 'buyer',
+          ownerId: 'seller',
+        ),
+        'seller',
+      );
     });
     test('project: owner (client) pays, applicant is seller', () {
       expect(
-          applicationPayerId(
-              targetType: 'project', applicantId: 'student', ownerId: 'client'),
-          'client');
+        applicationPayerId(
+          targetType: 'project',
+          applicantId: 'student',
+          ownerId: 'client',
+        ),
+        'client',
+      );
       expect(
-          applicationSellerId(
-              targetType: 'project', applicantId: 'student', ownerId: 'client'),
-          'student');
+        applicationSellerId(
+          targetType: 'project',
+          applicantId: 'student',
+          ownerId: 'client',
+        ),
+        'student',
+      );
     });
   });
 
@@ -67,7 +83,12 @@ void main() {
 
   test('store lookups return null for missing ids, never first item', () {
     final store = TalaashStore();
-    store.createGig('Flutter UI', 'Development', 12000, 'A gig description with length');
+    store.createGig(
+      'Flutter UI',
+      'Development',
+      12000,
+      'A gig description with length',
+    );
     store.createPost('Hello', 'Update');
     expect(store.gig(999999), isNull);
     expect(store.post(999999), isNull);
@@ -86,23 +107,27 @@ void main() {
     expect(normalizePkMobile('02134567890'), isNull);
   });
 
-  test('submitReview throws instead of fake success when not completed',
-      () async {
-    final store = TalaashStore();
-    final a = TApplication(1, 0, 'hi', status: 'Accepted', docId: 'x');
-    await expectLater(store.submitReview(a, 5, ''), throwsA(anything));
-    store.dispose();
-  });
+  test(
+    'submitReview throws instead of fake success when not completed',
+    () async {
+      final store = TalaashStore();
+      final a = TApplication(1, 0, 'hi', status: 'Accepted', docId: 'x');
+      await expectLater(store.submitReview(a, 5, ''), throwsA(anything));
+      store.dispose();
+    },
+  );
 
-  test('updateApplication rejects invalid transition without changing state',
-      () async {
-    final store = TalaashStore();
-    final a = TApplication(1, 0, 'hi', status: 'Pending');
-    expect(await store.updateApplication(a, 'Completed'), isFalse);
-    expect(a.status, 'Pending');
-    expect(store.lastWriteError, isNotNull);
-    expect(await store.updateApplication(a, 'Shortlisted'), isTrue);
-    expect(a.status, 'Shortlisted');
-    store.dispose();
-  });
+  test(
+    'updateApplication rejects invalid transition without changing state',
+    () async {
+      final store = TalaashStore();
+      final a = TApplication(1, 0, 'hi', status: 'Pending');
+      expect(await store.updateApplication(a, 'Completed'), isFalse);
+      expect(a.status, 'Pending');
+      expect(store.lastWriteError, isNotNull);
+      expect(await store.updateApplication(a, 'Shortlisted'), isTrue);
+      expect(a.status, 'Shortlisted');
+      store.dispose();
+    },
+  );
 }

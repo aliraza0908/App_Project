@@ -90,7 +90,10 @@ class _ConnectionsPageState extends State<ConnectionsPage> {
                     if (opened) {
                       Nav.go(context, 'chat_conversation');
                     } else {
-                      toast(context, s.lastWriteError ?? 'Could not open this conversation.');
+                      toast(
+                        context,
+                        s.lastWriteError ?? 'Could not open this conversation.',
+                      );
                     }
                   },
                   icon: const Icon(Icons.chat_bubble_outline_rounded),

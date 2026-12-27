@@ -179,9 +179,13 @@ class _ReferralPageState extends State<ReferralPage> {
           const SizedBox(height: 16),
           Row(
             children: [
-              Expanded(child: _CountCard(label: 'Joined', value: _joined)),
+              Expanded(
+                child: _CountCard(label: 'Joined', value: _joined),
+              ),
               const SizedBox(width: 12),
-              Expanded(child: _CountCard(label: 'Verified', value: _verified)),
+              Expanded(
+                child: _CountCard(label: 'Verified', value: _verified),
+              ),
             ],
           ),
           if (_flagged > 0) ...[

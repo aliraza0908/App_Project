@@ -242,7 +242,9 @@ class _UsersManagementPageState extends State<UsersManagementPage> {
         Builder(
           builder: (context) {
             final pendingCompanies = s.members
-                .where((m) => m.role == 'client' && m.companyStatus == 'pending')
+                .where(
+                  (m) => m.role == 'client' && m.companyStatus == 'pending',
+                )
                 .toList();
             if (pendingCompanies.isEmpty) return const SizedBox.shrink();
             return Column(
@@ -271,7 +273,8 @@ class _UsersManagementPageState extends State<UsersManagementPage> {
                           children: [
                             Expanded(
                               child: FilledButton.icon(
-                                onPressed: () => decideCompany(context, m, true),
+                                onPressed: () =>
+                                    decideCompany(context, m, true),
                                 icon: const Icon(Icons.verified_rounded),
                                 label: const Text('Approve company'),
                               ),
@@ -279,7 +282,8 @@ class _UsersManagementPageState extends State<UsersManagementPage> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: OutlinedButton(
-                                onPressed: () => decideCompany(context, m, false),
+                                onPressed: () =>
+                                    decideCompany(context, m, false),
                                 child: const Text('Reject'),
                               ),
                             ),

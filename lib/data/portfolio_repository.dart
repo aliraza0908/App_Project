@@ -7,11 +7,16 @@ class PortfolioRepository extends FirestoreRepository {
   CollectionReference<Map<String, dynamic>> _col(String uid) =>
       db.collection('users').doc(uid).collection('portfolio');
 
-  Stream<List<Map<String, dynamic>>> watchPortfolio(String uid) =>
-      _col(uid).snapshots().map(
-          (snap) => sortedByCreatedDesc(snap.docs.map(withId).toList()));
+  Stream<List<Map<String, dynamic>>> watchPortfolio(String uid) => _col(uid)
+      .snapshots()
+      .map((snap) => sortedByCreatedDesc(snap.docs.map(withId).toList()));
 
-  Future<String> add(String uid, String title, String description, {String imageUrl = ''}) async {
+  Future<String> add(
+    String uid,
+    String title,
+    String description, {
+    String imageUrl = '',
+  }) async {
     final ref = await _col(uid).add({
       'title': title,
       'description': description,

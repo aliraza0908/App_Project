@@ -16,10 +16,10 @@ class UserRepository extends FirestoreRepository {
   }
 
   Future<void> updateProfile(String uid, Map<String, dynamic> fields) =>
-      db.collection('users').doc(uid).set(
-        {...fields, 'updatedAt': FieldValue.serverTimestamp()},
-        SetOptions(merge: true),
-      );
+      db.collection('users').doc(uid).set({
+        ...fields,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
 
   /// Private contact docs: email in private/contact, phone in
   /// private/phone. Never on the signed-in-readable profile doc;

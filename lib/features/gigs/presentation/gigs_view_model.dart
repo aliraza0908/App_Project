@@ -8,10 +8,10 @@ import '../domain/usecases/gig_usecases.dart';
 /// and forward actions; business actions go through use cases.
 class GigsViewModel extends ChangeNotifier {
   GigsViewModel(this._repository)
-      : _watchMyGigs = WatchMyGigs(_repository),
-        _createGig = CreateGig(_repository),
-        _updateGig = UpdateGig(_repository),
-        _deleteGig = DeleteGig(_repository);
+    : _watchMyGigs = WatchMyGigs(_repository),
+      _createGig = CreateGig(_repository),
+      _updateGig = UpdateGig(_repository),
+      _deleteGig = DeleteGig(_repository);
   final GigRepository _repository;
   final WatchMyGigs _watchMyGigs;
   final CreateGig _createGig;

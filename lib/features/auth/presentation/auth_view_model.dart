@@ -10,18 +10,29 @@ import '../domain/usecases/social_sign_in.dart';
 /// ViewModel (MVVM): holds auth screen state (loading / error) and runs
 /// use cases. Views only render state and forward taps — no Firebase here.
 class AuthViewModel extends ChangeNotifier {
-  AuthViewModel({required SignIn signIn, required SignUp signUp, required SendPasswordReset sendReset, required CheckEmailVerified checkVerified, required SignOut signOut, required ResendVerification resendVerification, required DeleteAccount deleteAccount, required SignInWithGoogle signInWithGoogle, required SignInWithApple signInWithApple, required SignInWithGitHub signInWithGitHub, required CompleteSocialSignUp completeSocialSignUp})
-      : _signIn = signIn,
-        _signUp = signUp,
-        _sendReset = sendReset,
-        _checkVerified = checkVerified,
-        _signOut = signOut,
-        _resendVerification = resendVerification,
-        _deleteAccount = deleteAccount,
-        _signInWithGoogle = signInWithGoogle,
-        _signInWithApple = signInWithApple,
-        _signInWithGitHub = signInWithGitHub,
-        _completeSocialSignUp = completeSocialSignUp;
+  AuthViewModel({
+    required SignIn signIn,
+    required SignUp signUp,
+    required SendPasswordReset sendReset,
+    required CheckEmailVerified checkVerified,
+    required SignOut signOut,
+    required ResendVerification resendVerification,
+    required DeleteAccount deleteAccount,
+    required SignInWithGoogle signInWithGoogle,
+    required SignInWithApple signInWithApple,
+    required SignInWithGitHub signInWithGitHub,
+    required CompleteSocialSignUp completeSocialSignUp,
+  }) : _signIn = signIn,
+       _signUp = signUp,
+       _sendReset = sendReset,
+       _checkVerified = checkVerified,
+       _signOut = signOut,
+       _resendVerification = resendVerification,
+       _deleteAccount = deleteAccount,
+       _signInWithGoogle = signInWithGoogle,
+       _signInWithApple = signInWithApple,
+       _signInWithGitHub = signInWithGitHub,
+       _completeSocialSignUp = completeSocialSignUp;
   final SignIn _signIn;
   final SignUp _signUp;
   final SendPasswordReset _sendReset;
@@ -57,7 +68,8 @@ class AuthViewModel extends ChangeNotifier {
   Future<SocialSignInResult?> signInWithGitHub() => _social(_signInWithGitHub);
 
   Future<SocialSignInResult?> _social(
-      Future<SocialSignInResult> Function() action) async {
+    Future<SocialSignInResult> Function() action,
+  ) async {
     if (loading) return null;
     _setLoading(true);
     try {
@@ -83,12 +95,26 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
-  Future<bool> signUp({required String name, required String email, required String password, required String role, Map<String, dynamic> profile = const {}}) =>
-      _run(() => _signUp(name: name, email: email, password: password, role: role, profile: profile));
+  Future<bool> signUp({
+    required String name,
+    required String email,
+    required String password,
+    required String role,
+    Map<String, dynamic> profile = const {},
+  }) => _run(
+    () => _signUp(
+      name: name,
+      email: email,
+      password: password,
+      role: role,
+      profile: profile,
+    ),
+  );
 
   Future<bool> sendReset(String email) => _run(() => _sendReset(email));
 
-  Future<bool> deleteAccount(String password) => _run(() => _deleteAccount(password));
+  Future<bool> deleteAccount(String password) =>
+      _run(() => _deleteAccount(password));
 
   Future<bool> resendVerification() => _run(() => _resendVerification());
 

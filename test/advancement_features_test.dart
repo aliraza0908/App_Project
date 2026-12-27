@@ -9,11 +9,11 @@ void main() {
     final now = DateTime(2026, 12, 24, 12);
 
     ChatThread thread(Map<String, DateTime> typing) => ChatThread(
-          id: 'a_b',
-          participantIds: const ['a', 'b'],
-          participantNames: const {'a': 'Ali', 'b': 'Sara'},
-          typing: typing,
-        );
+      id: 'a_b',
+      participantIds: const ['a', 'b'],
+      participantNames: const {'a': 'Ali', 'b': 'Sara'},
+      typing: typing,
+    );
 
     test('fresh typing timestamp from the other side shows typing', () {
       final t = thread({'b': now.subtract(const Duration(seconds: 2))});
@@ -34,10 +34,7 @@ void main() {
       final model = ChatThreadModel.fromMap('a_b', {
         'participantIds': ['a', 'b'],
         'participantNames': {'a': 'Ali', 'b': 'Sara'},
-        'typing': {
-          'b': Timestamp.fromDate(now),
-          'a': 'not-a-timestamp',
-        },
+        'typing': {'b': Timestamp.fromDate(now), 'a': 'not-a-timestamp'},
       });
       expect(model.typing.keys, ['b']);
       expect(model.otherTyping('a', now: now), isTrue);

@@ -7,7 +7,7 @@ import '../domain/call_repository.dart';
 /// calls/{callId}. Audio and video do not pass through Firestore.
 class FirestoreCallRepository implements CallRepository {
   FirestoreCallRepository([FirebaseFirestore? db])
-      : _db = db ?? FirebaseFirestore.instance;
+    : _db = db ?? FirebaseFirestore.instance;
 
   final FirebaseFirestore _db;
 
@@ -15,10 +15,11 @@ class FirestoreCallRepository implements CallRepository {
       _db.collection('calls');
 
   CollectionReference<Map<String, dynamic>> _candidates(
-          String callId, bool fromCaller) =>
-      _calls
-          .doc(callId)
-          .collection(fromCaller ? 'callerCandidates' : 'calleeCandidates');
+    String callId,
+    bool fromCaller,
+  ) => _calls
+      .doc(callId)
+      .collection(fromCaller ? 'callerCandidates' : 'calleeCandidates');
 
   @override
   Future<String> start(Call call) async {
@@ -46,11 +47,9 @@ class FirestoreCallRepository implements CallRepository {
       });
 
   @override
-  Future<void> finish(String callId, CallStatus status) =>
-      _calls.doc(callId).update({
-        'status': status.name,
-        'endedAt': FieldValue.serverTimestamp(),
-      });
+  Future<void> finish(String callId, CallStatus status) => _calls
+      .doc(callId)
+      .update({'status': status.name, 'endedAt': FieldValue.serverTimestamp()});
 
   @override
   Stream<Call?> watch(String callId) => _calls
@@ -60,31 +59,36 @@ class FirestoreCallRepository implements CallRepository {
 
   @override
   Stream<List<Call>> watchMine(String uid) => _calls
-          .where('participants', arrayContains: uid)
-          .snapshots()
-          .map((snapshot) {
+      .where('participants', arrayContains: uid)
+      .snapshots()
+      .map((snapshot) {
         final calls = [
-          for (final doc in snapshot.docs) _fromMap(doc.id, doc.data())
+          for (final doc in snapshot.docs) _fromMap(doc.id, doc.data()),
         ];
         final now = DateTime.now();
         calls.sort(
-            (a, b) => (b.createdAt ?? now).compareTo(a.createdAt ?? now));
+          (a, b) => (b.createdAt ?? now).compareTo(a.createdAt ?? now),
+        );
         return calls;
       });
 
   @override
-  Future<void> addCandidate(String callId,
-          {required bool fromCaller,
-          required Map<String, dynamic> candidate}) =>
-      _candidates(callId, fromCaller).add(candidate);
+  Future<void> addCandidate(
+    String callId, {
+    required bool fromCaller,
+    required Map<String, dynamic> candidate,
+  }) => _candidates(callId, fromCaller).add(candidate);
 
   @override
-  Stream<Map<String, dynamic>> watchCandidates(String callId,
-          {required bool fromCaller}) =>
-      _candidates(callId, fromCaller).snapshots().expand((snapshot) => [
-            for (final change in snapshot.docChanges)
-              if (change.type == DocumentChangeType.added) change.doc.data()!
-          ]);
+  Stream<Map<String, dynamic>> watchCandidates(
+    String callId, {
+    required bool fromCaller,
+  }) => _candidates(callId, fromCaller).snapshots().expand(
+    (snapshot) => [
+      for (final change in snapshot.docChanges)
+        if (change.type == DocumentChangeType.added) change.doc.data()!,
+    ],
+  );
 
   Call _fromMap(String id, Map<String, dynamic> data) {
     DateTime? time(String key) => (data[key] as Timestamp?)?.toDate();

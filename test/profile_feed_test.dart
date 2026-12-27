@@ -6,16 +6,19 @@ void main() {
   group('profile sections (education/certificates/achievements)', () {
     test('parse/format round-trips "Title | Detail | Year" lines', () {
       final entries = parseProfileEntries(
-          'BS Computer Science | COMSATS University | 2027\n'
-          'FSc Pre-Engineering\n'
-          '\n'
-          '  | orphan detail\n');
+        'BS Computer Science | COMSATS University | 2027\n'
+        'FSc Pre-Engineering\n'
+        '\n'
+        '  | orphan detail\n',
+      );
       expect(entries.length, 2);
       expect(entries.first.title, 'BS Computer Science');
       expect(entries.first.subtitle, 'COMSATS University · 2027');
-      expect(formatProfileEntries(entries),
-          'BS Computer Science | COMSATS University | 2027\n'
-          'FSc Pre-Engineering');
+      expect(
+        formatProfileEntries(entries),
+        'BS Computer Science | COMSATS University | 2027\n'
+        'FSc Pre-Engineering',
+      );
     });
 
     test('stored maps and legacy strings read back, blanks dropped', () {
@@ -25,49 +28,61 @@ void main() {
         {'title': '  '},
         42,
       ]);
-      expect(entries.map((e) => e.title),
-          ['Flutter cert', 'Old plain entry']);
+      expect(entries.map((e) => e.title), ['Flutter cert', 'Old plain entry']);
       expect(profileEntriesFrom(null), isEmpty);
       expect(profileEntriesFrom('nope'), isEmpty);
     });
 
     test('editProfile stores sections locally', () {
       final store = TalaashStore();
-      store.editProfile('Ali', 'About me, building apps', 'Flutter', 5,
-          nextEducation: [const ProfileEntry(title: 'BS CS')],
-          nextCertificates: const [],
-          nextAchievements: [const ProfileEntry(title: 'Winner')]);
+      store.editProfile(
+        'Ali',
+        'About me, building apps',
+        'Flutter',
+        5,
+        nextEducation: [const ProfileEntry(title: 'BS CS')],
+        nextCertificates: const [],
+        nextAchievements: [const ProfileEntry(title: 'Winner')],
+      );
       expect(store.education.single.title, 'BS CS');
       expect(store.certificates, isEmpty);
       expect(store.achievements.single.title, 'Winner');
-      expect(store.profileMissingSteps,
-          contains('Add a certificate'));
+      expect(store.profileMissingSteps, contains('Add a certificate'));
       store.dispose();
     });
   });
 
   group('post spam guard', () {
     test('duplicate, link dump and rate limit are blocked', () {
-      expect(postSpamError('Hello', recentOwnTexts: ['  hello ']),
-          contains('already published'));
       expect(
-          postSpamError(
-              'see https://a.com https://b.com https://c.com https://d.com'),
-          contains('Too many links'));
+        postSpamError('Hello', recentOwnTexts: ['  hello ']),
+        contains('already published'),
+      );
+      expect(
+        postSpamError(
+          'see https://a.com https://b.com https://c.com https://d.com',
+        ),
+        contains('Too many links'),
+      );
       final now = DateTime(2026, 12, 20, 12);
       expect(
-          postSpamError('Fresh post',
-              lastOwnPostAt: now.subtract(const Duration(seconds: 5)),
-              now: now),
-          contains('posting very fast'));
+        postSpamError(
+          'Fresh post',
+          lastOwnPostAt: now.subtract(const Duration(seconds: 5)),
+          now: now,
+        ),
+        contains('posting very fast'),
+      );
       expect(
-          postSpamError('Fresh post',
-              lastOwnPostAt: now.subtract(const Duration(minutes: 2)),
-              now: now),
-          isNull);
+        postSpamError(
+          'Fresh post',
+          lastOwnPostAt: now.subtract(const Duration(minutes: 2)),
+          now: now,
+        ),
+        isNull,
+      );
       expect(postSpamError('   '), isNotNull);
-      expect(postSpamError('A normal update with https://example.com'),
-          isNull);
+      expect(postSpamError('A normal update with https://example.com'), isNull);
     });
 
     test('store refuses a duplicate post and publishes nothing', () {
@@ -106,19 +121,21 @@ void main() {
   });
 
   group('feed search + filters', () {
-    bool match(FeedFilter f,
-            {String role = 'student',
-            String kind = 'Update',
-            bool saved = false,
-            String q = ''}) =>
-        feedPostMatches(
-            author: 'Ali Raza',
-            text: 'Built a Flutter app',
-            kind: kind,
-            saved: saved,
-            authorRole: role,
-            filter: f,
-            query: q);
+    bool match(
+      FeedFilter f, {
+      String role = 'student',
+      String kind = 'Update',
+      bool saved = false,
+      String q = '',
+    }) => feedPostMatches(
+      author: 'Ali Raza',
+      text: 'Built a Flutter app',
+      kind: kind,
+      saved: saved,
+      authorRole: role,
+      filter: f,
+      query: q,
+    );
 
     test('role, kind, saved and search combine honestly', () {
       expect(match(FeedFilter.all), isTrue);

@@ -27,25 +27,28 @@ Future<void> main() async {
   // uncaught async errors are all reported (see error_reporting.dart;
   // Crashlytics does not support Flutter Web).
   ErrorReporting.install();
-  await runZonedGuarded(() async {
-    WidgetsFlutterBinding.ensureInitialized();
+  await runZonedGuarded(
+    () async {
+      WidgetsFlutterBinding.ensureInitialized();
 
-    try {
-      final app = await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      );
-      debugPrint('Firebase connected: ${app.options.projectId}');
-    } catch (e, st) {
-      ErrorReporting.report(e, st, context: 'firebase_init', fatal: true);
-    }
+      try {
+        final app = await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        );
+        debugPrint('Firebase connected: ${app.options.projectId}');
+      } catch (e, st) {
+        ErrorReporting.report(e, st, context: 'firebase_init', fatal: true);
+      }
 
-    final store = TalaashStore();
-    await store.loadSnapshot();
-    await PushNotificationService.instance.initialize(talaashNavigatorKey);
-    runApp(TalaashApp(store: store));
-  }, (error, stack) {
-    ErrorReporting.report(error, stack, context: 'zone', fatal: true);
-  });
+      final store = TalaashStore();
+      await store.loadSnapshot();
+      await PushNotificationService.instance.initialize(talaashNavigatorKey);
+      runApp(TalaashApp(store: store));
+    },
+    (error, stack) {
+      ErrorReporting.report(error, stack, context: 'zone', fatal: true);
+    },
+  );
 }
 
 /// Composition root: builds the object graph by hand (dependency
@@ -90,43 +93,43 @@ class _TalaashAppState extends State<TalaashApp> {
 
   @override
   Widget build(BuildContext context) => TalaashScope(
-        store: store,
-        authViewModel: authViewModel,
-        gigsViewModel: gigsViewModel,
-        applicationsViewModel: applicationsViewModel,
-        messagesViewModel: messagesViewModel,
-        child: ListenableBuilder(
-          listenable: store,
-          builder: (context, _) => MaterialApp(
-            title: 'Talaash | Your next opportunity',
-            debugShowCheckedModeBanner: false,
-            theme: Pal.theme,
-            darkTheme: Pal.darkTheme,
-            themeMode: store.themeMode,
-            navigatorKey: talaashNavigatorKey,
-            // A platform deep link becomes the initial route; splash
-            // remains the default. PendingDeepLink preserves the
-            // target across sign-in (see SplashPage).
-            onGenerateInitialRoutes: (initialRoute) {
-              final link = parseTalaashDeepLink(initialRoute);
-              if (link != null) {
-                PendingDeepLink.save(link);
-              }
-              return [
-                MaterialPageRoute<dynamic>(
-                  settings: const RouteSettings(name: '/splash'),
-                  builder: Nav.routes['/splash']!,
-                ),
-              ];
-            },
-            onGenerateRoute: Nav.onGenerateRoute,
-            routes: Nav.routes,
-            builder: (context, child) => IncomingCallListener(
-              store: store,
-              navigatorKey: talaashNavigatorKey,
-              child: child!,
+    store: store,
+    authViewModel: authViewModel,
+    gigsViewModel: gigsViewModel,
+    applicationsViewModel: applicationsViewModel,
+    messagesViewModel: messagesViewModel,
+    child: ListenableBuilder(
+      listenable: store,
+      builder: (context, _) => MaterialApp(
+        title: 'Talaash | Your next opportunity',
+        debugShowCheckedModeBanner: false,
+        theme: Pal.theme,
+        darkTheme: Pal.darkTheme,
+        themeMode: store.themeMode,
+        navigatorKey: talaashNavigatorKey,
+        // A platform deep link becomes the initial route; splash
+        // remains the default. PendingDeepLink preserves the
+        // target across sign-in (see SplashPage).
+        onGenerateInitialRoutes: (initialRoute) {
+          final link = parseTalaashDeepLink(initialRoute);
+          if (link != null) {
+            PendingDeepLink.save(link);
+          }
+          return [
+            MaterialPageRoute<dynamic>(
+              settings: const RouteSettings(name: '/splash'),
+              builder: Nav.routes['/splash']!,
             ),
-          ),
+          ];
+        },
+        onGenerateRoute: Nav.onGenerateRoute,
+        routes: Nav.routes,
+        builder: (context, child) => IncomingCallListener(
+          store: store,
+          navigatorKey: talaashNavigatorKey,
+          child: child!,
         ),
-      );
+      ),
+    ),
+  );
 }

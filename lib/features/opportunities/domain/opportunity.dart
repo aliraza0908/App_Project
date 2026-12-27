@@ -419,8 +419,20 @@ typedef PersonalProfile = ({
 });
 
 const _fieldStop = {
-  'university', 'institute', 'college', 'of', 'the', 'and', 'pakistan',
-  'campus', 'bs', 'bachelor', 'science', 'degree', 'students', 'student',
+  'university',
+  'institute',
+  'college',
+  'of',
+  'the',
+  'and',
+  'pakistan',
+  'campus',
+  'bs',
+  'bachelor',
+  'science',
+  'degree',
+  'students',
+  'student',
 };
 
 List<String> fieldWords(String value) => value
@@ -437,8 +449,7 @@ List<String> fieldWords(String value) => value
   EligibilityProfile eligibility,
   PersonalProfile personal,
 ) {
-  final text = '${o.title} ${o.description} ${o.organization}'
-      .toLowerCase();
+  final text = '${o.title} ${o.description} ${o.organization}'.toLowerCase();
   final reasons = <String>[];
   var score = 0;
   if (eligibilityBlockers(o, eligibility).isEmpty) {
@@ -467,7 +478,9 @@ List<String> fieldWords(String value) => value
     reasons.add('From your university');
   }
   final matchedSkills = personal.skills
-      .where((s) => s.trim().isNotEmpty && text.contains(s.trim().toLowerCase()))
+      .where(
+        (s) => s.trim().isNotEmpty && text.contains(s.trim().toLowerCase()),
+      )
       .take(3)
       .toList();
   if (matchedSkills.isNotEmpty) {
@@ -506,7 +519,12 @@ List<Opportunity> personalizedOpportunities(
 }
 
 /// Tracker steps shown to the student, in order.
-const applicationTrackerSteps = ['Applied', 'Viewed', 'Shortlisted', 'Accepted'];
+const applicationTrackerSteps = [
+  'Applied',
+  'Viewed',
+  'Shortlisted',
+  'Accepted',
+];
 
 /// Stored status -> tracker label ('Pending' is the applied state).
 String applicationTrackerLabel(String status) => switch (status) {

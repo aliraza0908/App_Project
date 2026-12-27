@@ -36,9 +36,30 @@ void main() {
   group('ratings', () {
     test('summary averages only received reviews', () {
       final reviews = [
-        const Review(id: 'a', applicationId: '1', reviewerId: 'x', revieweeId: 'me', rating: 5, text: ''),
-        const Review(id: 'b', applicationId: '2', reviewerId: 'y', revieweeId: 'me', rating: 3, text: ''),
-        const Review(id: 'c', applicationId: '3', reviewerId: 'me', revieweeId: 'x', rating: 1, text: ''),
+        const Review(
+          id: 'a',
+          applicationId: '1',
+          reviewerId: 'x',
+          revieweeId: 'me',
+          rating: 5,
+          text: '',
+        ),
+        const Review(
+          id: 'b',
+          applicationId: '2',
+          reviewerId: 'y',
+          revieweeId: 'me',
+          rating: 3,
+          text: '',
+        ),
+        const Review(
+          id: 'c',
+          applicationId: '3',
+          reviewerId: 'me',
+          revieweeId: 'x',
+          rating: 1,
+          text: '',
+        ),
       ];
       final summary = ratingSummary(reviews, 'me');
       expect(summary.count, 2);

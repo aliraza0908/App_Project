@@ -250,7 +250,11 @@ class TalentProfilePage extends StatelessWidget {
                             name: m.name,
                             photoUrl: m.photoUrl ?? '',
                           ),
-                          child: avatar(m.name, radius: 46, photoUrl: m.photoUrl),
+                          child: avatar(
+                            m.name,
+                            radius: 46,
+                            photoUrl: m.photoUrl,
+                          ),
                         ),
                       ),
                     ),
@@ -432,14 +436,12 @@ class TalentProfilePage extends StatelessWidget {
                                       : Icons.person_add_alt_1,
                                   size: 18,
                                 ),
-                                label: Text(
-                                  switch (m.connectionState) {
-                                    'connected' => 'Connected',
-                                    'pending_sent' => 'Pending',
-                                    'pending_received' => 'Accept',
-                                    _ => 'Connect',
-                                  },
-                                ),
+                                label: Text(switch (m.connectionState) {
+                                  'connected' => 'Connected',
+                                  'pending_sent' => 'Pending',
+                                  'pending_received' => 'Accept',
+                                  _ => 'Connect',
+                                }),
                               ),
                               OutlinedButton.icon(
                                 onPressed: () => _message(context, s, m),
@@ -544,27 +546,30 @@ class TalentProfilePage extends StatelessWidget {
           ),
 
         PeopleAlsoViewedCard(
-          people: (s.members
-                  .where((x) => x.uid != m.uid && x.uid != s.uid && !x.blocked)
-                  .toList()
-                ..sort((a, b) {
-                  int score(TMember x) =>
-                      (x.university.isNotEmpty &&
-                              x.university == m.university
-                          ? 2
-                          : 0) +
-                      x.skill
-                          .split(',')
-                          .where(
-                            (k) => m.skill
-                                .toLowerCase()
-                                .contains(k.trim().toLowerCase()),
-                          )
-                          .length;
-                  return score(b).compareTo(score(a));
-                }))
-              .take(5)
-              .toList(),
+          people:
+              (s.members
+                      .where(
+                        (x) => x.uid != m.uid && x.uid != s.uid && !x.blocked,
+                      )
+                      .toList()
+                    ..sort((a, b) {
+                      int score(TMember x) =>
+                          (x.university.isNotEmpty &&
+                                  x.university == m.university
+                              ? 2
+                              : 0) +
+                          x.skill
+                              .split(',')
+                              .where(
+                                (k) => m.skill.toLowerCase().contains(
+                                  k.trim().toLowerCase(),
+                                ),
+                              )
+                              .length;
+                      return score(b).compareTo(score(a));
+                    }))
+                  .take(5)
+                  .toList(),
         ),
         EndorseSkillButton(member: m),
         space,

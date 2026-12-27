@@ -22,7 +22,8 @@ class MyApplicationsPage extends StatelessWidget {
           EmptyState(
             icon: Icons.assignment_outlined,
             title: 'No applications yet',
-            message: 'Discover gigs and projects, then apply with a short proposal.',
+            message:
+                'Discover gigs and projects, then apply with a short proposal.',
             ctaLabel: 'Discover gigs',
             onCta: () => Nav.go(context, 'discover_gigs'),
           ),

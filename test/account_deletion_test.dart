@@ -45,14 +45,8 @@ void main() {
     });
 
     test('completed and cancelled never block', () {
-      expect(
-        accountDeletionActiveOrderStatuses,
-        isNot(contains('completed')),
-      );
-      expect(
-        accountDeletionActiveOrderStatuses,
-        isNot(contains('cancelled')),
-      );
+      expect(accountDeletionActiveOrderStatuses, isNot(contains('completed')));
+      expect(accountDeletionActiveOrderStatuses, isNot(contains('cancelled')));
       expect(
         accountDeletionActiveEscrowStatuses,
         containsAll(['pending_verification', 'funded']),

@@ -7,13 +7,16 @@ class ApplicationRepositoryImpl implements ApplicationRepository {
   final ApplicationFirestoreDatasource _datasource;
 
   @override
-  Future<String> apply(Application application) => _datasource.apply(application);
+  Future<String> apply(Application application) =>
+      _datasource.apply(application);
   @override
   Stream<List<Application>> watchMine(String uid) => _datasource.watchMine(uid);
   @override
-  Stream<List<Application>> watchReceived(String uid) => _datasource.watchReceived(uid);
+  Stream<List<Application>> watchReceived(String uid) =>
+      _datasource.watchReceived(uid);
   @override
-  Future<void> updateStatus(String id, String status) => _datasource.updateStatus(id, status);
+  Future<void> updateStatus(String id, String status) =>
+      _datasource.updateStatus(id, status);
   @override
   Future<void> updatePaymentStatus(String id, String paymentStatus) =>
       _datasource.updatePaymentStatus(id, paymentStatus);
@@ -25,15 +28,14 @@ class ApplicationRepositoryImpl implements ApplicationRepository {
     required String tid,
     required String screenshotUrl,
     required String submittedBy,
-  }) =>
-      _datasource.submitManualPayment(
-        id,
-        paymentMethod: paymentMethod,
-        paymentNumber: paymentNumber,
-        tid: tid,
-        screenshotUrl: screenshotUrl,
-        submittedBy: submittedBy,
-      );
+  }) => _datasource.submitManualPayment(
+    id,
+    paymentMethod: paymentMethod,
+    paymentNumber: paymentNumber,
+    tid: tid,
+    screenshotUrl: screenshotUrl,
+    submittedBy: submittedBy,
+  );
   @override
   Future<void> verifyManualPayment(String id, {required String verifiedBy}) =>
       _datasource.verifyManualPayment(id, verifiedBy: verifiedBy);
@@ -42,9 +44,11 @@ class ApplicationRepositoryImpl implements ApplicationRepository {
     String id, {
     required String verifiedBy,
     required String rejectionNote,
-  }) =>
-      _datasource.rejectManualPayment(id,
-          verifiedBy: verifiedBy, rejectionNote: rejectionNote);
+  }) => _datasource.rejectManualPayment(
+    id,
+    verifiedBy: verifiedBy,
+    rejectionNote: rejectionNote,
+  );
   @override
   Stream<List<Application>> watchPendingVerification() =>
       _datasource.watchPendingVerification();

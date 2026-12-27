@@ -30,6 +30,7 @@ class TalaashSearch extends SearchDelegate<void> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_recentKey);
   }
+
   @override
   String get searchFieldLabel => 'Search people, projects, gigs...';
   @override

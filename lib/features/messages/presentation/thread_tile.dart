@@ -17,9 +17,7 @@ class ChatThreadTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final unread = thread.unreadCount;
     final s = TalaashScope.of(context);
-    final member = s.members
-        .where((m) => m.uid == thread.otherUid)
-        .firstOrNull;
+    final member = s.members.where((m) => m.uid == thread.otherUid).firstOrNull;
     final presence = presenceLabel(member?.lastActiveAt);
     final activeNow = presence == 'Active now';
     final muted = s.mutedChatUids.contains(thread.otherUid);
@@ -70,8 +68,7 @@ class ChatThreadTile extends StatelessWidget {
           spacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (muted)
-              const Icon(Icons.notifications_off_outlined, size: 17),
+            if (muted) const Icon(Icons.notifications_off_outlined, size: 17),
             if (unread > 0)
               Container(
                 width: 10,
@@ -82,22 +79,25 @@ class ChatThreadTile extends StatelessWidget {
                 ),
               ),
             unread > 0
-            ? Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  gradient: Pal.goldGradient,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  unread > 99 ? '99+' : '$unread',
-                  style: const TextStyle(
-                    color: Pal.plumDeep,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 12,
-                  ),
-                ),
-              )
-            : const Icon(Icons.chevron_right),
+                ? Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: Pal.goldGradient,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      unread > 99 ? '99+' : '$unread',
+                      style: const TextStyle(
+                        color: Pal.plumDeep,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 12,
+                      ),
+                    ),
+                  )
+                : const Icon(Icons.chevron_right),
           ],
         ),
         onTap: () {

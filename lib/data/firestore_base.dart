@@ -15,10 +15,14 @@ abstract class FirestoreRepository {
   }
 
   /// Doc snapshot -> plain map with the document id under '_id'.
-  Map<String, dynamic> withId(DocumentSnapshot<Map<String, dynamic>> doc) =>
-      {'_id': doc.id, ...?doc.data()};
+  Map<String, dynamic> withId(DocumentSnapshot<Map<String, dynamic>> doc) => {
+    '_id': doc.id,
+    ...?doc.data(),
+  };
 
-  List<Map<String, dynamic>> sortedByCreatedDesc(List<Map<String, dynamic>> docs) {
+  List<Map<String, dynamic>> sortedByCreatedDesc(
+    List<Map<String, dynamic>> docs,
+  ) {
     DateTime at(Map<String, dynamic> d) =>
         (d['createdAt'] as Timestamp?)?.toDate() ?? DateTime(0);
     docs.sort((a, b) => at(b).compareTo(at(a)));

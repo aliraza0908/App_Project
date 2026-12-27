@@ -23,8 +23,11 @@ void main() {
         'invalid-continue-uri',
         'missing-continue-uri',
       ]) {
-        expect(FirebaseAuthDatasource.isContinueUriProblem(code), isTrue,
-            reason: code);
+        expect(
+          FirebaseAuthDatasource.isContinueUriProblem(code),
+          isTrue,
+          reason: code,
+        );
       }
     });
 
@@ -36,8 +39,11 @@ void main() {
         'network-request-failed',
         'invalid-email',
       ]) {
-        expect(FirebaseAuthDatasource.isContinueUriProblem(code), isFalse,
-            reason: code);
+        expect(
+          FirebaseAuthDatasource.isContinueUriProblem(code),
+          isFalse,
+          reason: code,
+        );
       }
     });
   });
@@ -56,8 +62,7 @@ void main() {
         'network-request-failed',
         'too-many-requests',
       ]) {
-        expect(msg(code), isNot(contains('already registered')),
-            reason: code);
+        expect(msg(code), isNot(contains('already registered')), reason: code);
       }
     });
 

@@ -9,12 +9,7 @@ void main() {
   final rules = File('firestore.rules').readAsStringSync();
 
   test('application payment requires a TID registry claim', () {
-    expect(
-      rules,
-      contains(
-        ".data.get('applicationId', '') == applicationId",
-      ),
-    );
+    expect(rules, contains(".data.get('applicationId', '') == applicationId"));
   });
 
   test('TID claim delete is admin only', () {

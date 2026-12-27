@@ -34,12 +34,14 @@ class ProductRepository extends FirestoreRepository {
     }
 
     final subs = [
-      _endorsements.where('studentId', isEqualTo: uid).snapshots().listen(
-          (s) { asStudent = s.docs.map(withId).toList(); emit(); },
-          onError: (_) {}),
-      _endorsements.where('endorserId', isEqualTo: uid).snapshots().listen(
-          (s) { asEndorser = s.docs.map(withId).toList(); emit(); },
-          onError: (_) {}),
+      _endorsements.where('studentId', isEqualTo: uid).snapshots().listen((s) {
+        asStudent = s.docs.map(withId).toList();
+        emit();
+      }, onError: (_) {}),
+      _endorsements.where('endorserId', isEqualTo: uid).snapshots().listen((s) {
+        asEndorser = s.docs.map(withId).toList();
+        emit();
+      }, onError: (_) {}),
     ];
     controller.onCancel = () async {
       for (final s in subs) {
@@ -50,11 +52,10 @@ class ProductRepository extends FirestoreRepository {
   }
 
   /// Admin stream: every pending endorsement request.
-  Stream<List<Map<String, dynamic>>> watchPendingEndorsements() =>
-      _endorsements
-          .where('status', isEqualTo: 'pending')
-          .snapshots()
-          .map((s) => sortedByCreatedDesc(s.docs.map(withId).toList()));
+  Stream<List<Map<String, dynamic>>> watchPendingEndorsements() => _endorsements
+      .where('status', isEqualTo: 'pending')
+      .snapshots()
+      .map((s) => sortedByCreatedDesc(s.docs.map(withId).toList()));
 
   Future<String> requestEndorsement({
     required String studentId,
@@ -117,31 +118,37 @@ class ProductRepository extends FirestoreRepository {
   Stream<Set<String>> watchFollowing(String uid) => _follows
       .where('followerId', isEqualTo: uid)
       .snapshots()
-      .map((s) => s.docs
-          .map((d) => d.data()['targetId'] as String? ?? '')
-          .where((t) => t.isNotEmpty)
-          .toSet());
+      .map(
+        (s) => s.docs
+            .map((d) => d.data()['targetId'] as String? ?? '')
+            .where((t) => t.isNotEmpty)
+            .toSet(),
+      );
 
   /// targetId -> muted, for everyone [uid] follows. A muted author
   /// stays followed but sends this user no follower notifications.
   Stream<Map<String, bool>> watchFollowingStates(String uid) => _follows
       .where('followerId', isEqualTo: uid)
       .snapshots()
-      .map((s) => {
-            for (final d in s.docs)
-              if ((d.data()['targetId'] as String? ?? '').isNotEmpty)
-                d.data()['targetId'] as String: d.data()['muted'] == true,
-          });
+      .map(
+        (s) => {
+          for (final d in s.docs)
+            if ((d.data()['targetId'] as String? ?? '').isNotEmpty)
+              d.data()['targetId'] as String: d.data()['muted'] == true,
+        },
+      );
 
   /// Real follower uids of a user/company page — used to notify
   /// followers when a company publishes a post or project.
   Stream<Set<String>> watchFollowers(String uid) => _follows
       .where('targetId', isEqualTo: uid)
       .snapshots()
-      .map((s) => s.docs
-          .map((d) => d.data()['followerId'] as String? ?? '')
-          .where((t) => t.isNotEmpty)
-          .toSet());
+      .map(
+        (s) => s.docs
+            .map((d) => d.data()['followerId'] as String? ?? '')
+            .where((t) => t.isNotEmpty)
+            .toSet(),
+      );
 
   /// followerId -> muted, for [uid]'s followers. Muted followers
   /// still count as followers; they are only skipped when the
@@ -149,11 +156,13 @@ class ProductRepository extends FirestoreRepository {
   Stream<Map<String, bool>> watchFollowerStates(String uid) => _follows
       .where('targetId', isEqualTo: uid)
       .snapshots()
-      .map((s) => {
-            for (final d in s.docs)
-              if ((d.data()['followerId'] as String? ?? '').isNotEmpty)
-                d.data()['followerId'] as String: d.data()['muted'] == true,
-          });
+      .map(
+        (s) => {
+          for (final d in s.docs)
+            if ((d.data()['followerId'] as String? ?? '').isNotEmpty)
+              d.data()['followerId'] as String: d.data()['muted'] == true,
+        },
+      );
 
   /// Mute/unmute an author's follower notifications without
   /// unfollowing. Rules allow the follower to change only `muted`.
@@ -163,7 +172,11 @@ class ProductRepository extends FirestoreRepository {
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
-  Future<void> setFollow(String followerId, String targetId, bool follow) async {
+  Future<void> setFollow(
+    String followerId,
+    String targetId,
+    bool follow,
+  ) async {
     final batch = db.batch();
     final ref = _follows.doc('${followerId}_$targetId');
     if (follow) {
@@ -239,14 +252,14 @@ class ProductRepository extends FirestoreRepository {
       db.collection('applications').doc(applicationId).collection('milestones');
 
   Stream<List<Map<String, dynamic>>> watchMilestones(String applicationId) =>
-      _milestones(applicationId)
-          .snapshots()
-          .map((s) => sortedByCreatedDesc(s.docs.map(withId).toList())
-            ..sort((a, b) {
-              DateTime at(Map<String, dynamic> d) =>
-                  (d['createdAt'] as Timestamp?)?.toDate() ?? DateTime(0);
-              return at(a).compareTo(at(b));
-            }));
+      _milestones(applicationId).snapshots().map(
+        (s) => sortedByCreatedDesc(s.docs.map(withId).toList())
+          ..sort((a, b) {
+            DateTime at(Map<String, dynamic> d) =>
+                (d['createdAt'] as Timestamp?)?.toDate() ?? DateTime(0);
+            return at(a).compareTo(at(b));
+          }),
+      );
 
   Future<String> proposeMilestone(
     String applicationId, {
@@ -266,11 +279,13 @@ class ProductRepository extends FirestoreRepository {
   }
 
   Future<void> setMilestoneStatus(
-          String applicationId, String milestoneId, String status) =>
-      _milestones(applicationId).doc(milestoneId).update({
-        'status': status,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+    String applicationId,
+    String milestoneId,
+    String status,
+  ) => _milestones(applicationId).doc(milestoneId).update({
+    'status': status,
+    'updatedAt': FieldValue.serverTimestamp(),
+  });
 
   // ---------------- Premium subscriptions ----------------
   CollectionReference<Map<String, dynamic>> get _premium =>
@@ -368,11 +383,10 @@ class ProductRepository extends FirestoreRepository {
     String id, {
     required String verifiedBy,
     required String rejectionNote,
-  }) =>
-      _premium.doc(id).update({
-        'status': 'pending_payment',
-        'verifiedBy': verifiedBy,
-        'rejectionNote': rejectionNote,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+  }) => _premium.doc(id).update({
+    'status': 'pending_payment',
+    'verifiedBy': verifiedBy,
+    'rejectionNote': rejectionNote,
+    'updatedAt': FieldValue.serverTimestamp(),
+  });
 }

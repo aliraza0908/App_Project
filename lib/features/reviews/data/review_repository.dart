@@ -8,22 +8,29 @@ class ReviewRepository {
   final FirebaseFirestore? _dbOverride;
   FirebaseFirestore get _db => _dbOverride ?? FirebaseFirestore.instance;
 
-  Stream<List<Review>> watchReviews() =>
-      _db.collection('reviews').limit(200).snapshots().map((snap) => snap.docs.map((d) {
-            final m = d.data();
-            return Review(
-              id: d.id,
-              applicationId: m['applicationId'] as String? ?? '',
-              reviewerId: m['reviewerId'] as String? ?? '',
-              revieweeId: m['revieweeId'] as String? ?? '',
-              rating: (m['rating'] as num?)?.toInt() ?? 0,
-              text: m['text'] as String? ?? '',
-              reviewerName: m['reviewerName'] as String? ?? '',
-            );
-          }).toList());
+  Stream<List<Review>> watchReviews() => _db
+      .collection('reviews')
+      .limit(200)
+      .snapshots()
+      .map(
+        (snap) => snap.docs.map((d) {
+          final m = d.data();
+          return Review(
+            id: d.id,
+            applicationId: m['applicationId'] as String? ?? '',
+            reviewerId: m['reviewerId'] as String? ?? '',
+            revieweeId: m['revieweeId'] as String? ?? '',
+            rating: (m['rating'] as num?)?.toInt() ?? 0,
+            text: m['text'] as String? ?? '',
+            reviewerName: m['reviewerName'] as String? ?? '',
+          );
+        }).toList(),
+      );
 
-  Future<void> submit(Review review) =>
-      _db.collection('reviews').doc('${review.applicationId}_${review.reviewerId}').set({
+  Future<void> submit(Review review) => _db
+      .collection('reviews')
+      .doc('${review.applicationId}_${review.reviewerId}')
+      .set({
         'applicationId': review.applicationId,
         'reviewerId': review.reviewerId,
         'revieweeId': review.revieweeId,

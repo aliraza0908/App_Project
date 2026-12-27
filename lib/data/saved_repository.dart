@@ -26,6 +26,12 @@ class SavedRepository extends FirestoreRepository {
   Stream<List<Map<String, dynamic>>> watchRelations(String uid) =>
       _relations(uid).snapshots().map((snap) => snap.docs.map(withId).toList());
 
-  Future<void> setRelation(String uid, String memberUid, String field, bool value) =>
-      _relations(uid).doc(memberUid).set({field: value}, SetOptions(merge: true));
+  Future<void> setRelation(
+    String uid,
+    String memberUid,
+    String field,
+    bool value,
+  ) => _relations(
+    uid,
+  ).doc(memberUid).set({field: value}, SetOptions(merge: true));
 }

@@ -51,7 +51,11 @@ class ChatThread {
   final DateTime? updatedAt;
 
   /// True when the other participant typed within [window].
-  bool otherTyping(String myUid, {DateTime? now, Duration window = const Duration(seconds: 6)}) {
+  bool otherTyping(
+    String myUid, {
+    DateTime? now,
+    Duration window = const Duration(seconds: 6),
+  }) {
     final at = typing[otherUid(myUid)];
     if (at == null) return false;
     return (now ?? DateTime.now()).difference(at) <= window;

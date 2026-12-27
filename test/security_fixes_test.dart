@@ -141,7 +141,9 @@ void main() {
     test('opportunities: only approved company or admin can create', () {
       final start = firestore.indexOf('match /opportunities/{opportunityId}');
       final block = firestore.substring(
-          start, firestore.indexOf('match /applications/', start));
+        start,
+        firestore.indexOf('match /applications/', start),
+      );
       // Company create: publishable (approved, not pending/rejected
       // company) + client role + pending status.
       expect(block, contains('allow create: if canPublish()'));

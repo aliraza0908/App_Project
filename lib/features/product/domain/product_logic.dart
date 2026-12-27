@@ -16,15 +16,15 @@ enum SellerLevel { newSeller, rising, pro }
 
 extension SellerLevelLabel on SellerLevel {
   String get label => switch (this) {
-        SellerLevel.newSeller => 'New Seller',
-        SellerLevel.rising => 'Rising Talent',
-        SellerLevel.pro => 'Pro Seller',
-      };
+    SellerLevel.newSeller => 'New Seller',
+    SellerLevel.rising => 'Rising Talent',
+    SellerLevel.pro => 'Pro Seller',
+  };
   String get stored => switch (this) {
-        SellerLevel.newSeller => 'new',
-        SellerLevel.rising => 'rising',
-        SellerLevel.pro => 'pro',
-      };
+    SellerLevel.newSeller => 'new',
+    SellerLevel.rising => 'rising',
+    SellerLevel.pro => 'pro',
+  };
 }
 
 /// Level is EARNED, never self-assigned:
@@ -51,10 +51,9 @@ SellerLevel sellerLevel({
 int completedOrdersFor(
   Iterable<({String? applicantId, String status})> applications,
   String uid,
-) =>
-    applications
-        .where((a) => a.applicantId == uid && a.status == 'Completed')
-        .length;
+) => applications
+    .where((a) => a.applicantId == uid && a.status == 'Completed')
+    .length;
 
 // ---------------------------------------------------------------------
 // Gig packages (Basic / Standard / Premium)
@@ -77,22 +76,22 @@ class GigPackage {
   final int revisions;
 
   Map<String, dynamic> toMap() => {
-        'name': name,
-        'price': price,
-        'deliveryDays': deliveryDays,
-        'features': features,
-        'revisions': revisions,
-      };
+    'name': name,
+    'price': price,
+    'deliveryDays': deliveryDays,
+    'features': features,
+    'revisions': revisions,
+  };
 
   factory GigPackage.fromMap(Map<dynamic, dynamic> map) => GigPackage(
-        name: map['name'] as String? ?? 'Basic',
-        price: (map['price'] as num?)?.toInt() ?? 0,
-        deliveryDays: (map['deliveryDays'] as num?)?.toInt() ?? 1,
-        features: (map['features'] as List? ?? const [])
-            .map((f) => f.toString())
-            .toList(),
-        revisions: (map['revisions'] as num?)?.toInt() ?? 1,
-      );
+    name: map['name'] as String? ?? 'Basic',
+    price: (map['price'] as num?)?.toInt() ?? 0,
+    deliveryDays: (map['deliveryDays'] as num?)?.toInt() ?? 1,
+    features: (map['features'] as List? ?? const [])
+        .map((f) => f.toString())
+        .toList(),
+    revisions: (map['revisions'] as num?)?.toInt() ?? 1,
+  );
 }
 
 const gigPackageNames = ['Basic', 'Standard', 'Premium'];
@@ -141,10 +140,12 @@ List<GigPackage> defaultPackages(int basePrice, int baseDays) {
 /// exactly Basic/Standard/Premium, prices strictly increasing,
 /// delivery 1-60 days, at least one feature each.
 String? validatePackages(List<GigPackage> packages) {
-  if (packages.length != 3) return 'A gig needs Basic, Standard and Premium packages.';
+  if (packages.length != 3)
+    return 'A gig needs Basic, Standard and Premium packages.';
   for (var i = 0; i < 3; i++) {
     final p = packages[i];
-    if (p.name != gigPackageNames[i]) return 'Packages must be Basic, Standard, Premium in order.';
+    if (p.name != gigPackageNames[i])
+      return 'Packages must be Basic, Standard, Premium in order.';
     if (p.price < 500 || p.price > 500000) {
       return '${p.name} price must be between PKR 500 and 500,000.';
     }
@@ -163,10 +164,7 @@ String? validatePackages(List<GigPackage> packages) {
 
 List<GigPackage> packagesFromStored(Object? raw, int basePrice, int baseDays) {
   if (raw is List && raw.length == 3) {
-    final parsed = raw
-        .whereType<Map>()
-        .map(GigPackage.fromMap)
-        .toList();
+    final parsed = raw.whereType<Map>().map(GigPackage.fromMap).toList();
     if (parsed.length == 3 && validatePackages(parsed) == null) return parsed;
   }
   return defaultPackages(basePrice, baseDays);
@@ -243,12 +241,12 @@ PremiumPlan? premiumPlanById(String id) {
 ///                                    \-> pending_payment (admin rejects)
 /// active -> expired (date passed; computed, never self-set)
 bool canTransitionPremium(String from, String to) => switch ((from, to)) {
-      ('pending_payment', 'pending_verification') => true,
-      ('pending_verification', 'active') => true,
-      ('pending_verification', 'pending_payment') => true,
-      ('active', 'expired') => true,
-      _ => false,
-    };
+  ('pending_payment', 'pending_verification') => true,
+  ('pending_verification', 'active') => true,
+  ('pending_verification', 'pending_payment') => true,
+  ('active', 'expired') => true,
+  _ => false,
+};
 
 bool isPremiumActive(String status, DateTime? expiresAt, DateTime now) =>
     status == 'active' && expiresAt != null && expiresAt.isAfter(now);
@@ -263,19 +261,19 @@ DateTime premiumExpiry(DateTime activatedAt, PremiumPlan plan) =>
 /// proposed -> accepted -> completed
 /// proposed -> declined
 bool canTransitionMilestone(String from, String to) => switch ((from, to)) {
-      ('proposed', 'accepted') => true,
-      ('proposed', 'declined') => true,
-      ('accepted', 'completed') => true,
-      _ => false,
-    };
+  ('proposed', 'accepted') => true,
+  ('proposed', 'declined') => true,
+  ('accepted', 'completed') => true,
+  _ => false,
+};
 
 String milestoneStatusLabel(String status) => switch (status) {
-      'proposed' => 'Proposed',
-      'accepted' => 'In progress',
-      'completed' => 'Completed',
-      'declined' => 'Declined',
-      _ => status,
-    };
+  'proposed' => 'Proposed',
+  'accepted' => 'In progress',
+  'completed' => 'Completed',
+  'declined' => 'Declined',
+  _ => status,
+};
 
 // ---------------------------------------------------------------------
 // Gig analytics + skill alerts
@@ -358,23 +356,22 @@ bool canTransitionApplicationStatus(
   String from,
   String to, {
   required String paymentStatus,
-}) =>
-    switch ((from, to)) {
-      ('Pending', 'Viewed') => true,
-      ('Pending', 'Shortlisted') => true,
-      ('Viewed', 'Shortlisted') => true,
-      ('Viewed', 'Rejected') => true,
-      ('Viewed', 'Withdrawn') => true,
-      ('Pending', 'Rejected') => true,
-      ('Pending', 'Withdrawn') => true,
-      ('Shortlisted', 'Accepted') => true,
-      ('Shortlisted', 'Rejected') => true,
-      ('Shortlisted', 'Withdrawn') => true,
-      ('Accepted', 'Rejected') =>
-        paymentStatus == 'pending' || paymentStatus == 'not_applicable',
-      ('Accepted', 'Completed') =>
-        paymentStatus == 'funded' ||
+}) => switch ((from, to)) {
+  ('Pending', 'Viewed') => true,
+  ('Pending', 'Shortlisted') => true,
+  ('Viewed', 'Shortlisted') => true,
+  ('Viewed', 'Rejected') => true,
+  ('Viewed', 'Withdrawn') => true,
+  ('Pending', 'Rejected') => true,
+  ('Pending', 'Withdrawn') => true,
+  ('Shortlisted', 'Accepted') => true,
+  ('Shortlisted', 'Rejected') => true,
+  ('Shortlisted', 'Withdrawn') => true,
+  ('Accepted', 'Rejected') =>
+    paymentStatus == 'pending' || paymentStatus == 'not_applicable',
+  ('Accepted', 'Completed') =>
+    paymentStatus == 'funded' ||
         paymentStatus == 'released' ||
         paymentStatus == 'not_applicable',
-      _ => false,
-    };
+  _ => false,
+};

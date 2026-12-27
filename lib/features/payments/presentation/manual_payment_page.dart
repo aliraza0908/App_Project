@@ -159,7 +159,8 @@ class _ManualPaymentPageState extends State<ManualPaymentPage> {
           decoration: InputDecoration(
             labelText: 'Your ${manualPaymentMethodLabel(_method)} number',
             hintText: '03XX-XXXXXXX',
-            helperText: 'The number you sent the payment from. Required for verification and refunds.',
+            helperText:
+                'The number you sent the payment from. Required for verification and refunds.',
           ),
         ),
         const SizedBox(height: 12),
@@ -287,8 +288,10 @@ class _ManualPaymentPageState extends State<ManualPaymentPage> {
     }
     final payerNumber = _payerNumberController.text.trim();
     if (normalizePkMobile(payerNumber) == null) {
-      toast(context,
-          'Enter the JazzCash/Easypaisa number you paid from (03XX-XXXXXXX).');
+      toast(
+        context,
+        'Enter the JazzCash/Easypaisa number you paid from (03XX-XXXXXXX).',
+      );
       return;
     }
     final tid = _tidController.text.trim();

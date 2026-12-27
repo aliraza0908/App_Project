@@ -3,7 +3,13 @@ import '../../../product/domain/product_logic.dart';
 
 export '../../../product/domain/product_logic.dart' show GigPackage;
 
-const List<String> gigCategories = ['Development', 'Design', 'AI & Data', 'Writing', 'Marketing'];
+const List<String> gigCategories = [
+  'Development',
+  'Design',
+  'AI & Data',
+  'Writing',
+  'Marketing',
+];
 
 /// Domain entity: one gig. Pure Dart — Firestore mapping lives in
 /// data/models/gig_model.dart, so the domain never imports Firebase.
@@ -41,6 +47,7 @@ class Gig {
   final String ownerName;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+
   /// Basic/Standard/Premium tiers; empty means derive defaults.
   final List<GigPackage> packages;
   final int views;
@@ -48,24 +55,24 @@ class Gig {
   final int savesCount;
 
   Gig copyWith({bool? isActive}) => Gig(
-        id: id,
-        title: title,
-        category: category,
-        price: price,
-        deliveryDays: deliveryDays,
-        description: description,
-        contactEmail: contactEmail,
-        isActive: isActive ?? this.isActive,
-        imageUrl: imageUrl,
-        ownerId: ownerId,
-        ownerName: ownerName,
-        createdAt: createdAt,
-        updatedAt: updatedAt,
-        packages: packages,
-        views: views,
-        applicationsCount: applicationsCount,
-        savesCount: savesCount,
-      );
+    id: id,
+    title: title,
+    category: category,
+    price: price,
+    deliveryDays: deliveryDays,
+    description: description,
+    contactEmail: contactEmail,
+    isActive: isActive ?? this.isActive,
+    imageUrl: imageUrl,
+    ownerId: ownerId,
+    ownerName: ownerName,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+    packages: packages,
+    views: views,
+    applicationsCount: applicationsCount,
+    savesCount: savesCount,
+  );
 
   List<GigPackage> get effectivePackages =>
       packages.length == 3 ? packages : defaultPackages(price, deliveryDays);
@@ -94,10 +101,12 @@ class GigException implements Exception {
 bool _packagesEqual(List<GigPackage> a, List<GigPackage> b) {
   if (a.length != b.length) return false;
   for (var i = 0; i < a.length; i++) {
-    if (a[i].name != b[i].name || a[i].price != b[i].price ||
+    if (a[i].name != b[i].name ||
+        a[i].price != b[i].price ||
         a[i].deliveryDays != b[i].deliveryDays ||
         a[i].revisions != b[i].revisions ||
-        a[i].features.join('|') != b[i].features.join('|')) return false;
+        a[i].features.join('|') != b[i].features.join('|'))
+      return false;
   }
   return true;
 }

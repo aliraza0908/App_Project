@@ -17,13 +17,18 @@ void main() {
     });
     test('students need .edu.pk, clients may use any email', () {
       expect(AccessConfig.canRegisterAs('student', 'ali@gmail.com'), isFalse);
-      expect(AccessConfig.canRegisterAs('student', 'ali@cuisahiwal.edu.pk'), isTrue);
+      expect(
+        AccessConfig.canRegisterAs('student', 'ali@cuisahiwal.edu.pk'),
+        isTrue,
+      );
       expect(AccessConfig.canRegisterAs('client', 'ali@gmail.com'), isTrue);
       expect(AccessConfig.canRegisterAs('admin', 'ali@gmail.com'), isTrue);
     });
     test('error message is the agreed professional wording', () {
-      expect(AccessConfig.studentEmailError,
-          'Students must register with their university email (.edu.pk)');
+      expect(
+        AccessConfig.studentEmailError,
+        'Students must register with their university email (.edu.pk)',
+      );
     });
   });
 

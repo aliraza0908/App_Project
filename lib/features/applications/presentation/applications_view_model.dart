@@ -13,8 +13,10 @@ class ApplicationsViewModel extends ChangeNotifier {
   List<TApplication> get applications => _store.applications;
   Map<int, String> get gigApplications => _store.gigApplications;
 
-  void applyToProject(TProject project, String message) => _store.apply(project, message);
-  void applyToGig(TGig gig, String proposal) => _store.applyToGig(gig, proposal);
+  void applyToProject(TProject project, String message) =>
+      _store.apply(project, message);
+  void applyToGig(TGig gig, String proposal) =>
+      _store.applyToGig(gig, proposal);
   void updateStatus(TApplication application, String status) =>
       _store.updateApplication(application, status);
 

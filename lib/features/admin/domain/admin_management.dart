@@ -6,11 +6,20 @@
 /// admin can never be removed or demoted.
 class AdminManagement {
   static const permissions = [
-    'verification', 'moderation', 'escrow', 'opportunities',
-    'referrals', 'data_center', 'data_export',
+    'verification',
+    'moderation',
+    'escrow',
+    'opportunities',
+    'referrals',
+    'data_center',
+    'data_export',
   ];
   static const defaultPermissions = [
-    'verification', 'moderation', 'escrow', 'opportunities', 'referrals',
+    'verification',
+    'moderation',
+    'escrow',
+    'opportunities',
+    'referrals',
   ];
   static const labels = {
     'verification': 'Student & company verification',
@@ -28,12 +37,16 @@ class AdminManagement {
       superEmails.map(norm).contains(norm(email));
 
   static bool hasPermission(
-      String email, List<String> superEmails, Map<String, List<String>> perms,
-      String permission) {
+    String email,
+    List<String> superEmails,
+    Map<String, List<String>> perms,
+    String permission,
+  ) {
     if (isSuper(email, superEmails)) return true;
     final mine = perms[norm(email)];
-    return (mine == null || mine.isEmpty ? defaultPermissions : mine)
-        .contains(permission);
+    return (mine == null || mine.isEmpty ? defaultPermissions : mine).contains(
+      permission,
+    );
   }
 
   /// Null when allowed, otherwise the reason it is blocked.

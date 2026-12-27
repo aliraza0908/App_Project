@@ -10,11 +10,12 @@ import 'call_page.dart';
 
 /// Sits above every screen and opens the incoming call screen.
 class IncomingCallListener extends StatefulWidget {
-  const IncomingCallListener(
-      {super.key,
-      required this.store,
-      required this.navigatorKey,
-      required this.child});
+  const IncomingCallListener({
+    super.key,
+    required this.store,
+    required this.navigatorKey,
+    required this.child,
+  });
   final TalaashStore store;
   final GlobalKey<NavigatorState> navigatorKey;
   final Widget child;
@@ -47,8 +48,9 @@ class _ListenerState extends State<IncomingCallListener> {
             call.isIncomingFor(uid, DateTime.now()) &&
             _shown.add(call.id)) {
           CallPage.busy = true;
-          widget.navigatorKey.currentState?.push(MaterialPageRoute(
-              builder: (_) => IncomingCallPage(call: call)));
+          widget.navigatorKey.currentState?.push(
+            MaterialPageRoute(builder: (_) => IncomingCallPage(call: call)),
+          );
           return;
         }
       }
@@ -84,7 +86,9 @@ class _IncomingState extends State<IncomingCallPage> {
   void initState() {
     super.initState();
     _buzz = Timer.periodic(
-        const Duration(seconds: 1), (_) => HapticFeedback.vibrate());
+      const Duration(seconds: 1),
+      (_) => HapticFeedback.vibrate(),
+    );
     _sub = _repository.watch(widget.call.id).listen((call) {
       if (call?.status != CallStatus.ringing) _close();
     });
@@ -100,8 +104,11 @@ class _IncomingState extends State<IncomingCallPage> {
   void _accept() {
     if (_done) return;
     _done = true;
-    Navigator.of(context).pushReplacement(MaterialPageRoute(
-        builder: (_) => CallPage(call: widget.call, incoming: true)));
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => CallPage(call: widget.call, incoming: true),
+      ),
+    );
   }
 
   void _reject() {
@@ -120,32 +127,37 @@ class _IncomingState extends State<IncomingCallPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(widget.call.callerName,
-                  style: Theme.of(context).textTheme.headlineMedium),
-              Text('Incoming ${widget.call.video ? 'video' : 'audio'} call'),
-              const SizedBox(height: 48),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  FilledButton.icon(
-                      style:
-                          FilledButton.styleFrom(backgroundColor: Colors.red),
-                      onPressed: _reject,
-                      icon: const Icon(Icons.call_end),
-                      label: const Text('Reject')),
-                  FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                          backgroundColor: Colors.green),
-                      onPressed: _accept,
-                      icon: const Icon(Icons.call),
-                      label: const Text('Accept')),
-                ],
-              ),
-            ]),
-          ),
+    body: SafeArea(
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              widget.call.callerName,
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+            Text('Incoming ${widget.call.video ? 'video' : 'audio'} call'),
+            const SizedBox(height: 48),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                  onPressed: _reject,
+                  icon: const Icon(Icons.call_end),
+                  label: const Text('Reject'),
+                ),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: Colors.green),
+                  onPressed: _accept,
+                  icon: const Icon(Icons.call),
+                  label: const Text('Accept'),
+                ),
+              ],
+            ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }

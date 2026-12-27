@@ -28,24 +28,36 @@ class _AdminManagementPageState extends State<AdminManagementPage> {
       FirebaseFirestore.instance.collection('config').doc('admins');
   String get _me => FirebaseAuth.instance.currentUser?.email ?? '';
 
-  List<String> _list(Map<String, dynamic> d, String key) =>
-      [for (final e in (d[key] as List? ?? const [])) e.toString()];
+  List<String> _list(Map<String, dynamic> d, String key) => [
+    for (final e in (d[key] as List? ?? const [])) e.toString(),
+  ];
 
-  Future<void> _save(Map<String, dynamic> data, String action, String target,
-      String ok) async {
+  Future<void> _save(
+    Map<String, dynamic> data,
+    String action,
+    String target,
+    String ok,
+  ) async {
     setState(() => _busy = true);
     try {
       await _config.set(data, SetOptions(merge: true));
-      await AdminLog.record(action: action, targetType: 'admin', details: target);
+      await AdminLog.record(
+        action: action,
+        targetType: 'admin',
+        details: target,
+      );
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(ok)));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok)));
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
             content: Text(
-                'Could not save. Only a super admin can manage admins.')));
+              'Could not save. Only a super admin can manage admins.',
+            ),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -65,30 +77,37 @@ class _AdminManagementPageState extends State<AdminManagementPage> {
         final iAmSuper = AdminManagement.isSuper(_me, supers);
         return TPage(
           title: 'Admins',
-          subtitle: 'Only super admins can add or remove admins. '
+          subtitle:
+              'Only super admins can add or remove admins. '
               'The last super admin cannot be removed.',
           tag: 'ADMIN / ADMINS',
           children: [
             if (!iAmSuper)
               const TCard(
                 child: Text(
-                    'You are an admin, not a super admin, so you can view '
-                    'this list but cannot change it.'),
+                  'You are an admin, not a super admin, so you can view '
+                  'this list but cannot change it.',
+                ),
               ),
             for (final email in emails)
               TCard(
                 child: ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(
-                      AdminManagement.isSuper(email, supers)
-                          ? Icons.workspace_premium_outlined
-                          : Icons.shield_outlined,
-                      color: Pal.tealDeep),
-                  title: Text(email,
-                      style: const TextStyle(fontWeight: FontWeight.w800)),
-                  subtitle: Text(AdminManagement.isSuper(email, supers)
-                      ? 'Super admin · all permissions'
-                      : 'Admin · ${[for (final p in (permsRaw[email] as List? ?? AdminManagement.defaultPermissions)) AdminManagement.labels[p] ?? p].join(', ')}'),
+                    AdminManagement.isSuper(email, supers)
+                        ? Icons.workspace_premium_outlined
+                        : Icons.shield_outlined,
+                    color: Pal.tealDeep,
+                  ),
+                  title: Text(
+                    email,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  subtitle: Text(
+                    AdminManagement.isSuper(email, supers)
+                        ? 'Super admin · all permissions'
+                        : 'Admin · ${[for (final p in (permsRaw[email] as List? ?? AdminManagement.defaultPermissions)) AdminManagement.labels[p] ?? p].join(', ')}',
+                  ),
                   trailing: iAmSuper
                       ? IconButton(
                           tooltip: 'Remove admin',
@@ -98,26 +117,32 @@ class _AdminManagementPageState extends State<AdminManagementPage> {
                               : () async {
                                   final blocker =
                                       AdminManagement.removalBlocker(
-                                          actorEmail: _me,
-                                          targetEmail: email,
-                                          superEmails: supers);
+                                        actorEmail: _me,
+                                        targetEmail: email,
+                                        superEmails: supers,
+                                      );
                                   if (blocker != null) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(content: Text(blocker)));
+                                      SnackBar(content: Text(blocker)),
+                                    );
                                     return;
                                   }
                                   final nextPerms = {...permsRaw}
                                     ..remove(email);
-                                  await _save({
-                                    'emails': emails
-                                        .where((e) => e != email)
-                                        .toList(),
-                                    'superEmails': supers
-                                        .where((e) => e != email)
-                                        .toList(),
-                                    'permissions': nextPerms,
-                                  }, 'admin_revoked', email,
-                                      'Admin access removed.');
+                                  await _save(
+                                    {
+                                      'emails': emails
+                                          .where((e) => e != email)
+                                          .toList(),
+                                      'superEmails': supers
+                                          .where((e) => e != email)
+                                          .toList(),
+                                      'permissions': nextPerms,
+                                    },
+                                    'admin_revoked',
+                                    email,
+                                    'Admin access removed.',
+                                  );
                                 },
                         )
                       : null,
@@ -131,16 +156,21 @@ class _AdminManagementPageState extends State<AdminManagementPage> {
                     contentPadding: EdgeInsets.zero,
                     title: Text(entry.key.toString()),
                     subtitle: Text(
-                        'Invited as ${(entry.value as Map?)?['level'] ?? 'admin'} — access starts when they sign up with this email.'),
+                      'Invited as ${(entry.value as Map?)?['level'] ?? 'admin'} — access starts when they sign up with this email.',
+                    ),
                     trailing: iAmSuper
                         ? TextButton(
                             onPressed: _busy
                                 ? null
-                                : () => _save({
+                                : () => _save(
+                                    {
                                       'invites': {...invites}
                                         ..remove(entry.key),
-                                    }, 'admin_invite_revoked',
-                                    entry.key.toString(), 'Invite revoked.'),
+                                    },
+                                    'admin_invite_revoked',
+                                    entry.key.toString(),
+                                    'Invite revoked.',
+                                  ),
                             child: const Text('Revoke'),
                           )
                         : null,
@@ -168,22 +198,27 @@ class _AdminManagementPageState extends State<AdminManagementPage> {
                       items: const [
                         DropdownMenuItem(value: 'admin', child: Text('Admin')),
                         DropdownMenuItem(
-                            value: 'super', child: Text('Super admin')),
+                          value: 'super',
+                          child: Text('Super admin'),
+                        ),
                       ],
                       onChanged: (v) => setState(() => _level = v ?? 'admin'),
                     ),
                     if (_level == 'admin') ...[
                       const SizedBox(height: 12),
-                      const Text('Permissions',
-                          style: TextStyle(fontWeight: FontWeight.w800)),
+                      const Text(
+                        'Permissions',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
                       for (final p in AdminManagement.permissions)
                         CheckboxListTile(
                           contentPadding: EdgeInsets.zero,
                           dense: true,
                           title: Text(AdminManagement.labels[p] ?? p),
                           value: _perms.contains(p),
-                          onChanged: (v) => setState(() =>
-                              v == true ? _perms.add(p) : _perms.remove(p)),
+                          onChanged: (v) => setState(
+                            () => v == true ? _perms.add(p) : _perms.remove(p),
+                          ),
                         ),
                     ],
                     const SizedBox(height: 12),
@@ -191,35 +226,42 @@ class _AdminManagementPageState extends State<AdminManagementPage> {
                       onPressed: _busy
                           ? null
                           : () async {
-                              final email =
-                                  AdminManagement.norm(_email.text);
+                              final email = AdminManagement.norm(_email.text);
                               if (!email.contains('@')) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                        content: Text(
-                                            'Enter a valid email address.')));
+                                  const SnackBar(
+                                    content: Text(
+                                      'Enter a valid email address.',
+                                    ),
+                                  ),
+                                );
                                 return;
                               }
                               final nextEmails = {...emails, email}.toList();
                               final nextSupers = _level == 'super'
                                   ? {...supers, email}.toList()
                                   : supers.where((e) => e != email).toList();
-                              await _save({
-                                'emails': nextEmails,
-                                'superEmails': nextSupers,
-                                'permissions': {
-                                  ...permsRaw,
-                                  email: _level == 'super'
-                                      ? AdminManagement.permissions
-                                      : AdminManagement.cleanPermissions(
-                                          _perms),
+                              await _save(
+                                {
+                                  'emails': nextEmails,
+                                  'superEmails': nextSupers,
+                                  'permissions': {
+                                    ...permsRaw,
+                                    email: _level == 'super'
+                                        ? AdminManagement.permissions
+                                        : AdminManagement.cleanPermissions(
+                                            _perms,
+                                          ),
+                                  },
+                                  'invites': {
+                                    ...invites,
+                                    email: {'level': _level},
+                                  },
                                 },
-                                'invites': {
-                                  ...invites,
-                                  email: {'level': _level},
-                                },
-                              }, 'admin_granted', email,
-                                  'Admin added. If they have no account yet, access starts when they sign up with this email.');
+                                'admin_granted',
+                                email,
+                                'Admin added. If they have no account yet, access starts when they sign up with this email.',
+                              );
                               _email.clear();
                             },
                       child: const Text('Add admin'),

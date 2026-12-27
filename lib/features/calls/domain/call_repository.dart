@@ -11,8 +11,13 @@ abstract class CallRepository {
 
   /// Every call of this member, newest first (also the call history).
   Stream<List<Call>> watchMine(String uid);
-  Future<void> addCandidate(String callId,
-      {required bool fromCaller, required Map<String, dynamic> candidate});
-  Stream<Map<String, dynamic>> watchCandidates(String callId,
-      {required bool fromCaller});
+  Future<void> addCandidate(
+    String callId, {
+    required bool fromCaller,
+    required Map<String, dynamic> candidate,
+  });
+  Stream<Map<String, dynamic>> watchCandidates(
+    String callId, {
+    required bool fromCaller,
+  });
 }

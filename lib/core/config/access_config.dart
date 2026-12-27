@@ -30,8 +30,11 @@ class AccessConfig {
   /// Student accounts use a .edu.pk email OR the student-card
   /// route (any valid email + card photo, admin review). Every
   /// other role (client, admin) may use any valid email.
-  static bool canRegisterAs(String role, String email,
-          {String verificationMethod = 'university_email'}) =>
+  static bool canRegisterAs(
+    String role,
+    String email, {
+    String verificationMethod = 'university_email',
+  }) =>
       role != 'student' ||
       verificationMethod == 'student_card' ||
       isUniversityEmail(email);

@@ -646,9 +646,7 @@ class Nav {
 
   /// Opens a parsed deep link inside the app.
   static void openDeepLink(BuildContext ctx, TalaashDeepLink link) {
-    Navigator.of(
-      ctx,
-    ).pushNamed('/${link.routeName}', arguments: link.argument);
+    Navigator.of(ctx).pushNamed('/${link.routeName}', arguments: link.argument);
   }
 
   /// MaterialApp route generator for platform deep links such as

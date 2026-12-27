@@ -631,8 +631,11 @@ Future<void> showAddSectionSheet(BuildContext context) {
 }
 
 /// Share sheet: QR code (public URL only), copy link, WhatsApp.
-Future<void> shareProfileSheet(BuildContext context, String url,
-    {String name = ''}) async {
+Future<void> shareProfileSheet(
+  BuildContext context,
+  String url, {
+  String name = '',
+}) async {
   if (url.isEmpty) {
     toast(context, 'Set a username first to get your public link');
     return;
@@ -646,17 +649,22 @@ Future<void> shareProfileSheet(BuildContext context, String url,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Share profile',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const Text(
+              'Share profile',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
             const SizedBox(height: 16),
             ClipRRect(
               borderRadius: BorderRadius.circular(16),
               child: Image.network(
                 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=${Uri.encodeComponent(url)}',
-                width: 220, height: 220,
+                width: 220,
+                height: 220,
                 errorBuilder: (_, __, ___) => const SizedBox(
-                    width: 220, height: 220,
-                    child: Center(child: Icon(Icons.qr_code_2, size: 80))),
+                  width: 220,
+                  height: 220,
+                  child: Center(child: Icon(Icons.qr_code_2, size: 80)),
+                ),
               ),
             ),
             const SizedBox(height: 8),
@@ -671,8 +679,11 @@ Future<void> shareProfileSheet(BuildContext context, String url,
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
-              onPressed: () => launchUrl(Uri.parse(
-                  'https://wa.me/?text=${Uri.encodeComponent('${name.isEmpty ? 'My profile' : name} on Talaash: $url')}')),
+              onPressed: () => launchUrl(
+                Uri.parse(
+                  'https://wa.me/?text=${Uri.encodeComponent('${name.isEmpty ? 'My profile' : name} on Talaash: $url')}',
+                ),
+              ),
               icon: const Icon(Icons.chat_outlined),
               label: const Text('Share on WhatsApp'),
             ),
@@ -1576,7 +1587,11 @@ class PeopleAlsoViewedCard extends StatelessWidget {
                       if (opened) {
                         Nav.go(context, 'chat_conversation');
                       } else {
-                        toast(context, s.lastWriteError ?? 'Could not open this conversation.');
+                        toast(
+                          context,
+                          s.lastWriteError ??
+                              'Could not open this conversation.',
+                        );
                       }
                     },
                     icon: const Icon(Icons.chat_bubble_outline_rounded),

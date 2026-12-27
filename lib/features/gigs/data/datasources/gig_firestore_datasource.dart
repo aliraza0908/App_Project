@@ -9,8 +9,8 @@ import '../models/gig_model.dart';
 /// gigs/{gigId} powers discovery for other signed-in users.
 class GigFirestoreDatasource {
   GigFirestoreDatasource({FirebaseFirestore? firestore, FirebaseAuth? auth})
-      : _dbOverride = firestore,
-        _authOverride = auth;
+    : _dbOverride = firestore,
+      _authOverride = auth;
   final FirebaseFirestore? _dbOverride;
   final FirebaseAuth? _authOverride;
   FirebaseFirestore get _db => _dbOverride ?? FirebaseFirestore.instance;
@@ -46,7 +46,10 @@ class GigFirestoreDatasource {
     return col
         .orderBy('createdAt', descending: true)
         .snapshots()
-        .map((snap) => snap.docs.map((d) => GigModel.fromMap(d.id, d.data())).toList());
+        .map(
+          (snap) =>
+              snap.docs.map((d) => GigModel.fromMap(d.id, d.data())).toList(),
+        );
   }
 
   Stream<List<Gig>> watchPublicGigs() {
@@ -55,62 +58,63 @@ class GigFirestoreDatasource {
           .map((d) => GigModel.fromMap(d.id, d.data()))
           .where((g) => g.isActive)
           .toList();
-      gigs.sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
+      gigs.sort(
+        (a, b) =>
+            (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)),
+      );
       return gigs;
     });
   }
 
   Future<void> addGig(Gig gig) => _guard(() async {
-        final col = _myGigs();
-        await _ensureUniqueTitle(col, gig.title);
-        final model = GigModel.fromEntity(gig);
-        final ref = col.doc();
-        final batch = _db.batch();
-        batch.set(ref, {
-          ...model.toMap(),
-          'createdAt': FieldValue.serverTimestamp(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-        batch.set(_db.collection('gigs').doc(ref.id), {
-          ...model.toPublicMap(_uid, _auth.currentUser?.displayName ?? ''),
-          'createdAt': FieldValue.serverTimestamp(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-        await batch.commit().timeout(_timeout);
-      });
+    final col = _myGigs();
+    await _ensureUniqueTitle(col, gig.title);
+    final model = GigModel.fromEntity(gig);
+    final ref = col.doc();
+    final batch = _db.batch();
+    batch.set(ref, {
+      ...model.toMap(),
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    batch.set(_db.collection('gigs').doc(ref.id), {
+      ...model.toPublicMap(_uid, _auth.currentUser?.displayName ?? ''),
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    await batch.commit().timeout(_timeout);
+  });
 
   Future<void> updateGig(Gig gig) => _guard(() async {
-        final col = _myGigs();
-        await _ensureUniqueTitle(col, gig.title, exceptId: gig.id);
-        final model = GigModel.fromEntity(gig);
-        final batch = _db.batch();
-        batch.update(col.doc(gig.id), {
-          ...model.toMap(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-        // set+merge so gigs created before the public mirror existed
-        // still appear in discovery after their first edit.
-        batch.set(
-          _db.collection('gigs').doc(gig.id),
-          {
-            ...model.toPublicMap(_uid, _auth.currentUser?.displayName ?? ''),
-            'updatedAt': FieldValue.serverTimestamp(),
-          },
-          SetOptions(merge: true),
-        );
-        await batch.commit().timeout(_timeout);
-      });
+    final col = _myGigs();
+    await _ensureUniqueTitle(col, gig.title, exceptId: gig.id);
+    final model = GigModel.fromEntity(gig);
+    final batch = _db.batch();
+    batch.update(col.doc(gig.id), {
+      ...model.toMap(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    // set+merge so gigs created before the public mirror existed
+    // still appear in discovery after their first edit.
+    batch.set(_db.collection('gigs').doc(gig.id), {
+      ...model.toPublicMap(_uid, _auth.currentUser?.displayName ?? ''),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    await batch.commit().timeout(_timeout);
+  });
 
   Future<void> deleteGig(String id) => _guard(() async {
-        final ref = _myGigs().doc(id);
-        // Reading from the server first confirms we are online and the gig exists.
-        final snap = await ref.get(const GetOptions(source: Source.server)).timeout(_timeout);
-        if (!snap.exists) throw const GigException('This gig no longer exists.');
-        final batch = _db.batch();
-        batch.delete(ref);
-        batch.delete(_db.collection('gigs').doc(id));
-        await batch.commit().timeout(_timeout);
-      });
+    final ref = _myGigs().doc(id);
+    // Reading from the server first confirms we are online and the gig exists.
+    final snap = await ref
+        .get(const GetOptions(source: Source.server))
+        .timeout(_timeout);
+    if (!snap.exists) throw const GigException('This gig no longer exists.');
+    final batch = _db.batch();
+    batch.delete(ref);
+    batch.delete(_db.collection('gigs').doc(id));
+    await batch.commit().timeout(_timeout);
+  });
 
   /// Blocks two gigs with the same title (case-insensitive) for one user.
   Future<void> _ensureUniqueTitle(
@@ -124,7 +128,9 @@ class GigFirestoreDatasource {
         .get(const GetOptions(source: Source.server))
         .timeout(_timeout);
     if (result.docs.any((d) => d.id != exceptId)) {
-      throw const GigException('You already have a gig with this title. Please choose another title.');
+      throw const GigException(
+        'You already have a gig with this title. Please choose another title.',
+      );
     }
   }
 

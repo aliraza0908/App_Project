@@ -1210,241 +1210,269 @@ class _EntryEditorState extends State<EntryEditor> {
                     onTap: isPost && value.text.trim().isEmpty
                         ? null
                         : () async {
-                    if (uploading || !keyForm.currentState!.validate()) return;
-                    if (isPost) {
-                      if (kind == 'Photo' && mediaName == null) {
-                        toast(context, 'Select a photo before publishing');
-                        return;
-                      }
-                      if (kind == 'Video' && mediaName == null) {
-                        toast(context, 'Select a video before publishing');
-                        return;
-                      }
-                      if (kind == 'Document' && mediaName == null) {
-                        toast(context, 'Select a PDF before publishing');
-                        return;
-                      }
-                      final options = pollOptions
-                          .map((c) => c.text.trim())
-                          .where((t) => t.isNotEmpty)
-                          .toList();
-                      if (kind == 'Poll' && options.length < 2) {
-                        toast(context, 'Add at least two poll options');
-                        return;
-                      }
-                      if (kind == 'Event' && eventAt == null) {
-                        toast(context, 'Pick the event date and time');
-                        return;
-                      }
-                      // Validate before uploading: a rejected post
-                      // must not leave an orphaned image behind
-                      // (unsigned uploads cannot be deleted after).
-                      final preError = s.postPublishError(a.text.trim());
-                      if (preError != null) {
-                        toast(context, preError);
-                        return;
-                      }
-                      String? url;
-                      if (kind == 'Photo' ||
-                          kind == 'Video' ||
-                          kind == 'Document') {
-                        url = await uploadPicked('posts');
-                        if (url == null) return;
-                      }
-                      if (!context.mounted) return;
-                      final postError = s.createPost(
-                        a.text.trim(),
-                        kind,
-                        mediaBytes: mediaBytes,
-                        mediaName: mediaName,
-                        mediaUrl: url,
-                        audience: audience,
-                        scheduledAt: scheduledAt,
-                        pollOptions: kind == 'Poll' ? options : const [],
-                        eventAt: kind == 'Event' ? eventAt : null,
-                        eventLocation: kind == 'Event'
-                            ? eventLocation.text.trim()
-                            : '',
-                      );
-                      if (postError != null) {
-                        toast(context, postError);
-                        return;
-                      }
-                      toast(
-                        context,
-                        scheduledAt != null ? 'Post scheduled' : 'Post published',
-                      );
-                      Nav.replace(context, 'student_home');
-                    } else if (isProfile) {
-                      final affiliationError = Affiliation.validate(
-                        companyId: affiliationCompanyId,
-                        role: affiliationRole.text,
-                        myUid: s.uid,
-                      );
-                      if (affiliationError != null) {
-                        toast(context, affiliationError);
-                        return;
-                      }
-                      final usernameClaimError = await s.claimUsername(
-                        username.text,
-                      );
-                      if (!context.mounted) return;
-                      if (usernameClaimError != null) {
-                        toast(context, usernameClaimError);
-                        return;
-                      }
-                      String? url;
-                      if (mediaBytes != null) {
-                        url = await uploadPicked('profile');
-                        if (url == null) return;
-                      }
-                      if (!context.mounted) return;
-                      if (photoRemoved && url == null) s.photoUrl = '';
-                      final affiliated = s.companies
-                          .where((x) => x.uid == affiliationCompanyId)
-                          .firstOrNull;
-                      s.editProfile(
-                        a.text.trim(),
-                        b.text.trim(),
-                        c.text.trim(),
-                        int.tryParse(d.text) ?? s.semester,
-                        nextPhotoUrl: url,
-                        nextEducation: parseProfileEntries(education.text),
-                        nextCertificates: parseProfileEntries(
-                          certificates.text,
-                        ),
-                        nextAchievements: parseProfileEntries(
-                          achievements.text,
-                        ),
-                        nextUniversity: university.text.trim(),
-                        nextDegree: degree.text.trim(),
-                        nextCgpa: Cgpa.parse(cgpa.text),
-                        clearCgpa: cgpa.text.trim().isEmpty,
-                        nextProjects: parseProfileEntries(profileProjects.text),
-                        nextInternships: parseProfileEntries(internships.text),
-                        nextCompanyId: affiliationCompanyId,
-                        nextCompanyName: affiliated == null
-                            ? ''
-                            : companyDisplayName(
-                                affiliated.company,
-                                affiliated.name,
-                              ),
-                        nextCompanyRole: affiliationCompanyId.isEmpty
-                            ? ''
-                            : affiliationRole.text.trim(),
-                        nextGender: gender,
-                        nextProvince: province,
-                        nextCity: city.text.trim(),
-                        nextHeadline: headline.text.trim(),
-                        nextServices: parseProfileEntries(services.text),
-                        nextExperience: parseProfileEntries(experience.text),
-                        nextInterests: parseInterests(interests.text),
-                        nextContactPrivacy: contactPrivacy,
-                        nextPhone: phone.text.trim(),
-                        nextShowPhone: showPhone,
-                      );
-                      await MemberDirectory.updateOwnProfile(s.uid, {
-                        'headline': headline.text.trim(),
-                        'university': university.text.trim(),
-                        'location': location.text.trim(),
-                        if (s.role == 'client') ...{
-                          'company': company.text.trim(),
-                          'businessType': businessType,
-                          'industry': industry,
-                          'city': city.text.trim(),
-                        },
-                        if (photoRemoved && url == null) 'photoUrl': '',
-                      });
-                      if (!context.mounted) return;
-                      toast(context, 'Profile saved');
-                      Navigator.pop(context);
-                    } else if (isPortfolio) {
-                      final duplicate = s.portfolio.any(
-                        (item) =>
-                            item.trim().toLowerCase() ==
-                            a.text.trim().toLowerCase(),
-                      );
-                      if (duplicate) {
-                        final replace = await confirmAction(
-                          context,
-                          title: 'Project already in portfolio',
-                          message:
-                              '"${a.text.trim()}" is already in your portfolio. Saving again will replace its description and image. Continue?',
-                          confirmLabel: 'Replace it',
-                          destructive: false,
-                        );
-                        if (!replace || !context.mounted) return;
-                      }
-                      String url = '';
-                      if (mediaBytes != null) {
-                        final uploaded = await uploadPicked('portfolio');
-                        if (uploaded == null) return;
-                        url = uploaded;
-                      }
-                      if (!context.mounted) return;
-                      s.addPortfolio(
-                        a.text.trim(),
-                        description: c.text.trim(),
-                        imageUrl: url,
-                      );
-                      toast(context, 'Portfolio updated');
-                      Nav.replace(context, 'portfolio');
-                    } else if (isGig) {
-                      if (isEdit) {
-                        final g = s.gig(s.activeGigId);
-                        if (g != null)
-                          s.editGig(
-                            g,
-                            a.text.trim(),
-                            category,
-                            int.parse(b.text),
-                            c.text.trim(),
-                          );
-                        toast(context, 'Gig updated');
-                        Nav.replace(context, 'gig_details');
-                      } else {
-                        s.createGig(
-                          a.text.trim(),
-                          category,
-                          int.parse(b.text),
-                          c.text.trim(),
-                        );
-                        toast(context, 'Gig published');
-                        Nav.replace(context, 'my_gigs');
-                      }
-                    } else {
-                      if (isEdit) {
-                        final p = s.projects
-                            .where((x) => x.id == s.activeProjectId)
-                            .firstOrNull;
-                        if (p == null || p.ownerId != s.uid) {
-                          toast(
-                            context,
-                            'Only the project owner can edit this project',
-                          );
-                          return;
-                        }
-                        s.editProject(
-                          p,
-                          a.text.trim(),
-                          category,
-                          int.parse(b.text),
-                          c.text.trim(),
-                        );
-                        toast(context, 'Project updated');
-                        Nav.replace(context, 'project_details');
-                      } else {
-                        s.createProject(
-                          a.text.trim(),
-                          category,
-                          int.parse(b.text),
-                          c.text.trim(),
-                        );
-                        toast(context, 'Project published');
-                        Nav.replace(context, 'my_projects');
-                      }
-                    }
-                        },
+                            if (uploading || !keyForm.currentState!.validate())
+                              return;
+                            if (isPost) {
+                              if (kind == 'Photo' && mediaName == null) {
+                                toast(
+                                  context,
+                                  'Select a photo before publishing',
+                                );
+                                return;
+                              }
+                              if (kind == 'Video' && mediaName == null) {
+                                toast(
+                                  context,
+                                  'Select a video before publishing',
+                                );
+                                return;
+                              }
+                              if (kind == 'Document' && mediaName == null) {
+                                toast(
+                                  context,
+                                  'Select a PDF before publishing',
+                                );
+                                return;
+                              }
+                              final options = pollOptions
+                                  .map((c) => c.text.trim())
+                                  .where((t) => t.isNotEmpty)
+                                  .toList();
+                              if (kind == 'Poll' && options.length < 2) {
+                                toast(context, 'Add at least two poll options');
+                                return;
+                              }
+                              if (kind == 'Event' && eventAt == null) {
+                                toast(context, 'Pick the event date and time');
+                                return;
+                              }
+                              // Validate before uploading: a rejected post
+                              // must not leave an orphaned image behind
+                              // (unsigned uploads cannot be deleted after).
+                              final preError = s.postPublishError(
+                                a.text.trim(),
+                              );
+                              if (preError != null) {
+                                toast(context, preError);
+                                return;
+                              }
+                              String? url;
+                              if (kind == 'Photo' ||
+                                  kind == 'Video' ||
+                                  kind == 'Document') {
+                                url = await uploadPicked('posts');
+                                if (url == null) return;
+                              }
+                              if (!context.mounted) return;
+                              final postError = s.createPost(
+                                a.text.trim(),
+                                kind,
+                                mediaBytes: mediaBytes,
+                                mediaName: mediaName,
+                                mediaUrl: url,
+                                audience: audience,
+                                scheduledAt: scheduledAt,
+                                pollOptions: kind == 'Poll'
+                                    ? options
+                                    : const [],
+                                eventAt: kind == 'Event' ? eventAt : null,
+                                eventLocation: kind == 'Event'
+                                    ? eventLocation.text.trim()
+                                    : '',
+                              );
+                              if (postError != null) {
+                                toast(context, postError);
+                                return;
+                              }
+                              toast(
+                                context,
+                                scheduledAt != null
+                                    ? 'Post scheduled'
+                                    : 'Post published',
+                              );
+                              Nav.replace(context, 'student_home');
+                            } else if (isProfile) {
+                              final affiliationError = Affiliation.validate(
+                                companyId: affiliationCompanyId,
+                                role: affiliationRole.text,
+                                myUid: s.uid,
+                              );
+                              if (affiliationError != null) {
+                                toast(context, affiliationError);
+                                return;
+                              }
+                              final usernameClaimError = await s.claimUsername(
+                                username.text,
+                              );
+                              if (!context.mounted) return;
+                              if (usernameClaimError != null) {
+                                toast(context, usernameClaimError);
+                                return;
+                              }
+                              String? url;
+                              if (mediaBytes != null) {
+                                url = await uploadPicked('profile');
+                                if (url == null) return;
+                              }
+                              if (!context.mounted) return;
+                              if (photoRemoved && url == null) s.photoUrl = '';
+                              final affiliated = s.companies
+                                  .where((x) => x.uid == affiliationCompanyId)
+                                  .firstOrNull;
+                              s.editProfile(
+                                a.text.trim(),
+                                b.text.trim(),
+                                c.text.trim(),
+                                int.tryParse(d.text) ?? s.semester,
+                                nextPhotoUrl: url,
+                                nextEducation: parseProfileEntries(
+                                  education.text,
+                                ),
+                                nextCertificates: parseProfileEntries(
+                                  certificates.text,
+                                ),
+                                nextAchievements: parseProfileEntries(
+                                  achievements.text,
+                                ),
+                                nextUniversity: university.text.trim(),
+                                nextDegree: degree.text.trim(),
+                                nextCgpa: Cgpa.parse(cgpa.text),
+                                clearCgpa: cgpa.text.trim().isEmpty,
+                                nextProjects: parseProfileEntries(
+                                  profileProjects.text,
+                                ),
+                                nextInternships: parseProfileEntries(
+                                  internships.text,
+                                ),
+                                nextCompanyId: affiliationCompanyId,
+                                nextCompanyName: affiliated == null
+                                    ? ''
+                                    : companyDisplayName(
+                                        affiliated.company,
+                                        affiliated.name,
+                                      ),
+                                nextCompanyRole: affiliationCompanyId.isEmpty
+                                    ? ''
+                                    : affiliationRole.text.trim(),
+                                nextGender: gender,
+                                nextProvince: province,
+                                nextCity: city.text.trim(),
+                                nextHeadline: headline.text.trim(),
+                                nextServices: parseProfileEntries(
+                                  services.text,
+                                ),
+                                nextExperience: parseProfileEntries(
+                                  experience.text,
+                                ),
+                                nextInterests: parseInterests(interests.text),
+                                nextContactPrivacy: contactPrivacy,
+                                nextPhone: phone.text.trim(),
+                                nextShowPhone: showPhone,
+                              );
+                              await MemberDirectory.updateOwnProfile(s.uid, {
+                                'headline': headline.text.trim(),
+                                'university': university.text.trim(),
+                                'location': location.text.trim(),
+                                if (s.role == 'client') ...{
+                                  'company': company.text.trim(),
+                                  'businessType': businessType,
+                                  'industry': industry,
+                                  'city': city.text.trim(),
+                                },
+                                if (photoRemoved && url == null) 'photoUrl': '',
+                              });
+                              if (!context.mounted) return;
+                              toast(context, 'Profile saved');
+                              Navigator.pop(context);
+                            } else if (isPortfolio) {
+                              final duplicate = s.portfolio.any(
+                                (item) =>
+                                    item.trim().toLowerCase() ==
+                                    a.text.trim().toLowerCase(),
+                              );
+                              if (duplicate) {
+                                final replace = await confirmAction(
+                                  context,
+                                  title: 'Project already in portfolio',
+                                  message:
+                                      '"${a.text.trim()}" is already in your portfolio. Saving again will replace its description and image. Continue?',
+                                  confirmLabel: 'Replace it',
+                                  destructive: false,
+                                );
+                                if (!replace || !context.mounted) return;
+                              }
+                              String url = '';
+                              if (mediaBytes != null) {
+                                final uploaded = await uploadPicked(
+                                  'portfolio',
+                                );
+                                if (uploaded == null) return;
+                                url = uploaded;
+                              }
+                              if (!context.mounted) return;
+                              s.addPortfolio(
+                                a.text.trim(),
+                                description: c.text.trim(),
+                                imageUrl: url,
+                              );
+                              toast(context, 'Portfolio updated');
+                              Nav.replace(context, 'portfolio');
+                            } else if (isGig) {
+                              if (isEdit) {
+                                final g = s.gig(s.activeGigId);
+                                if (g != null)
+                                  s.editGig(
+                                    g,
+                                    a.text.trim(),
+                                    category,
+                                    int.parse(b.text),
+                                    c.text.trim(),
+                                  );
+                                toast(context, 'Gig updated');
+                                Nav.replace(context, 'gig_details');
+                              } else {
+                                s.createGig(
+                                  a.text.trim(),
+                                  category,
+                                  int.parse(b.text),
+                                  c.text.trim(),
+                                );
+                                toast(context, 'Gig published');
+                                Nav.replace(context, 'my_gigs');
+                              }
+                            } else {
+                              if (isEdit) {
+                                final p = s.projects
+                                    .where((x) => x.id == s.activeProjectId)
+                                    .firstOrNull;
+                                if (p == null || p.ownerId != s.uid) {
+                                  toast(
+                                    context,
+                                    'Only the project owner can edit this project',
+                                  );
+                                  return;
+                                }
+                                s.editProject(
+                                  p,
+                                  a.text.trim(),
+                                  category,
+                                  int.parse(b.text),
+                                  c.text.trim(),
+                                );
+                                toast(context, 'Project updated');
+                                Nav.replace(context, 'project_details');
+                              } else {
+                                s.createProject(
+                                  a.text.trim(),
+                                  category,
+                                  int.parse(b.text),
+                                  c.text.trim(),
+                                );
+                                toast(context, 'Project published');
+                                Nav.replace(context, 'my_projects');
+                              }
+                            }
+                          },
                   ),
                 ),
               ],

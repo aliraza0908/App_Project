@@ -5,27 +5,33 @@ void main() {
   group('seller levels are earned', () {
     test('new seller by default', () {
       expect(
-          sellerLevel(completedOrders: 0, ratingAverage: 0, ratingCount: 0),
-          SellerLevel.newSeller);
+        sellerLevel(completedOrders: 0, ratingAverage: 0, ratingCount: 0),
+        SellerLevel.newSeller,
+      );
       expect(
-          sellerLevel(completedOrders: 2, ratingAverage: 5, ratingCount: 2),
-          SellerLevel.newSeller);
+        sellerLevel(completedOrders: 2, ratingAverage: 5, ratingCount: 2),
+        SellerLevel.newSeller,
+      );
     });
     test('rising needs 3+ orders and 4.5+', () {
       expect(
-          sellerLevel(completedOrders: 3, ratingAverage: 4.5, ratingCount: 3),
-          SellerLevel.rising);
+        sellerLevel(completedOrders: 3, ratingAverage: 4.5, ratingCount: 3),
+        SellerLevel.rising,
+      );
       expect(
-          sellerLevel(completedOrders: 9, ratingAverage: 4.4, ratingCount: 9),
-          SellerLevel.newSeller);
+        sellerLevel(completedOrders: 9, ratingAverage: 4.4, ratingCount: 9),
+        SellerLevel.newSeller,
+      );
     });
     test('pro needs 10+ orders, 5+ reviews, 4.7+', () {
       expect(
-          sellerLevel(completedOrders: 10, ratingAverage: 4.7, ratingCount: 5),
-          SellerLevel.pro);
+        sellerLevel(completedOrders: 10, ratingAverage: 4.7, ratingCount: 5),
+        SellerLevel.pro,
+      );
       expect(
-          sellerLevel(completedOrders: 20, ratingAverage: 4.9, ratingCount: 4),
-          SellerLevel.rising);
+        sellerLevel(completedOrders: 20, ratingAverage: 4.9, ratingCount: 4),
+        SellerLevel.rising,
+      );
     });
     test('completed orders counted for the seller only', () {
       final apps = [
@@ -48,15 +54,45 @@ void main() {
     });
     test('validation rejects flat prices and missing features', () {
       final flat = [
-        const GigPackage(name: 'Basic', price: 5000, deliveryDays: 3, features: ['A']),
-        const GigPackage(name: 'Standard', price: 5000, deliveryDays: 4, features: ['B']),
-        const GigPackage(name: 'Premium', price: 9000, deliveryDays: 5, features: ['C']),
+        const GigPackage(
+          name: 'Basic',
+          price: 5000,
+          deliveryDays: 3,
+          features: ['A'],
+        ),
+        const GigPackage(
+          name: 'Standard',
+          price: 5000,
+          deliveryDays: 4,
+          features: ['B'],
+        ),
+        const GigPackage(
+          name: 'Premium',
+          price: 9000,
+          deliveryDays: 5,
+          features: ['C'],
+        ),
       ];
       expect(validatePackages(flat), isNotNull);
       final noFeatures = [
-        const GigPackage(name: 'Basic', price: 1000, deliveryDays: 3, features: []),
-        const GigPackage(name: 'Standard', price: 2000, deliveryDays: 4, features: ['B']),
-        const GigPackage(name: 'Premium', price: 3000, deliveryDays: 5, features: ['C']),
+        const GigPackage(
+          name: 'Basic',
+          price: 1000,
+          deliveryDays: 3,
+          features: [],
+        ),
+        const GigPackage(
+          name: 'Standard',
+          price: 2000,
+          deliveryDays: 4,
+          features: ['B'],
+        ),
+        const GigPackage(
+          name: 'Premium',
+          price: 3000,
+          deliveryDays: 5,
+          features: ['C'],
+        ),
       ];
       expect(validatePackages(noFeatures), isNotNull);
     });
@@ -72,43 +108,61 @@ void main() {
   group('teacher endorsements', () {
     test('cannot endorse yourself', () {
       expect(
-          canRequestEndorsement(
-              requesterId: 'me', endorserId: 'me', skill: 'Flutter'),
-          isFalse);
+        canRequestEndorsement(
+          requesterId: 'me',
+          endorserId: 'me',
+          skill: 'Flutter',
+        ),
+        isFalse,
+      );
       expect(
-          canRequestEndorsement(
-              requesterId: 'me', endorserId: 'teacher', skill: 'Flutter'),
-          isTrue);
+        canRequestEndorsement(
+          requesterId: 'me',
+          endorserId: 'teacher',
+          skill: 'Flutter',
+        ),
+        isTrue,
+      );
       expect(
-          canRequestEndorsement(
-              requesterId: 'me', endorserId: 'teacher', skill: 'x'),
-          isFalse);
+        canRequestEndorsement(
+          requesterId: 'me',
+          endorserId: 'teacher',
+          skill: 'x',
+        ),
+        isFalse,
+      );
     });
     test('only endorser or admin decides, never the student', () {
       expect(
-          canDecideEndorsement(
-              actorId: 'teacher',
-              studentId: 'me',
-              endorserId: 'teacher',
-              actorIsAdmin: false,
-              status: 'pending'),
-          isTrue);
+        canDecideEndorsement(
+          actorId: 'teacher',
+          studentId: 'me',
+          endorserId: 'teacher',
+          actorIsAdmin: false,
+          status: 'pending',
+        ),
+        isTrue,
+      );
       expect(
-          canDecideEndorsement(
-              actorId: 'me',
-              studentId: 'me',
-              endorserId: 'teacher',
-              actorIsAdmin: true,
-              status: 'pending'),
-          isFalse);
+        canDecideEndorsement(
+          actorId: 'me',
+          studentId: 'me',
+          endorserId: 'teacher',
+          actorIsAdmin: true,
+          status: 'pending',
+        ),
+        isFalse,
+      );
       expect(
-          canDecideEndorsement(
-              actorId: 'admin',
-              studentId: 'me',
-              endorserId: 'teacher',
-              actorIsAdmin: true,
-              status: 'approved'),
-          isFalse);
+        canDecideEndorsement(
+          actorId: 'admin',
+          studentId: 'me',
+          endorserId: 'teacher',
+          actorIsAdmin: true,
+          status: 'approved',
+        ),
+        isFalse,
+      );
     });
   });
 
@@ -121,21 +175,27 @@ void main() {
     test('user can never self-activate', () {
       expect(canTransitionPremium('pending_payment', 'active'), isFalse);
       expect(
-          canTransitionPremium('pending_payment', 'pending_verification'),
-          isTrue);
+        canTransitionPremium('pending_payment', 'pending_verification'),
+        isTrue,
+      );
       expect(canTransitionPremium('pending_verification', 'active'), isTrue);
       expect(
-          canTransitionPremium('pending_verification', 'pending_payment'),
-          isTrue);
+        canTransitionPremium('pending_verification', 'pending_payment'),
+        isTrue,
+      );
     });
     test('active only before expiry', () {
       final now = DateTime(2026, 12, 20);
       expect(isPremiumActive('active', DateTime(2027, 1, 1), now), isTrue);
       expect(isPremiumActive('active', DateTime(2026, 12, 1), now), isFalse);
-      expect(isPremiumActive('pending_verification', DateTime(2027), now),
-          isFalse);
-      expect(premiumExpiry(now, premiumPlans.first),
-          now.add(const Duration(days: 30)));
+      expect(
+        isPremiumActive('pending_verification', DateTime(2027), now),
+        isFalse,
+      );
+      expect(
+        premiumExpiry(now, premiumPlans.first),
+        now.add(const Duration(days: 30)),
+      );
     });
   });
 
@@ -152,36 +212,50 @@ void main() {
   group('analytics and alerts', () {
     test('conversion never NaN', () {
       expect(
-          const GigAnalytics(views: 0, applications: 0, saves: 0)
-              .conversionPercent,
-          0);
+        const GigAnalytics(
+          views: 0,
+          applications: 0,
+          saves: 0,
+        ).conversionPercent,
+        0,
+      );
       expect(
-          const GigAnalytics(views: 200, applications: 10, saves: 5)
-              .conversionPercent,
-          5);
+        const GigAnalytics(
+          views: 200,
+          applications: 10,
+          saves: 5,
+        ).conversionPercent,
+        5,
+      );
     });
     test('skill matching for alerts', () {
       expect(
-          matchesSkills(
-              userSkills: 'Flutter, Dart, Firebase',
-              title: 'Flutter app for a shop',
-              description: 'Need a mobile app',
-              category: 'Development'),
-          isTrue);
+        matchesSkills(
+          userSkills: 'Flutter, Dart, Firebase',
+          title: 'Flutter app for a shop',
+          description: 'Need a mobile app',
+          category: 'Development',
+        ),
+        isTrue,
+      );
       expect(
-          matchesSkills(
-              userSkills: 'Logo design',
-              title: 'Accounting spreadsheet',
-              description: 'Excel formulas',
-              category: 'Writing'),
-          isFalse);
+        matchesSkills(
+          userSkills: 'Logo design',
+          title: 'Accounting spreadsheet',
+          description: 'Excel formulas',
+          category: 'Writing',
+        ),
+        isFalse,
+      );
       expect(
-          matchesSkills(
-              userSkills: '',
-              title: 'Flutter app',
-              description: '',
-              category: 'Development'),
-          isFalse);
+        matchesSkills(
+          userSkills: '',
+          title: 'Flutter app',
+          description: '',
+          category: 'Development',
+        ),
+        isFalse,
+      );
     });
   });
 }

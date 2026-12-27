@@ -54,7 +54,8 @@ class PushNotificationService {
 
       FirebaseMessaging.onMessage.listen(_showForeground);
       FirebaseMessaging.onMessageOpenedApp.listen(
-          (message) => _openRoute(message.data['route'] as String?));
+        (message) => _openRoute(message.data['route'] as String?),
+      );
       final initial = await messaging.getInitialMessage();
       if (initial != null) {
         _openRoute(initial.data['route'] as String?);
@@ -80,8 +81,10 @@ class PushNotificationService {
       body: notification.body,
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
-          'talaash_default', 'Talaash notifications',
-          importance: Importance.high, priority: Priority.high,
+          'talaash_default',
+          'Talaash notifications',
+          importance: Importance.high,
+          priority: Priority.high,
         ),
         iOS: DarwinNotificationDetails(),
       ),

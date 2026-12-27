@@ -13,29 +13,30 @@ import 'package:talaash_app/features/messages/presentation/messages_view_model.d
 import 'package:talaash_app/features/student/presentation/my_profile.dart';
 
 Widget _app(TalaashStore store) => TalaashScope(
-      store: store,
-      authViewModel: AuthViewModel(
-        signIn: SignIn(store.authRepository),
-        signUp: SignUp(store.authRepository),
-        sendReset: SendPasswordReset(store.authRepository),
-        checkVerified: CheckEmailVerified(store.authRepository),
-        signOut: SignOut(store.authRepository),
-        resendVerification: ResendVerification(store.authRepository),
-        deleteAccount: DeleteAccount(store.authRepository),
-        signInWithGoogle: SignInWithGoogle(store.authRepository),
-        signInWithApple: SignInWithApple(store.authRepository),
-        signInWithGitHub: SignInWithGitHub(store.authRepository),
-        completeSocialSignUp: CompleteSocialSignUp(store.authRepository),
-      ),
-      gigsViewModel: GigsViewModel(store.gigRepository),
-      applicationsViewModel: ApplicationsViewModel(store),
-      messagesViewModel: MessagesViewModel(store),
-      child: MaterialApp(theme: Pal.theme, home: const MyProfilePage()),
-    );
+  store: store,
+  authViewModel: AuthViewModel(
+    signIn: SignIn(store.authRepository),
+    signUp: SignUp(store.authRepository),
+    sendReset: SendPasswordReset(store.authRepository),
+    checkVerified: CheckEmailVerified(store.authRepository),
+    signOut: SignOut(store.authRepository),
+    resendVerification: ResendVerification(store.authRepository),
+    deleteAccount: DeleteAccount(store.authRepository),
+    signInWithGoogle: SignInWithGoogle(store.authRepository),
+    signInWithApple: SignInWithApple(store.authRepository),
+    signInWithGitHub: SignInWithGitHub(store.authRepository),
+    completeSocialSignUp: CompleteSocialSignUp(store.authRepository),
+  ),
+  gigsViewModel: GigsViewModel(store.gigRepository),
+  applicationsViewModel: ApplicationsViewModel(store),
+  messagesViewModel: MessagesViewModel(store),
+  child: MaterialApp(theme: Pal.theme, home: const MyProfilePage()),
+);
 
 void main() {
-  testWidgets('LinkedIn header shows real counts, dashboard is private',
-      (tester) async {
+  testWidgets('LinkedIn header shows real counts, dashboard is private', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(390, 3200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);

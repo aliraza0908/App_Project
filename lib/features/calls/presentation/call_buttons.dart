@@ -13,8 +13,7 @@ class CallButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = TalaashScope.of(context);
-    final member =
-        store.members.where((m) => m.uid == otherUid).firstOrNull;
+    final member = store.members.where((m) => m.uid == otherUid).firstOrNull;
     final uid = store.uid;
     if (uid == null ||
         otherUid == null ||
@@ -24,25 +23,28 @@ class CallButtons extends StatelessWidget {
       return const SizedBox.shrink();
     }
     Widget button(IconData icon, String label, Widget page) => IconButton(
-          tooltip: label,
-          icon: Icon(icon),
-          onPressed: () => Navigator.of(context)
-              .push(MaterialPageRoute(builder: (_) => page)),
-        );
+      tooltip: label,
+      icon: Icon(icon),
+      onPressed: () =>
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => page)),
+    );
     Widget callPage(bool video) => CallPage(
-          call: Call(
-            id: '',
-            callerId: uid,
-            calleeId: otherUid!,
-            callerName: store.name,
-            calleeName: member.name,
-            video: video,
-          ),
-        );
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      button(Icons.call_outlined, 'Audio call', callPage(false)),
-      button(Icons.videocam_outlined, 'Video call', callPage(true)),
-      button(Icons.history, 'Call history', CallHistoryPage(uid: uid)),
-    ]);
+      call: Call(
+        id: '',
+        callerId: uid,
+        calleeId: otherUid!,
+        callerName: store.name,
+        calleeName: member.name,
+        video: video,
+      ),
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        button(Icons.call_outlined, 'Audio call', callPage(false)),
+        button(Icons.videocam_outlined, 'Video call', callPage(true)),
+        button(Icons.history, 'Call history', CallHistoryPage(uid: uid)),
+      ],
+    );
   }
 }

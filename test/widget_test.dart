@@ -24,7 +24,10 @@ void main() {
     });
 
     test('unknown category falls back safely', () {
-      final gig = GigModel.fromMap('x', {'title': 'Something', 'category': 'Cooking'});
+      final gig = GigModel.fromMap('x', {
+        'title': 'Something',
+        'category': 'Cooking',
+      });
       expect(gig.category, gigCategories.first);
     });
   });
@@ -42,7 +45,10 @@ void main() {
     test('numeric ranges', () {
       expect(GigValidators.price('abc'), isNotNull);
       expect(GigValidators.price('100'), isNotNull);
-      expect(GigValidators.price('10000001'), isNotNull); // web limit 10,000,000
+      expect(
+        GigValidators.price('10000001'),
+        isNotNull,
+      ); // web limit 10,000,000
       expect(GigValidators.price('5000'), isNull);
       expect(GigValidators.deliveryDays('0'), isNotNull);
       expect(GigValidators.deliveryDays('61'), isNotNull);

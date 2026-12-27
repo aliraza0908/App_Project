@@ -18,7 +18,9 @@ List<TGig> filterGigs(
     if (category != 'All' && g.category != category) return false;
     if (maxPrice != null && g.price > maxPrice) return false;
     return matchesAllWords(
-        '${g.title} ${g.description} ${g.category} ${g.owner}', query);
+      '${g.title} ${g.description} ${g.category} ${g.owner}',
+      query,
+    );
   }).toList();
   switch (sort) {
     case GigSort.priceLow:

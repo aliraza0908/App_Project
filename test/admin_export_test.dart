@@ -145,22 +145,19 @@ void main() {
     });
 
     test('opportunity rows carry poster/status/deadline', () {
-      final rows = opportunityExportRows(
-        [
-          {
-            '_id': 'o1',
-            'type': 'internship',
-            'title': 'Summer Internship',
-            'organization': 'Acme',
-            'ownerId': 'u2',
-            'ownerName': 'Bilal Ahmed',
-            'status': 'approved',
-            'deadline': '2027-01-31T00:00:00.000Z',
-            'applicationsCount': 3,
-          },
-        ],
-        anonymized: false,
-      );
+      final rows = opportunityExportRows([
+        {
+          '_id': 'o1',
+          'type': 'internship',
+          'title': 'Summer Internship',
+          'organization': 'Acme',
+          'ownerId': 'u2',
+          'ownerName': 'Bilal Ahmed',
+          'status': 'approved',
+          'deadline': '2027-01-31T00:00:00.000Z',
+          'applicationsCount': 3,
+        },
+      ], anonymized: false);
       expect(rows.first['ownerName'], 'Bilal Ahmed');
       expect(rows.first['status'], 'approved');
       expect(rows.first['deadline'], contains('2027-01-31'));
@@ -182,10 +179,7 @@ void main() {
       expect(filterUsers(users, role: 'client'), hasLength(1));
       expect(filterUsers(users, status: 'verified'), hasLength(1));
       expect(filterUsers(users, status: 'pending'), hasLength(1));
-      expect(
-        filterUsers(users, role: 'student', status: 'pending'),
-        isEmpty,
-      );
+      expect(filterUsers(users, role: 'student', status: 'pending'), isEmpty);
     });
   });
 

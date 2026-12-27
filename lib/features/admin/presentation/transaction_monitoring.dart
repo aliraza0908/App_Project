@@ -121,20 +121,22 @@ class _TransactionMonitoringPageState extends State<TransactionMonitoringPage> {
             final visible = _filter == 'All'
                 ? docs
                 : _filter == 'disputes'
-                    ? docs
-                        .where((d) => d.data()['disputeStatus'] == 'open')
-                        .toList()
-                    : docs
-                        .where(
-                          (d) =>
-                              (d.data()['paymentStatus'] ?? 'pending') ==
-                              _filter,
-                        )
-                        .toList();
+                ? docs
+                      .where((d) => d.data()['disputeStatus'] == 'open')
+                      .toList()
+                : docs
+                      .where(
+                        (d) =>
+                            (d.data()['paymentStatus'] ?? 'pending') == _filter,
+                      )
+                      .toList();
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _ReconciliationCard(recon: recon, truncated: docs.length >= 200),
+                _ReconciliationCard(
+                  recon: recon,
+                  truncated: docs.length >= 200,
+                ),
                 const SizedBox(height: 14),
                 for (var i = 0; i < stats.length; i += 2)
                   Row(
@@ -153,11 +155,13 @@ class _TransactionMonitoringPageState extends State<TransactionMonitoringPage> {
                   children: [
                     for (final f in _filters)
                       ChoiceChip(
-                        label: Text(f == 'All'
+                        label: Text(
+                          f == 'All'
                               ? 'All'
                               : f == 'disputes'
-                                  ? 'Open disputes'
-                                  : paymentStatusLabel(f)),
+                              ? 'Open disputes'
+                              : paymentStatusLabel(f),
+                        ),
                         selected: _filter == f,
                         onSelected: (_) => setState(() => _filter = f),
                       ),
@@ -247,14 +251,17 @@ class _TransactionCard extends StatelessWidget {
           ),
           if (d['disputeStatus'] == 'open') ...[
             const SizedBox(height: 8),
-            Wrap(spacing: 4, children: [
-              for (final entry in disputeOutcomes.entries)
-                TextButton.icon(
-                  onPressed: () => _resolve(context, entry.key),
-                  icon: const Icon(Icons.gavel_outlined, size: 17),
-                  label: Text(entry.value),
-                ),
-            ]),
+            Wrap(
+              spacing: 4,
+              children: [
+                for (final entry in disputeOutcomes.entries)
+                  TextButton.icon(
+                    onPressed: () => _resolve(context, entry.key),
+                    icon: const Icon(Icons.gavel_outlined, size: 17),
+                    label: Text(entry.value),
+                  ),
+              ],
+            ),
           ],
         ],
       ),
@@ -269,27 +276,37 @@ class _TransactionCard extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(disputeOutcomes[outcome]!),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          secondary(
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            secondary(
               'Both parties will see this note. '
-              '${outcome == 'release' ? 'The seller payout will enter the payout queue.' : outcome == 'refund' ? 'The payer gets PKR ${d['amount']} back from escrow; transfer it to their payer number and keep the TID.' : 'The escrow stays exactly as it is now.'}'),
-          const SizedBox(height: 12),
-          TextField(
-            controller: controller,
-            maxLines: 3,
-            decoration: const InputDecoration(
-              labelText: 'Resolution note',
-              hintText: 'Why this decision?',
+              '${outcome == 'release'
+                  ? 'The seller payout will enter the payout queue.'
+                  : outcome == 'refund'
+                  ? 'The payer gets PKR ${d['amount']} back from escrow; transfer it to their payer number and keep the TID.'
+                  : 'The escrow stays exactly as it is now.'}',
             ),
-          ),
-        ]),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Resolution note',
+                hintText: 'Why this decision?',
+              ),
+            ),
+          ],
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
           TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Resolve dispute')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Resolve dispute'),
+          ),
         ],
       ),
     );
@@ -332,53 +349,79 @@ class _ReconciliationCard extends StatelessWidget {
     String row(String label, int count, int amount) =>
         '$label: $count · PKR $amount';
     return TCard(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Icon(
-            recon.balanced
-                ? Icons.verified_outlined
-                : Icons.warning_amber_outlined,
-            color: recon.balanced ? Pal.tealDeep : Colors.red,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                recon.balanced
+                    ? Icons.verified_outlined
+                    : Icons.warning_amber_outlined,
+                color: recon.balanced ? Pal.tealDeep : Colors.red,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: tTitle(
+                  recon.balanced
+                      ? 'Escrow ledger balanced'
+                      : 'Escrow ledger needs attention',
+                  size: 17,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: tTitle(
-              recon.balanced
-                  ? 'Escrow ledger balanced'
-                  : 'Escrow ledger needs attention',
-              size: 17,
-            ),
-          ),
-        ]),
-        const SizedBox(height: 8),
-        secondary([
-          'Verified into escrow: PKR ${recon.verifiedInflowAmount}',
-          row('Held in escrow', recon.heldCount, recon.heldAmount),
-          row('Payout pending', recon.payoutPendingCount,
-              recon.payoutPendingAmount),
-          row('Paid out to sellers', recon.paidOutCount, recon.paidOutAmount),
-          row('Refunded to payers', recon.refundedCount, recon.refundedAmount),
-          row('Awaiting verification', recon.toVerifyCount,
-              recon.toVerifyAmount),
-          if (recon.openDisputeCount > 0)
-            row('Frozen by open disputes', recon.openDisputeCount,
-                recon.openDisputeAmount),
-        ].join('\n')),
-        if (recon.verifiedInflowAmount != recon.accountedAmount) ...[
           const SizedBox(height: 8),
           secondary(
-              'Mismatch: verified PKR ${recon.verifiedInflowAmount} but accounted PKR ${recon.accountedAmount}.'),
+            [
+              'Verified into escrow: PKR ${recon.verifiedInflowAmount}',
+              row('Held in escrow', recon.heldCount, recon.heldAmount),
+              row(
+                'Payout pending',
+                recon.payoutPendingCount,
+                recon.payoutPendingAmount,
+              ),
+              row(
+                'Paid out to sellers',
+                recon.paidOutCount,
+                recon.paidOutAmount,
+              ),
+              row(
+                'Refunded to payers',
+                recon.refundedCount,
+                recon.refundedAmount,
+              ),
+              row(
+                'Awaiting verification',
+                recon.toVerifyCount,
+                recon.toVerifyAmount,
+              ),
+              if (recon.openDisputeCount > 0)
+                row(
+                  'Frozen by open disputes',
+                  recon.openDisputeCount,
+                  recon.openDisputeAmount,
+                ),
+            ].join('\n'),
+          ),
+          if (recon.verifiedInflowAmount != recon.accountedAmount) ...[
+            const SizedBox(height: 8),
+            secondary(
+              'Mismatch: verified PKR ${recon.verifiedInflowAmount} but accounted PKR ${recon.accountedAmount}.',
+            ),
+          ],
+          for (final anomaly in recon.anomalies) ...[
+            const SizedBox(height: 6),
+            secondary('• $anomaly'),
+          ],
+          if (truncated) ...[
+            const SizedBox(height: 8),
+            secondary(
+              'Showing the newest 200 escrows; totals cover those only.',
+            ),
+          ],
         ],
-        for (final anomaly in recon.anomalies) ...[
-          const SizedBox(height: 6),
-          secondary('• $anomaly'),
-        ],
-        if (truncated) ...[
-          const SizedBox(height: 8),
-          secondary('Showing the newest 200 escrows; totals cover those only.'),
-        ],
-      ]),
+      ),
     );
   }
 }
-

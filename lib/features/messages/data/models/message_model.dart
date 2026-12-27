@@ -74,7 +74,8 @@ class ChatMessageModel extends ChatMessage {
         deleted: map['deleted'] == true,
         deletedAt: (map['deletedAt'] as Timestamp?)?.toDate(),
         attachmentUrl: map['deleted'] == true
-            ? null : map['attachmentUrl'] as String?,
+            ? null
+            : map['attachmentUrl'] as String?,
         attachmentName: map['attachmentName'] as String?,
         attachmentType: map['attachmentType'] as String?,
         attachmentSize: (map['attachmentSize'] as num?)?.toInt(),

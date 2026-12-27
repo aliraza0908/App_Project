@@ -270,9 +270,7 @@ class CompanyPage extends StatelessWidget {
           if (member.followingByMe) ...[
             space,
             TButton(
-              member.mutedByMe
-                  ? 'Unmute notifications'
-                  : 'Mute notifications',
+              member.mutedByMe ? 'Unmute notifications' : 'Mute notifications',
               outline: true,
               icon: member.mutedByMe
                   ? Icons.notifications_active_outlined

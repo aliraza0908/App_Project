@@ -76,8 +76,11 @@ class FirebaseAuthDatasource {
     final data = doc.data();
     await _enforceNotBanned(data);
     final role = await _effectiveRole(email, data?['role'] as String?);
-    await _enforceStudentEmail(role, email,
-        method: data?['verificationMethod'] as String?);
+    await _enforceStudentEmail(
+      role,
+      email,
+      method: data?['verificationMethod'] as String?,
+    );
     return {
       'uid': cred.user!.uid,
       ...?data,
@@ -90,8 +93,11 @@ class FirebaseAuthDatasource {
   /// Student accounts are university-only: a student profile whose
   /// email is not .edu.pk is signed straight back out with a clear
   /// message. Clients and admins are unaffected.
-  Future<void> _enforceStudentEmail(String? role, String email,
-      {String? method}) async {
+  Future<void> _enforceStudentEmail(
+    String? role,
+    String email, {
+    String? method,
+  }) async {
     if (role == 'student' &&
         method != 'student_card' &&
         !AccessConfig.isUniversityEmail(email)) {
@@ -172,10 +178,9 @@ class FirebaseAuthDatasource {
     required String role,
     Map<String, dynamic> profile = const {},
   }) async {
-    final method = profile['verificationMethod'] as String? ??
-        'university_email';
-    if (!AccessConfig.canRegisterAs(role, email,
-        verificationMethod: method)) {
+    final method =
+        profile['verificationMethod'] as String? ?? 'university_email';
+    if (!AccessConfig.canRegisterAs(role, email, verificationMethod: method)) {
       throw FirebaseAuthException(
         code: 'student-email-required',
         message: AccessConfig.studentEmailError,
@@ -429,8 +434,9 @@ class FirebaseAuthDatasource {
           if (accountDeletionActiveOrderStatuses.contains(data['status'])) {
             activeOrders++;
           }
-          if (accountDeletionActiveEscrowStatuses
-              .contains(data['paymentStatus'])) {
+          if (accountDeletionActiveEscrowStatuses.contains(
+            data['paymentStatus'],
+          )) {
             activeEscrow++;
           }
         }
@@ -443,8 +449,9 @@ class FirebaseAuthDatasource {
             .where(field, isEqualTo: uid)
             .get();
         for (final doc in apps.docs) {
-          if (accountDeletionActiveEscrowStatuses
-              .contains(doc.data()['paymentStatus'])) {
+          if (accountDeletionActiveEscrowStatuses.contains(
+            doc.data()['paymentStatus'],
+          )) {
             activeEscrow++;
           }
         }
@@ -504,30 +511,39 @@ class FirebaseAuthDatasource {
     }
     // Public content.
     await deleteQuery(
-        _db.collection('posts').where('authorId', isEqualTo: uid));
+      _db.collection('posts').where('authorId', isEqualTo: uid),
+    );
+    await deleteQuery(_db.collection('gigs').where('ownerId', isEqualTo: uid));
     await deleteQuery(
-        _db.collection('gigs').where('ownerId', isEqualTo: uid));
-    await deleteQuery(
-        _db.collection('projects').where('ownerId', isEqualTo: uid));
+      _db.collection('projects').where('ownerId', isEqualTo: uid),
+    );
     // Social graph, both directions.
     await deleteQuery(
-        _db.collection('follows').where('followerId', isEqualTo: uid));
+      _db.collection('follows').where('followerId', isEqualTo: uid),
+    );
     await deleteQuery(
-        _db.collection('follows').where('targetId', isEqualTo: uid));
+      _db.collection('follows').where('targetId', isEqualTo: uid),
+    );
     // Reviews and endorsements involving me, reports I filed.
     await deleteQuery(
-        _db.collection('reviews').where('reviewerId', isEqualTo: uid));
+      _db.collection('reviews').where('reviewerId', isEqualTo: uid),
+    );
     await deleteQuery(
-        _db.collection('reviews').where('revieweeId', isEqualTo: uid));
+      _db.collection('reviews').where('revieweeId', isEqualTo: uid),
+    );
     await deleteQuery(
-        _db.collection('endorsements').where('studentId', isEqualTo: uid));
+      _db.collection('endorsements').where('studentId', isEqualTo: uid),
+    );
     await deleteQuery(
-        _db.collection('endorsements').where('endorserId', isEqualTo: uid));
+      _db.collection('endorsements').where('endorserId', isEqualTo: uid),
+    );
     await deleteQuery(
-        _db.collection('reports').where('reporterId', isEqualTo: uid));
+      _db.collection('reports').where('reporterId', isEqualTo: uid),
+    );
     // Free the institute+roll claim so the pair can register again.
     await deleteQuery(
-        _db.collection('rollClaims').where('uid', isEqualTo: uid));
+      _db.collection('rollClaims').where('uid', isEqualTo: uid),
+    );
     // Unpaid Premium requests go; paid/active records are retained
     // as financial history (rules enforce the same line).
     try {
@@ -606,16 +622,18 @@ class FirebaseAuthDatasource {
     } catch (_) {}
     // Connections, username claim, referrals and referral code.
     await deleteQuery(
-        _db.collection('connections').where('participants', arrayContains: uid));
+      _db.collection('connections').where('participants', arrayContains: uid),
+    );
+    await deleteQuery(_db.collection('usernames').where('uid', isEqualTo: uid));
     await deleteQuery(
-        _db.collection('usernames').where('uid', isEqualTo: uid));
-    await deleteQuery(
-        _db.collection('referrals').where('referrerId', isEqualTo: uid));
+      _db.collection('referrals').where('referrerId', isEqualTo: uid),
+    );
     try {
       await _db.collection('referrals').doc(uid).delete();
     } catch (_) {}
     await deleteQuery(
-        _db.collection('referralCodes').where('uid', isEqualTo: uid));
+      _db.collection('referralCodes').where('uid', isEqualTo: uid),
+    );
     // Own opportunities and applications to them / by me.
     try {
       final opps = await _db
@@ -623,9 +641,9 @@ class FirebaseAuthDatasource {
           .where('ownerId', isEqualTo: uid)
           .get();
       for (final opp in opps.docs) {
-        await deleteQuery(_db
-            .collection('applications')
-            .where('targetId', isEqualTo: opp.id));
+        await deleteQuery(
+          _db.collection('applications').where('targetId', isEqualTo: opp.id),
+        );
         try {
           await opp.reference.delete();
         } catch (_) {}
@@ -904,8 +922,12 @@ class FirebaseAuthDatasource {
     final email = user.email ?? (data?['email'] as String?) ?? '';
     if (data != null) await _enforceNotBanned(data);
     final role = await _effectiveRole(email, data?['role'] as String?);
-    if (data != null) await _enforceStudentEmail(role, email,
-        method: data['verificationMethod'] as String?);
+    if (data != null)
+      await _enforceStudentEmail(
+        role,
+        email,
+        method: data['verificationMethod'] as String?,
+      );
     return {
       'uid': user.uid,
       'name': (data?['name'] as String?) ?? user.displayName ?? '',

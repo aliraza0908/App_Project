@@ -19,13 +19,18 @@ class CvData {
   });
 
   final String name, headline, email, phone, location, about, skills;
-  final List<ProfileEntry> education, experience, internships, projects,
-      certificates, achievements;
+  final List<ProfileEntry> education,
+      experience,
+      internships,
+      projects,
+      certificates,
+      achievements;
 
-  String get contactLine => [email, phone, location]
-      .map((s) => s.trim())
-      .where((s) => s.isNotEmpty)
-      .join('  |  ');
+  String get contactLine => [
+    email,
+    phone,
+    location,
+  ].map((s) => s.trim()).where((s) => s.isNotEmpty).join('  |  ');
 
   List<String> get skillList => skills
       .split(',')
@@ -35,13 +40,13 @@ class CvData {
 
   /// Only sections the user has filled in, in CV order.
   Map<String, List<ProfileEntry>> get sections => {
-        if (experience.isNotEmpty) 'Experience': experience,
-        if (internships.isNotEmpty) 'Internships': internships,
-        if (projects.isNotEmpty) 'Projects': projects,
-        if (education.isNotEmpty) 'Education': education,
-        if (certificates.isNotEmpty) 'Certificates': certificates,
-        if (achievements.isNotEmpty) 'Achievements': achievements,
-      };
+    if (experience.isNotEmpty) 'Experience': experience,
+    if (internships.isNotEmpty) 'Internships': internships,
+    if (projects.isNotEmpty) 'Projects': projects,
+    if (education.isNotEmpty) 'Education': education,
+    if (certificates.isNotEmpty) 'Certificates': certificates,
+    if (achievements.isNotEmpty) 'Achievements': achievements,
+  };
 
   String get fileName {
     final safe = name

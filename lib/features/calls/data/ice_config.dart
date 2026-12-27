@@ -23,9 +23,7 @@ List<Map<String, dynamic>> iceServers({
   String turnUsername = _turnUsername,
   String turnCredential = _turnCredential,
 }) => [
-  {
-    'urls': 'stun:stun.l.google.com:19302',
-  },
+  {'urls': 'stun:stun.l.google.com:19302'},
   if (turnUrl.isNotEmpty)
     {
       'urls': turnUrl,

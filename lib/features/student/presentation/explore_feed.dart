@@ -54,15 +54,17 @@ class _ExploreFeedPageState extends State<ExploreFeedPage> {
         )
         .toList();
     final visible = base
-        .where((p) => feedPostMatches(
-              author: p.author,
-              text: p.text,
-              kind: p.kind,
-              saved: p.saved,
-              authorRole: s.postAuthorRole(p),
-              filter: _filter,
-              query: _search.text,
-            ))
+        .where(
+          (p) => feedPostMatches(
+            author: p.author,
+            text: p.text,
+            kind: p.kind,
+            saved: p.saved,
+            authorRole: s.postAuthorRole(p),
+            filter: _filter,
+            query: _search.text,
+          ),
+        )
         .toList();
     final searching =
         _search.text.trim().isNotEmpty || _filter != FeedFilter.all;
@@ -126,10 +128,7 @@ class _ExploreFeedPageState extends State<ExploreFeedPage> {
               underline: const SizedBox.shrink(),
               items: const [
                 DropdownMenuItem(value: FeedSort.top, child: Text('Top')),
-                DropdownMenuItem(
-                  value: FeedSort.recent,
-                  child: Text('Recent'),
-                ),
+                DropdownMenuItem(value: FeedSort.recent, child: Text('Recent')),
               ],
               onChanged: (value) =>
                   setState(() => _sort = value ?? FeedSort.top),

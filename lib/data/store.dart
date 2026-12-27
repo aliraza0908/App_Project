@@ -1863,18 +1863,28 @@ class TalaashStore extends ChangeNotifier {
   /// [lastWriteError] (and the optimistic change rolled back when a
   /// [rollback] is given) instead of swallowed, so the UI cannot keep
   /// showing a success the server rejected.
-  void _write(Future<void> future, {void Function()? rollback}) {
+  void _write(
+    Future<void> future, {
+    void Function()? rollback,
+    bool silent = false,
+  }) {
     unawaited(
       future
           .then((_) {
-            if (lastWriteError != null) {
+            if (!silent && lastWriteError != null) {
               lastWriteError = null;
               notifyListeners();
             }
           })
           .catchError((Object e) {
             rollback?.call();
-            lastWriteError = 'A change could not be saved: $e';
+            // Background sync (counters, notifications) must never
+            // banner over the screen the user is looking at.
+            if (!silent) {
+              lastWriteError = e.toString().contains('permission-denied')
+                  ? 'This change could not be saved. Please try again.'
+                  : 'A change could not be saved. Please try again.';
+            }
             notifyListeners();
           }),
     );
@@ -2596,12 +2606,7 @@ class TalaashStore extends ChangeNotifier {
     m.connectionState = 'none';
     m.connected = false;
     _connectionDocs.remove(m.uid);
-    _write(
-      FirebaseFirestore.instance
-          .collection('connections')
-          .doc(connectionPairId(uid, m.uid!))
-          .delete(),
-    );
+    _write(_deleteConnectionDoc(uid, m.uid!));
     refresh();
   }
 
@@ -3406,6 +3411,52 @@ class TalaashStore extends ChangeNotifier {
     await _users.updateProfile(_uid!, {'premiumWaitlist': true});
   }
 
+  /// Deletes a connection doc only when it exists: deleting a
+  /// missing doc is denied by rules (resource is null), which
+  /// surfaced as a permission-denied banner on Network.
+  Future<void> _deleteConnectionDoc(String uid, String otherUid) async {
+    final ref = FirebaseFirestore.instance
+        .collection('connections')
+        .doc(connectionPairId(uid, otherUid));
+    final snap = await ref.get();
+    if (snap.exists) await ref.delete();
+  }
+
+  /// Creates a pending invitation only when no doc exists yet.
+  /// A stale local state (invitation already sent from another
+  /// session) used to re-set the existing doc, which rules deny
+  /// as an update. Returns true when a new invitation was sent.
+  Future<bool> _createConnectionDoc(String uid, TMember m) async {
+    final ref = FirebaseFirestore.instance
+        .collection('connections')
+        .doc(connectionPairId(uid, m.uid!));
+    final snap = await ref.get();
+    if (snap.exists) {
+      final data = snap.data() ?? const <String, dynamic>{};
+      final status = data['status'] as String? ?? '';
+      if (status == 'accepted') {
+        m.connected = true;
+        m.connectionState = 'connected';
+      } else if (status == 'pending') {
+        m.connected = false;
+        m.connectionState = data['fromId'] == uid
+            ? 'pending_sent'
+            : 'pending_received';
+      }
+      notifyListeners();
+      return false;
+    }
+    await ref.set({
+      'participants': [uid, m.uid],
+      'fromId': uid,
+      'toId': m.uid,
+      'status': 'pending',
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    return true;
+  }
+
   /// Real invitation flow over connections/{pairId}:
   /// Connect sends a pending invitation, Pending withdraws it,
   /// Accept (pending_received) accepts, Connected removes.
@@ -3424,21 +3475,30 @@ class TalaashStore extends ChangeNotifier {
       refresh();
       return;
     }
-    final pairId = connectionPairId(uid, m.uid!);
+    final previousState = m.connectionState;
+    final previousConnected = m.connected;
+    void rollback() {
+      m.connectionState = previousState;
+      m.connected = previousConnected;
+    }
+
     final ref = FirebaseFirestore.instance
         .collection('connections')
-        .doc(pairId);
+        .doc(connectionPairId(uid, m.uid!));
     switch (m.connectionState) {
       case 'connected':
         m.connected = false;
         m.connectionState = 'none';
         _connectionDocs.remove(m.uid);
-        _write(ref.delete());
-        _write(_saved.setRelation(uid, m.uid!, 'connected', false));
+        _write(_deleteConnectionDoc(uid, m.uid!), rollback: rollback);
+        _write(
+          _saved.setRelation(uid, m.uid!, 'connected', false),
+          silent: true,
+        );
       case 'pending_sent':
         m.connectionState = 'none';
         _connectionDocs.remove(m.uid);
-        _write(ref.delete());
+        _write(_deleteConnectionDoc(uid, m.uid!), rollback: rollback);
       case 'pending_received':
         m.connected = true;
         m.connectionState = 'connected';
@@ -3447,6 +3507,7 @@ class TalaashStore extends ChangeNotifier {
             'status': 'accepted',
             'updatedAt': FieldValue.serverTimestamp(),
           }),
+          rollback: rollback,
         );
         _notify(
           m.uid!,
@@ -3457,20 +3518,17 @@ class TalaashStore extends ChangeNotifier {
       default:
         m.connectionState = 'pending_sent';
         _write(
-          ref.set({
-            'participants': [uid, m.uid],
-            'fromId': uid,
-            'toId': m.uid,
-            'status': 'pending',
-            'createdAt': FieldValue.serverTimestamp(),
-            'updatedAt': FieldValue.serverTimestamp(),
+          _createConnectionDoc(uid, m).then((sent) {
+            if (sent) {
+              _notify(
+                m.uid!,
+                '$name sent you a connection invitation',
+                route: '/people_discovery',
+                type: 'connection_invitation',
+              );
+            }
           }),
-        );
-        _notify(
-          m.uid!,
-          '$name sent you a connection invitation',
-          route: '/people_discovery',
-          type: 'connection_invitation',
+          rollback: rollback,
         );
     }
     refresh();
@@ -3899,6 +3957,7 @@ class TalaashStore extends ChangeNotifier {
         actorPhoto: photoUrl.isEmpty ? null : photoUrl,
         type: type,
       ),
+      silent: true,
     );
   }
 
@@ -4086,7 +4145,11 @@ class TalaashStore extends ChangeNotifier {
     final key = '${m.uid}_${DateTime.now().toIso8601String().substring(0, 10)}';
     if (!_viewedProfilesToday.add(key)) return;
     m.profileViews += 1;
-    _write(_product.recordProfileView(m.uid!));
+    _write(
+      _product.recordProfileView(m.uid!),
+      silent: true,
+      rollback: () => m.profileViews -= 1,
+    );
   }
 
   /// Counts one gig view per session (never the owner's own view).
@@ -4095,7 +4158,11 @@ class TalaashStore extends ChangeNotifier {
     if (uid == null || g.docId == null || g.ownerId == uid) return;
     if (!_viewedGigsSession.add(g.docId!)) return;
     g.views += 1;
-    _write(_product.recordGigView(g.docId!));
+    _write(
+      _product.recordGigView(g.docId!),
+      silent: true,
+      rollback: () => g.views -= 1,
+    );
   }
 
   GigAnalytics analyticsFor(TGig g) => GigAnalytics(

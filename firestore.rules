@@ -59,14 +59,18 @@ service cloud.firestore {
     // approved card (status 'verified') lifts the lock. This mirrors
     // StudentVerification.isPendingCard in the app.
     function verificationPending() {
+      // Exact mirror of StudentVerification.isPendingCard in the
+      // app: only a student-card account that is not yet verified
+      // is browse-only. The old extra clause also locked accounts
+      // whose status was pending/rejected under another method,
+      // while the app let them interact — every write then failed
+      // with permission-denied.
       return signedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && (get(/databases/$(database)/documents/users/$(request.auth.uid))
-              .data.get('verificationStatus', '') in ['pending', 'rejected']
-            || (get(/databases/$(database)/documents/users/$(request.auth.uid))
-                  .data.get('verificationMethod', '') == 'student_card'
-                && get(/databases/$(database)/documents/users/$(request.auth.uid))
-                     .data.get('verificationStatus', '') != 'verified'));
+        && get(/databases/$(database)/documents/users/$(request.auth.uid))
+             .data.get('verificationMethod', '') == 'student_card'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid))
+             .data.get('verificationStatus', '') != 'verified';
     }
     function canInteract() {
       return canWrite() && (isAdmin() || !verificationPending());
@@ -1413,7 +1417,8 @@ service cloud.firestore {
         && changedOnly(['muted', 'updatedAt'])
         && request.resource.data.muted is bool;
       allow delete: if signedIn()
-        && (resource.data.followerId == request.auth.uid
+        && (resource == null
+            || resource.data.followerId == request.auth.uid
             || resource.data.targetId == request.auth.uid);
     }
 
@@ -1549,8 +1554,11 @@ service cloud.firestore {
         && resource.data.status == 'pending'
         && request.resource.data.status == 'accepted'
         && changedOnly(['status', 'updatedAt']);
+      // resource == null: deleting an already-gone invitation is
+      // a no-op, not a permission error.
       allow delete: if signedIn()
-        && request.auth.uid in resource.data.participants;
+        && (resource == null
+            || request.auth.uid in resource.data.participants);
     }
 
     // Unique public usernames. usernames/{username} is claimed in

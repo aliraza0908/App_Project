@@ -164,8 +164,14 @@ class ProductRepository extends FirestoreRepository {
       });
 
   Future<void> setFollow(String followerId, String targetId, bool follow) async {
-    final batch = db.batch();
     final ref = _follows.doc('${followerId}_$targetId');
+    // Idempotent: re-following an existing record would be an
+    // update, which rules deny (only `muted` may change), and
+    // deleting a missing record is denied too. Stale local state
+    // must not surface as a permission-denied banner.
+    final existing = await ref.get();
+    if (follow == existing.exists) return;
+    final batch = db.batch();
     if (follow) {
       batch.set(ref, {
         'followerId': followerId,

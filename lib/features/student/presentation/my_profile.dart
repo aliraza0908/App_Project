@@ -11,6 +11,7 @@ import '../../../data/roll_claims.dart';
 import '../../../data/store.dart';
 import '../../../shared/widgets/pieces.dart';
 import '../../../shared/widgets/university_field.dart';
+import '../../cv/presentation/cv_button.dart';
 import '../../product/presentation/product_screens.dart';
 import '../domain/linkedin_profile.dart';
 import 'profile_widgets.dart';
@@ -294,6 +295,7 @@ class MyProfilePage extends StatelessWidget {
     );
 
     final sections = <Widget>[
+        const CvButton(),
         // ── Header: cover + overlapping photo + identity ──────────────
         TCard(
           padding: 0,

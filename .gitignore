@@ -28,3 +28,5 @@ android/key.properties
 # Firestore backups contain user data - never commit
 backups/
 __pycache__/
+
+test/failures/

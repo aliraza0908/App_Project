@@ -84,7 +84,13 @@ class MessageFirestoreDatasource {
     final chatId = chatIdFor(myUid, otherUid);
     final ids = [myUid, otherUid]..sort();
 
-    final existing = await _chats.doc(chatId).get();
+    DocumentSnapshot<Map<String, dynamic>>? existing;
+    try {
+      existing = await _chats.doc(chatId).get();
+    } on FirebaseException catch (e) {
+      // Rules deny reading a chat that does not exist yet.
+      if (e.code != 'permission-denied') rethrow;
+    }
     final myProfile = await _users.doc(myUid).get();
     final theirProfile = await _users.doc(otherUid).get();
     _assertNotBlocked(
@@ -93,15 +99,15 @@ class MessageFirestoreDatasource {
       myBlockedUsers: _blockedUsersOf(myProfile.data()),
       theirBlockedUsers: _blockedUsersOf(theirProfile.data()),
       threadBlockedBy: List<String>.from(
-        existing.data()?['blockedBy'] as List? ?? const [],
+        existing?.data()?['blockedBy'] as List? ?? const [],
       ),
     );
 
     await _chats.doc(chatId).set({
       'participantIds': ids,
       'participantNames': {myUid: myName, otherUid: otherName},
-      if (!existing.exists) 'unreadCounts': {myUid: 0, otherUid: 0},
-      if (!existing.exists) 'blockedBy': <String>[],
+      if (!(existing?.exists ?? false)) 'unreadCounts': {myUid: 0, otherUid: 0},
+      if (!(existing?.exists ?? false)) 'blockedBy': <String>[],
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
     return chatId;

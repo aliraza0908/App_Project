@@ -384,6 +384,7 @@ class TPage extends StatefulWidget {
     this.maxWidth = 900,
     this.stickyBar,
     this.collapsibleBars = false,
+    this.onRefresh,
   });
 
   final String title, subtitle, tag;
@@ -401,6 +402,7 @@ class TPage extends StatefulWidget {
 
   /// Feed behaviour: bars hide scrolling down, return scrolling up.
   final bool collapsibleBars;
+  final Future<void> Function()? onRefresh;
 
   @override
   State<TPage> createState() => _TPageState();
@@ -555,7 +557,10 @@ class _TPageState extends State<TPage> {
         child: Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: widget.maxWidth),
-            child: ListView(
+            child: RefreshIndicator(
+              onRefresh: widget.onRefresh ?? () async {},
+              notificationPredicate: (_) => widget.onRefresh != null,
+              child: ListView(
               controller: _controller,
               padding: const EdgeInsets.fromLTRB(20, 17, 20, 36),
               children: [
@@ -740,6 +745,7 @@ class _TPageState extends State<TPage> {
                   ),
                 ...widget.children,
               ],
+              ),
             ),
           ),
         ),

@@ -159,6 +159,21 @@ class _StudentHomePageState extends State<StudentHomePage> {
                         ),
                       ),
                       const SizedBox(height: 8),
+                      InkWell(
+                        onTap: () => Nav.go(context, 'student_interviews'),
+                        child: const Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Interviews',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            Icon(Icons.event_available_outlined, size: 18),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
                       Row(
                         children: [
                           Expanded(

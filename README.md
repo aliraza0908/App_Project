@@ -211,12 +211,42 @@ The full explanation and data-flow diagram are in
   sender triggered by notification documents. Deploying the sender
   needs the Firebase Blaze plan (or any always-on backend); until
   then in-app notifications work and pushes do not send.
+- **Interview scheduling**: companies invite students, who can
+  respond or request another time. See the [interview scheduling
+  flow](#interview-scheduling-flow) for the full lifecycle and setup.
 - **Automated JazzCash/Easypaisa gateway**: `MerchantWalletGateway`
   is ready behind a backend URL
   (`--dart-define=JAZZCASH_BACKEND_URL=...`). Activation needs a
   merchant account, which only the account owner can open, plus a
   backend holding the merchant secret. Until then the manual TID
   escrow flow is the live payment path.
+
+## Interview scheduling flow
+
+Companies open **Schedule an interview**, choose a student, then pick
+a date and local time for a 60-minute interview. Sending the invite
+creates an invitation for the student. On the student interview
+screen, the student can accept, decline, or request a different time.
+A requested time is only applied after the company approves it.
+
+The backend checks for overlapping bookings before saving a slot;
+invited, accepted, and reschedule-requested interviews reserve their
+scheduled time. Schedule changes and responses go through the
+authenticated `manageInterview` Cloud Function. Either participant
+can cancel an active interview from its details. Both participants
+can review current and past interviews, filter history by status, and
+open a calendar event from the details screen.
+
+Invite, response, and cancellation events create in-app
+notifications. The scheduled `sendInterviewReminders` function writes
+a reminder for accepted interviews approximately 24 hours before the
+start time. Deploy the Firestore rules and Cloud Functions for
+server-side scheduling and reminders; Cloud Functions deployment
+requires the Firebase Blaze plan:
+
+```sh
+firebase deploy --only firestore:rules,functions
+```
 
 ## Documentation
 

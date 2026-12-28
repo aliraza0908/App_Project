@@ -37,6 +37,8 @@ class AuthViewModel extends ChangeNotifier {
   bool loading = false;
   String? error;
 
+  // Runs password sign-in while guarding duplicate submissions and mapping
+  // failures for the UI; skipping the guard can send overlapping requests.
   Future<AppUser?> signIn(String email, String password) async {
     if (loading) return null;
     _setLoading(true);
@@ -56,6 +58,8 @@ class AuthViewModel extends ChangeNotifier {
 
   Future<SocialSignInResult?> signInWithGitHub() => _social(_signInWithGitHub);
 
+  // Shares loading and error handling across social providers; bypassing it
+  // can leave OAuth screens without consistent progress or failure feedback.
   Future<SocialSignInResult?> _social(
       Future<SocialSignInResult> Function() action) async {
     if (loading) return null;
@@ -70,6 +74,8 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
+  // Completes social registration with the chosen role; omitting this step can
+  // leave a signed-in user without the app profile needed by role-gated flows.
   Future<AppUser?> completeSocialSignUp(String role) async {
     if (loading) return null;
     _setLoading(true);
@@ -92,6 +98,8 @@ class AuthViewModel extends ChangeNotifier {
 
   Future<bool> resendVerification() => _run(() => _resendVerification());
 
+  // Refreshes email-verification status for gated screens; failing to check it
+  // can let unverified accounts proceed or keep verified users blocked.
   Future<bool> checkVerified() async {
     if (loading) return false;
     _setLoading(true);
@@ -113,6 +121,8 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
+  // Wraps simple auth actions in one loading/error lifecycle; without it,
+  // repeated taps or unfinished loading state can confuse the user.
   Future<bool> _run(Future<void> Function() action) async {
     if (loading) return false;
     _setLoading(true);

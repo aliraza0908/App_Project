@@ -9,6 +9,8 @@ import 'thread_tile.dart';
 class MessagesPage extends StatelessWidget {
   const MessagesPage({super.key});
 
+  // Opens a searchable picker for starting a conversation; without it, inbox
+  // users have no direct path to message someone new.
   void _compose(BuildContext context, TalaashStore s) {
     var query = '';
     showModalBottomSheet<void>(
@@ -17,6 +19,8 @@ class MessagesPage extends StatelessWidget {
       builder: (sheet) => StatefulBuilder(
         builder: (sheet, setSheetState) {
           final q = query.trim().toLowerCase();
+          // Limits results to usable, unblocked accounts and prioritizes
+          // connections; skipping these checks can offer invalid recipients.
           final people =
               s.members
                   .where(
@@ -95,6 +99,8 @@ class MessagesPage extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 onTap: () async {
+                                  // Waits for chat creation before navigating;
+                                  // navigating on failure would open an empty thread.
                                   Navigator.pop(sheet);
                                   final opened = await s.startChatWith(m);
                                   if (!context.mounted) return;
@@ -120,9 +126,13 @@ class MessagesPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final vm = TalaashScope.messages(context);
     final s = TalaashScope.of(context);
+    // Removes locally hidden conversations from the inbox; omitting this filter
+    // can resurface threads the user chose to hide.
     final threads = vm.threads
         .where((t) => !s.hiddenChatUids.contains(t.otherUid))
         .toList();
+    // Renders unread status, conversation rows, and loading/empty states;
+    // missing these states can make a loading inbox look permanently blank.
     return TPage(
       title: 'Messages',
       subtitle: vm.totalUnread > 0

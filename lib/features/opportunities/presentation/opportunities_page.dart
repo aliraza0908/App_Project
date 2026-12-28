@@ -29,11 +29,15 @@ class _OpportunitiesPageState extends State<OpportunitiesPage> {
   final _repo = OpportunityRepository();
 
   @override
+  // Releases the filter controller when this page leaves the tree; skipping
+  // disposal can retain its resources across repeated visits.
   void dispose() {
     _cityFilter.dispose();
     super.dispose();
   }
 
+  // Opens details for the selected listing so eligibility and application
+  // rules can be checked there; bypassing details can skip those safeguards.
   void _open(Opportunity o) => Navigator.of(context).push(
     MaterialPageRoute(
       builder: (_) => OpportunityDetailPage(opportunity: o),
@@ -66,6 +70,8 @@ class _OpportunitiesPageState extends State<OpportunitiesPage> {
     );
   }
 
+  // Lets users save recommendation criteria for filtering and alerts; without
+  // this section, recommendations cannot reflect their stated preferences.
   Widget _preferencesCard(TalaashStore s) {
     final cityController = TextEditingController(text: s.oppPreferredCity);
     return TCard(
@@ -245,6 +251,8 @@ class _OpportunitiesPageState extends State<OpportunitiesPage> {
               ),
             );
             final recommended = all
+                // Excludes dismissed, preference-mismatched, and ineligible
+                // listings; dropping these filters can recommend unsuitable posts.
                 .where((o) => !s.dismissedOpportunities.contains(o.id))
                 .where(
                   (o) => opportunityMatchesPrefs(
@@ -365,6 +373,8 @@ class _OpportunityDetailPageState extends State<OpportunityDetailPage> {
     semester: s.semester,
   );
 
+  // Confirms identity/verification and submits the profile as the application
+  // CV; skipping these checks can accept invalid or duplicate applications.
   Future<void> _apply(Opportunity o) async {
     final s = TalaashScope.of(context);
     if (s.uid == null) {

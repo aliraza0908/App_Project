@@ -24,6 +24,8 @@ class _CallPageState extends State<CallPage> {
       CallSession(FirestoreCallRepository(), video: widget.call.video);
 
   @override
+  // Marks the call as active and starts or answers its session; skipping setup
+  // can allow duplicate incoming rings or leave this screen without a call.
   void initState() {
     super.initState();
     CallPage.busy = true;
@@ -33,6 +35,8 @@ class _CallPageState extends State<CallPage> {
         : session.startOutgoing(widget.call);
   }
 
+  // Closes the screen after a finished call but preserves permission guidance;
+  // omitting this check can strand users or hide the settings recovery prompt.
   void _closeWhenOver() {
     if (!session.over) return;
     session.removeListener(_closeWhenOver);
@@ -44,12 +48,16 @@ class _CallPageState extends State<CallPage> {
   }
 
   @override
+  // Resets the global busy marker and releases media/session resources;
+  // skipping cleanup can block future calls or keep microphone/camera active.
   void dispose() {
     CallPage.busy = false;
     session.dispose();
     super.dispose();
   }
 
+  // Keeps call controls visually and accessibly consistent; losing the tooltip
+  // or action wiring can make mute, camera, or hang-up controls unclear.
   Widget _button(IconData icon, String label, VoidCallback onTap,
           {Color color = Colors.white24}) =>
       IconButton.filled(
@@ -63,6 +71,8 @@ class _CallPageState extends State<CallPage> {
       );
 
   @override
+  // Rebuilds remote/local video, status, and controls from live session state;
+  // incorrect rendering can hide call actions or show media after the call ends.
   Widget build(BuildContext context) {
     final name =
         widget.incoming ? widget.call.callerName : widget.call.calleeName;

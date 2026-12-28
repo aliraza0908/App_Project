@@ -63,6 +63,13 @@ class ClientHomePage extends StatelessWidget {
         ),
         space,
         TButton(
+          'Schedule an interview',
+          outline: true,
+          icon: Icons.event_available_outlined,
+          onTap: () => Nav.go(context, 'company_interviews'),
+        ),
+        space,
+        TButton(
           'Discover talent',
           outline: true,
           icon: Icons.people_outline,

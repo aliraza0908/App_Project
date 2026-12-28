@@ -749,6 +749,19 @@ service cloud.firestore {
         && (resource.data.ownerId == request.auth.uid || isAdmin());
     }
 
+    match /interviews/{interviewId} {
+      allow read: if signedIn()
+        && (resource.data.companyId == request.auth.uid
+            || resource.data.studentId == request.auth.uid);
+      // Scheduling writes go through the authenticated Cloud Function so
+      // participant locks and clash checks cannot be skipped by a client.
+      allow create, update, delete: if false;
+    }
+
+    match /interviewScheduleLocks/{userId} {
+      allow read, write: if false;
+    }
+
     // Client projects.
     match /projects/{projectId} {
       allow read: if signedIn();

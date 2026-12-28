@@ -4,12 +4,12 @@ import 'package:talaash_app/core/router.dart';
 import 'package:talaash_app/main.dart';
 
 void main() {
-  test('All 76 screen routes exist and have unique names', () {
-    expect(Nav.entries.length, 76);
-    expect(Nav.entries.map((item) => item.path).toSet().length, 76);
+  test('All 81 screen routes exist and have unique names', () {
+    expect(Nav.entries.length, 81);
+    expect(Nav.entries.map((item) => item.path).toSet().length, 81);
     expect(Nav.entries.where((item) => item.role == 'auth').length, 8);
-    expect(Nav.entries.where((item) => item.role == 'student').length, 40);
-    expect(Nav.entries.where((item) => item.role == 'client').length, 18);
+    expect(Nav.entries.where((item) => item.role == 'student').length, 44);
+    expect(Nav.entries.where((item) => item.role == 'client').length, 19);
     expect(Nav.entries.where((item) => item.role == 'admin').length, 10);
   });
 

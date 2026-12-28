@@ -23,6 +23,8 @@ import 'firebase_options.dart';
 final talaashNavigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
+  // Initializes app-wide services before showing the widget tree; skipping
+  // this ordering can leave Firebase-backed features and notifications unready.
   // Global error monitoring: framework errors, platform errors and
   // uncaught async errors are all reported (see error_reporting.dart;
   // Crashlytics does not support Flutter Web).
@@ -39,6 +41,8 @@ Future<void> main() async {
       ErrorReporting.report(e, st, context: 'firebase_init', fatal: true);
     }
 
+    // Hydrates shared app state before first render; skipping this load can
+    // briefly show empty or stale account and feature data.
     final store = TalaashStore();
     await store.loadSnapshot();
     await PushNotificationService.instance.initialize(talaashNavigatorKey);
@@ -60,6 +64,8 @@ class TalaashApp extends StatefulWidget {
 
 class _TalaashAppState extends State<TalaashApp> {
   late final TalaashStore store = widget.store ?? TalaashStore();
+  // Creates feature view models around the same store; mismatched wiring can
+  // make screens read and update disconnected state.
   late final AuthViewModel authViewModel = AuthViewModel(
     signIn: SignIn(store.authRepository),
     signUp: SignUp(store.authRepository),
@@ -80,6 +86,8 @@ class _TalaashAppState extends State<TalaashApp> {
 
   @override
   void dispose() {
+    // Releases listeners and store resources when the app scope is removed;
+    // omitting cleanup can leave stale listeners reacting to later updates.
     authViewModel.dispose();
     gigsViewModel.dispose();
     applicationsViewModel.dispose();
@@ -89,6 +97,8 @@ class _TalaashAppState extends State<TalaashApp> {
   }
 
   @override
+  // Exposes shared dependencies and app navigation/theme; without this scope,
+  // descendant screens cannot resolve their state or route correctly.
   Widget build(BuildContext context) => TalaashScope(
         store: store,
         authViewModel: authViewModel,
